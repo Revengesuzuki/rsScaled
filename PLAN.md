@@ -1,6 +1,6 @@
 # rsScaled plan
 
-Working document, last changed 25 December 2026. Next: the 3 January row. Deadline 25 January 2027.
+Working document, last changed 25 December 2026. Deadline 25 January 2027.
 
 ## What it does
 
@@ -8,7 +8,7 @@ Starts a Windows program at several display scales, reads its controls, and repo
 
 ## What the experiment showed
 
-Everything below ran on `windows-latest` unless it says otherwise. The code is in `experiment/`.
+Everything below ran on `windows-latest` unless it says otherwise. The code was in `experiment/`, see the history.
 
 | Question | Result |
 | --- | --- |
@@ -24,37 +24,66 @@ Everything below ran on `windows-latest` unless it says otherwise. The code is i
 
 Results from Wine are useful for quick checks only. One set of cut-text findings there did not appear on Windows.
 
-Cut text is found by watching the program draw it. The probe hooks `DrawTextW` and `DrawTextExW`, asks Windows how much room the same call needs, and compares that with the room it was given. Reading the font from outside does not work for Windows Forms: `WM_GETFONT` gives nothing for controls that paint themselves, and the first attempt measured the wrong font because of it. On six Win32 programs under Wine at 150% this gave no false alarm.
+Cut text is found by watching the program draw it. The probe hooks `DrawText`, `TextOut`, `ExtTextOut` and the GDI+
+`DrawString`, asks how much room the same call needs, and compares that with the room it was given. Reading the font
+from outside does not work for Windows Forms: `WM_GETFONT` gives nothing for controls that paint themselves.
 
 Known gaps:
 
-- Only text drawn with GDI `DrawText` is seen. `ExtTextOut`, GDI+ and DirectWrite (WPF, Avalonia, WinUI, Qt) are not.
-- Text hidden behind a neighbouring control is missed. One known label was cut that way and was not reported.
+- DirectWrite (WPF, Avalonia, WinUI, Qt) is not seen.
 - A see-through control repaints its parent's text. That text is skipped, otherwise it is a false alarm.
-- "Outside its parent" reported the same 8 px in a fixed and an unfixed version. It is probably a false alarm and needs a look.
+- GDI+ text has no exact letter box, a part of the line height stands in for it.
 
 ## Decisions
 
 1. Two ways to scale. `real` changes the display scale and is allowed only on a CI runner. `fake` uses the hooks, needs no setting, and is what a developer runs at home. Reports say which one was used.
-2. A fake run is trusted only for toolkits where it matched the real one in our own tests. Elsewhere the result is "not checked", never "passed".
+2. A fake run is trusted only for text that grew with the scale, and not at all for toolkits where it did not match. Elsewhere the result is "not checked", never "passed".
 3. Compare with 100%. A problem that is also there at 100% is listed separately and does not fail the run by default.
 4. Exit codes: 0 nothing found, 1 problem found, 2 could not check.
-5. A window that is larger than the work area is a problem. A window that would fit but opens partly outside is a note.
-6. DPI-unaware programs are stretched by Windows, so their text is not checked. Only the window size against the screen is.
-7. Cut text comes from the draw calls, in both modes. Toolkits that do not draw with GDI are "not checked" for cut text until there is a tested way. Window size is checked for all of them.
-8. A run can press named elements first (a button, then a tab), through UI Automation, because the first window is often not the interesting one.
-9. MinHook (BSD-2-Clause) for the hooks, with its license file kept.
+5. The rules, the reports and the snapshot format know nothing about Windows. They are tested on Linux, which saves
+   Windows minutes, and `--keep` with `tests/replay.cpp` judges earlier measurements again after a rule has changed.
+6. A window that is larger than the work area is a problem. A window that would fit but opens partly outside is a note.
+7. DPI-unaware programs are stretched by Windows, so their text is not checked. Only the window size against the screen is.
+8. Cut text comes from the draw calls, in both modes. Toolkits that do not draw with GDI are "not checked" for cut text until there is a tested way. Window size is checked for all of them.
+9. A run can press named elements first (a button, then a tab), through UI Automation, because the first window is often not the interesting one.
+10. MinHook (BSD-2-Clause) for the hooks, fetched by CMake at a fixed commit, with its license in `licenses/`.
 
 ## Schedule
 
-| Until | Work | Done when |
+| Until | Work | State |
 | --- | --- | --- |
-| 28 December | Find cut text on real Windows with public before/after versions | Done on 25 December, two bugs in two projects |
-| 3 January | CMake project, `real` mode, Win32 rules, text and JSON report | Runs on the sample program with planted bugs and on a clean one |
-| 10 January | First working version: `fake` mode for Win32, pictures, GitHub Action | The Action fails on the planted bugs and passes on the clean sample |
-| 15 January | GDI+ and `ExtTextOut` text, text behind a neighbour, then WPF and Avalonia if there is a way that holds up | Agrees with the real scale on the samples |
-| 20 January | Field test on at least 20 real programs, false alarms counted by hand | The false alarm rate is written down, rules fixed or dropped |
-| 23 January | Fixes only after 21 January, then the final version | Every README statement has a test or a run behind it |
+| 28 December | Find cut text on real Windows with public before/after versions | Done on 25 December |
+| 3 January | CMake project, `real` mode, Win32 and Windows Forms rules, text and JSON report, planted and clean samples | Done on 25 December |
+| 10 January | `fake` mode for Win32, pictures, GitHub Action, exit codes | Done on 25 December. The action gives 1 on the planted sample and 0 on the clean one. |
+| 20 January | Text behind a neighbour, `ExtTextOut` and GDI+ text, "outside its parent", at least 20 real programs | Written and measured on 25 December, the last changes still have to run on Windows, see below |
+| 23 January | Fixes only after 21 January, then the final version | |
+
+## What the field test showed
+
+31 programs with text that can be checked, at a real 150% on `windows-latest`, every finding looked at:
+
+- 5 findings in 4 programs, 4 of them real. The wrong one was a separator line behind a caption. Fixed, and checked
+  again on the saved snapshots with `tests/replay.cpp`.
+- 7 more programs are not DPI aware, 3 draw nothing that can be seen, 1 is 32-bit, 2 ended by themselves because they
+  hand over to another process.
+- "Outside its parent, 8 px", which looked like a false alarm in the experiment, is a real bug: the bottom of that label
+  is cut off by its panel in the fixed version as well. It is now reported as `cut-text`.
+- Cut text is judged by the letters, not by the line box. The line box gave two wrong findings in one program.
+- One program crashed because the probe was loaded from a second thread before the first one ran. The first thread
+  loads it now.
+
+Fake against real, 19 programs: of the texts that grew in the fake run all but one have the size of the real run.
+Menus, and toolbars and lists that take the system font from the common controls, do not grow. Such text is left out
+and listed as not checked. One Windows Forms program on .NET Framework crashes in the fake run only.
+
+## Next
+
+1. Run `ci` with the action ticked. Everything after "Do not take a separator line for a cover" has only been tested on
+   Linux and Wine.
+2. Paste the output of the planted sample from that run into the README, and add a picture from its artifact.
+3. Run `field` in fake mode with the program that crashed. The report now names the module and the address.
+4. 125% and 175% on a few real programs. So far only the samples ran at 125%, and nothing at 175%.
+5. If there is time: text drawn with DirectWrite, 32-bit programs.
 
 ## Limits to state in the README
 
@@ -62,4 +91,5 @@ Programs that draw their own interface without UI Automation, 32-bit programs in
 
 ## Before the repository is made public
 
-Delete the workflow runs of `experiment`, because their logs name other projects. Remove `experiment/`.
+Delete the workflow runs of `experiment` and `field`, because their logs name other projects. Decide whether
+`field.yml` stays.
