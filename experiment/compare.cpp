@@ -1,0 +1,37 @@
+// compare geometry <a> <b>   how closely two dumps agree
+// compare findings <base> <scaled>   layout problems that the scaled run has and the base run does not
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <map>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+struct W{unsigned h,p,o;int id;std::string cls,txt;unsigned long st;int vis;int r[4],cw,ch,nw,nh,ww,wh,ideal,font;};
+struct D{std::vector<W>w;std::map<unsigned,int>by;int work[4]{};int aware=-1,dpi=0;};
+static std::string low(std::string s){for(auto&c:s)c=(char)tolower(c);return s;}
+static D load(const char*p){D d;std::ifstream f(p);std::string l;while(std::getline(f,l)){std::vector<std::string>t;std::stringstream s(l);std::string x;while(std::getline(s,x,'\t'))t.push_back(x);
+  if(t.size()>=5&&t[0]=="work"){for(int i=0;i<4;i++)d.work[i]=atoi(t[i+1].c_str());continue;} if(t.size()>=3&&t[0]=="aware"){d.aware=atoi(t[1].c_str());d.dpi=atoi(t[2].c_str());continue;} if(t.size()<20)continue;
+  auto n=[&](int i){return atoi(t[i].c_str());};W w{(unsigned)strtoul(t[0].c_str(),0,10),(unsigned)strtoul(t[1].c_str(),0,10),(unsigned)strtoul(t[2].c_str(),0,10),n(3),low(t[4]),t[5]=="-"?"":t[5],strtoul(t[6].c_str(),0,10),n(7),{n(8),n(9),n(10),n(11)},n(12),n(13),n(14),n(15),n(16),n(17),n(18),n(19)};
+  d.by[w.h]=(int)d.w.size();d.w.push_back(w);}return d;}
+static const W*par(const D&d,const W&w){auto i=d.by.find(w.p);return i==d.by.end()?nullptr:&d.w[i->second];}
+static bool shown(const D&d,const W&w){for(const W*x=&w;x;x=par(d,*x))if(!x->vis)return false;return w.r[2]>w.r[0]&&w.r[3]>w.r[1];}
+static std::map<unsigned,std::string> keys(const D&d){std::map<unsigned,std::string>k;std::map<std::string,int>n;for(auto&w:d.w){auto*p=par(d,w);std::string b=(p?k[p->h]:std::string())+"/"+(w.cls.find(':')==0||w.cls.rfind("afx",0)==0?"afx":w.cls)+"#"+std::to_string(w.id>0&&w.id<65536?w.id:0);k[w.h]=b+"."+std::to_string(n[b]++);}return k;}
+struct F{std::string kind,key;const W*w;std::string why;};
+static bool in(const std::string&s,std::initializer_list<const char*>l){for(auto*x:l)if(s==x)return true;return false;}
+static std::vector<F> rules(const D&d){auto k=keys(d);std::vector<F>f;char b[256];
+  for(auto&w:d.w){if(!shown(d,w))continue;auto*p=par(d,w);bool btn=w.cls=="button"||w.cls.find(".button.")!=std::string::npos,st=w.cls=="static"||w.cls.find(".static.")!=std::string::npos;int t=w.st&0x1f;
+    if(st&&!w.txt.empty()&&(t<=2||t==0xb||t==0xc)&&!(w.st&0xC000)){bool one=t>=0xb;int tol=std::max(1,w.nh/8),nw=one?w.nw:w.ww,nh=one?w.nh:w.wh;if(nw>w.cw+tol||nh>w.ch+tol){snprintf(b,sizeof b,"text needs %dx%d, has %dx%d",nw,nh,w.cw,w.ch);f.push_back({"clipped",k[w.h],&w,b});}}
+    if(btn&&!w.txt.empty()&&(w.st&0xf)!=7&&(w.st&0xf)!=0xb&&!(w.st&0xC0)){int y=w.st&0xf;bool box=y>=2&&y<=9;int need=box&&w.ideal>0?w.ideal:w.nw;bool multi=w.st&0x2000;bool bad=multi?(w.ww>w.cw+1||w.wh>w.ch+1):(need>w.cw+w.nh/4||w.nh>w.ch+1);if(bad){snprintf(b,sizeof b,"text needs %dx%d, has %dx%d",need,w.nh,w.cw,w.ch);f.push_back({"clipped",k[w.h],&w,b});}}
+    if(p&&w.cls!="tooltips_class32"&&!(st&&w.txt.empty())&&!(p->st&0x300000)&&!in(p->cls,{"combobox","comboboxex32","rebarwindow32","toolbarwindow32","syspager","mdiclient","syslistview32"})){int o=std::max({p->r[0]-w.r[0],p->r[1]-w.r[1],w.r[2]-p->r[2],w.r[3]-p->r[3]});if(o>2){snprintf(b,sizeof b,"%dpx outside its parent",o);f.push_back({"outside",k[w.h],&w,b});}}
+    if(!p&&!(w.st&0x01000000)){int o=std::max(w.r[2]-d.work[2],w.r[3]-d.work[3]);if(o>8){snprintf(b,sizeof b,"window %dx%d runs %dpx past the %dx%d work area",w.r[2]-w.r[0],w.r[3]-w.r[1],o,d.work[2],d.work[3]);f.push_back({"offscreen",k[w.h],&w,b});}}}
+  return f;}
+int main(int c,char**v){if(c<4)return 2;D a=load(v[2]),b=load(v[3]);auto ka=keys(a),kb=keys(b);if(a.w.empty()||b.w.empty()){printf("  no data (%zu, %zu windows)\n",a.w.size(),b.w.size());return 2;}
+  if(std::string(v[1])=="geometry"){std::map<std::string,const W*>m;for(auto&w:b.w)m[kb[w.h]]=&w;int n=0,same=0,big=0,nt=0,ts=0,tb=0;std::vector<std::string>ex;
+    for(auto&w:a.w){auto i=m.find(ka[w.h]);if(i==m.end()||!shown(a,w)||!shown(b,*i->second))continue;auto&x=*i->second;++n;int e=std::max(abs((w.r[2]-w.r[0])-(x.r[2]-x.r[0])),abs((w.r[3]-w.r[1])-(x.r[3]-x.r[1])));same+=e<=2;big=std::max(big,e);if(e>2&&ex.size()<4){char s[200];snprintf(s,sizeof s,"    %s#%d \"%.24s\" %dx%d vs %dx%d\n",w.cls.c_str(),w.id,w.txt.c_str(),w.r[2]-w.r[0],w.r[3]-w.r[1],x.r[2]-x.r[0],x.r[3]-x.r[1]);ex.push_back(s);}
+      if(w.txt==x.txt&&!w.txt.empty()&&w.nw>=0){++nt;int q=std::max(abs(w.nw-x.nw),abs(w.nh-x.nh));ts+=q<=2;tb=std::max(tb,q);}}
+    printf("  size within 2px: %d/%d (max %d), text need within 2px: %d/%d (max %d), aware %d/%d dpi %d/%d\n",same,n,big,ts,nt,tb,a.aware,b.aware,a.dpi,b.dpi);for(auto&s:ex)printf("%s",s.c_str());return 0;}
+  auto fa=rules(a),fb=rules(b);std::set<std::string>old;for(auto&x:fa)old.insert(x.kind+x.key);int nw=0,vis=0,nofont=0;for(auto&w:b.w)if(shown(b,w)){vis++;nofont+=(w.cls=="button"||w.cls=="static")&&!w.txt.empty()&&!w.font;}for(auto&x:fb)nw+=!old.count(x.kind+x.key);
+  printf("  %d visible, %zu findings at base, %zu scaled, %d new; %d labels without a font of their own\n",vis,fa.size(),fb.size(),nw,nofont);int sh=0;for(auto&x:fb)if(!old.count(x.kind+x.key)&&sh++<16)printf("    %s %s#%d \"%.40s\": %s\n",x.kind.c_str(),x.w->cls.c_str(),x.w->id,x.w->txt.c_str(),x.why.c_str());return nw?1:0;}
