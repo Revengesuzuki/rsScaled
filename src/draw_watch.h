@@ -13,6 +13,7 @@ struct DrawnText {
     bool placed;
     std::wstring text;
     std::vector<RECT> boxes = {};   // one for each letter, or for each line where the letters are not known
+    long order = 0;                 // counts up, so a text drawn later has a higher number
 };
 
 void watchDrawing();

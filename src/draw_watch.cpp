@@ -7,14 +7,22 @@
 #include <cmath>
 #include <numeric>
 #include <type_traits>
+#include <utility>
 
 namespace {
 
 std::vector<DrawnText> g_drawn;
 SRWLOCK g_lock = SRWLOCK_INIT;
 volatile long g_count = 0;
+long g_order = 0;     // behind g_lock
 
-thread_local std::vector<HWND> t_painting;  // BeginPaint without its EndPaint yet
+// BeginPaint without its EndPaint yet
+struct Painting {
+    HWND window;
+    HRGN region;    // what has to be painted, client coordinates, empty when it is not known
+    long since;     // texts with a lower number are from before
+};
+thread_local std::vector<Painting> t_painting;
 thread_local int t_inside = 0;              // DrawText calls itself through other exports
 
 decltype(&BeginPaint) realBeginPaint;
@@ -245,12 +253,26 @@ void place(HDC dc, DrawnText& d)
 HWND windowOf(HDC dc)
 {
     const HWND window = WindowFromDC(dc);
-    return window || t_painting.empty() ? window : t_painting.back();
+    return window || t_painting.empty() ? window : t_painting.back().window;
+}
+
+// Two texts that lie on each other in the same rectangle cannot be read, so the later one has taken the place of the other.
+bool replaces(const DrawnText& now, const DrawnText& old)
+{
+    RECT both{};
+    if (now.window != old.window || !EqualRect(&now.room, &old.room) || now.text == old.text || !IntersectRect(&both, &now.ink, &old.ink))
+        return false;
+    const auto half = [](LONG shared, LONG a, LONG b) { return 2 * shared > std::min(a, b); };
+    return half(both.right - both.left, now.ink.right - now.ink.left, old.ink.right - old.ink.left)
+        && half(both.bottom - both.top, now.ink.bottom - now.ink.top, old.ink.bottom - old.ink.top);
 }
 
 void keep(DrawnText&& d)
 {
     AcquireSRWLockExclusive(&g_lock);
+    d.order = ++g_order;
+    if (!d.text.empty())
+        std::erase_if(g_drawn, [&](const DrawnText& x) { return replaces(d, x); });
     const auto same = std::find_if(g_drawn.begin(), g_drawn.end(), [&](const DrawnText& x) {
         return x.window == d.window && x.text == d.text && x.room.left == d.room.left && x.room.top == d.room.top;
     });
@@ -260,6 +282,23 @@ void keep(DrawnText&& d)
         g_drawn.push_back(std::move(d));
     ReleaseSRWLockExclusive(&g_lock);
     InterlockedIncrement(&g_count);
+}
+
+// What a window draws replaces everything that was there in the painted region.
+void forgetBelow(const Painting& p)
+{
+    AcquireSRWLockExclusive(&g_lock);
+    std::erase_if(g_drawn, [&](const DrawnText& x) {
+        if (x.window != p.window || x.order > p.since || x.text.empty())
+            return false;
+        RECT r = x.ink;
+        if (!x.placed)
+            GetClientRect(p.window, &r);
+        InflateRect(&r, -1, -1);
+        return r.right > r.left && r.bottom > r.top && PtInRegion(p.region, r.left, r.top) && PtInRegion(p.region, r.right - 1, r.top)
+            && PtInRegion(p.region, r.left, r.bottom - 1) && PtInRegion(p.region, r.right - 1, r.bottom - 1);
+    });
+    ReleaseSRWLockExclusive(&g_lock);
 }
 
 void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const DRAWTEXTPARAMS* params)
@@ -430,7 +469,7 @@ void notePlus(void* graphics, const wchar_t* s, int n, const void* font, const R
     const auto rect = [](PointF a, PointF b) {
         return RECT{std::lround(a.x), std::lround(a.y), std::lround(b.x), std::lround(b.y)};
     };
-    DrawnText d{t_painting.back(), rect(p[0], p[1]), rect(p[2], p[3]), 0, true, text};
+    DrawnText d{t_painting.back().window, rect(p[0], p[1]), rect(p[2], p[3]), 0, true, text};
     // This height is an estimate, and the rules take it as exact.
     if (d.ink.bottom - d.ink.top > 4)
         InflateRect(&d.ink, 0, -1);
@@ -466,14 +505,28 @@ std::wstring wide(const wchar_t* s, int n) { return !s ? std::wstring() : n < 0 
 
 HDC WINAPI watchBeginPaint(HWND window, PAINTSTRUCT* p)
 {
-    t_painting.push_back(window);
+    Painting now{window, CreateRectRgn(0, 0, 0, 0), 0};
+    const int kind = GetUpdateRgn(window, now.region, FALSE);
+    if (kind != SIMPLEREGION && kind != COMPLEXREGION)
+        DeleteObject(std::exchange(now.region, nullptr));
+    AcquireSRWLockShared(&g_lock);
+    now.since = g_order;
+    ReleaseSRWLockShared(&g_lock);
+    t_painting.push_back(now);
     return realBeginPaint(window, p);
 }
 
 BOOL WINAPI watchEndPaint(HWND window, const PAINTSTRUCT* p)
 {
-    if (!t_painting.empty())
+    if (!t_painting.empty()) {
+        const Painting done = t_painting.back();
         t_painting.pop_back();
+        if (done.region) {
+            if (done.window == window)
+                forgetBelow(done);
+            DeleteObject(done.region);
+        }
+    }
     return realEndPaint(window, p);
 }
 
