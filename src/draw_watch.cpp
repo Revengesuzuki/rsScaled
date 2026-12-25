@@ -106,6 +106,43 @@ void shrinkToLetters(HDC dc, const std::wstring& text, const TEXTMETRICW& metric
     }
 }
 
+// Finds out where DrawText starts new lines, by asking for the height of longer and longer parts of the text.
+// The boxes are relative to the place where the first line starts.
+std::vector<RECT> linesOf(HDC dc, const std::wstring& text, int width, UINT flags, DRAWTEXTPARAMS& params, const TEXTMETRICW& metrics)
+{
+    const LONG step = metrics.tmHeight + (flags & DT_EXTERNALLEADING ? metrics.tmExternalLeading : 0);
+    struct Start {
+        std::size_t at;
+        LONG row;
+    };
+    std::vector<Start> starts = {{0, 0}};
+    for (std::size_t word = 0; word < text.size() && starts.size() < 100;) {
+        const std::size_t end = std::min(text.find_first_of(L" \n", word + 1), text.size());
+        std::wstring part = text.substr(0, end);
+        part.resize(end + 8);
+        RECT r{0, 0, width, 0};
+        if (!realDrawTextExW(dc, part.data(), static_cast<int>(end), &r, flags, &params))
+            return {};
+        const LONG row = (r.bottom + step / 2) / step - 1;
+        const std::size_t at = text.find_first_not_of(L" \r\n", word);
+        if (row > starts.back().row && at < end)
+            starts.push_back({at, row});
+        word = end;
+    }
+    std::vector<RECT> lines;
+    for (std::size_t i = 0; i < starts.size(); ++i) {
+        const auto [at, row] = starts[i];
+        std::wstring line = text.substr(at, i + 1 < starts.size() ? starts[i + 1].at - at : std::wstring::npos);
+        line.resize(line.find_last_not_of(L" \r\n") + 1);
+        const int n = static_cast<int>(line.size());
+        line.resize(n + 8);
+        RECT r{};
+        if (n && realDrawTextExW(dc, line.data(), n, &r, (flags & ~DT_WORDBREAK) | DT_SINGLELINE, &params))
+            lines.push_back({0, row * step, r.right, row * step + metrics.tmHeight});
+    }
+    return lines;
+}
+
 // Turns the coordinates of the call into client coordinates. False when that is not possible.
 bool place(HDC dc, HWND window, RECT& room, RECT& ink)
 {
@@ -172,8 +209,18 @@ void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const 
     DrawnText d{window, *room, inkOf(*room, {size.right - size.left, size.bottom - size.top}, flags), flags, false, text};
     if (size.bottom - size.top < metrics.tmHeight * 3 / 2)
         d.flags |= DT_SINGLELINE;   // also when the call would have allowed more
+    else if (text.size() < 1000)
+        d.lines = linesOf(dc, text, room->right - room->left, (flags & ~leaveOut) | DT_CALCRECT, p, metrics);
+    for (RECT& line : d.lines) {
+        const LONG free = room->right - room->left - line.right;
+        OffsetRect(&line, room->left + (flags & DT_CENTER ? free / 2 : flags & DT_RIGHT ? free : 0), room->top);
+    }
     shrinkToLetters(dc, text, metrics, d.ink);
     d.placed = place(dc, window, d.room, d.ink);
+    if (d.room.right - d.room.left != room->right - room->left)
+        d.lines.clear();            // the call used other units than pixels
+    for (RECT& line : d.lines)
+        OffsetRect(&line, d.room.left - room->left, d.room.top - room->top);
     keep(std::move(d));
 }
 

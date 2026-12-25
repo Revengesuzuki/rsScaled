@@ -115,7 +115,10 @@ bool writeSnapshot()
         std::fprintf(f, "drawn\t%llu", number(d.window));
         writeRect(f, d.room);
         writeRect(f, d.ink);
-        std::fprintf(f, "\t%u\t%d\t%s\n", d.flags, d.placed ? 1 : 0, escapeField(toUtf8(d.text)).c_str());
+        std::fprintf(f, "\t%u\t%d\t%s", d.flags, d.placed ? 1 : 0, escapeField(toUtf8(d.text)).c_str());
+        for (const RECT& line : d.lines)
+            writeRect(f, line);
+        std::fprintf(f, "\n");
     }
     std::fprintf(f, "end\n");
     return std::fclose(f) == 0;
