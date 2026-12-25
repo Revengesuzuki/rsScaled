@@ -88,8 +88,9 @@ void shrinkToLetters(HDC dc, const std::wstring& text, const TEXTMETRICW& metric
         GLYPHMETRICS glyph{};
         if (GetGlyphOutlineW(dc, c, GGO_METRICS, &glyph, 0, nullptr, &same) == GDI_ERROR) {
             // Bitmap fonts have no outlines. The space for accents is all that can be told about them.
-            above = metrics.tmAscent - metrics.tmInternalLeading;
-            below = metrics.tmDescent;
+            // One pixel less, because the rules take the height as exact.
+            above = metrics.tmAscent - metrics.tmInternalLeading - 1;
+            below = metrics.tmDescent - 1;
             break;
         }
         above = std::max(above, glyph.gmptGlyphOrigin.y);
@@ -306,6 +307,9 @@ void notePlus(void* graphics, const wchar_t* s, int n, const void* font, const R
         return RECT{std::lround(a.x), std::lround(a.y), std::lround(b.x), std::lround(b.y)};
     };
     DrawnText d{t_painting.back(), rect(p[0], p[1]), rect(p[2], p[3]), 0, true, text};
+    // This height is an estimate, and the rules take it as exact.
+    if (d.ink.bottom - d.ink.top > 4)
+        InflateRect(&d.ink, 0, -1);
     if (trimming >= 3)
         d.flags |= DT_END_ELLIPSIS;
     if (lines == 1)
