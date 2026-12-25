@@ -41,7 +41,7 @@ struct Drawn {
     std::uint64_t handle = 0;
     Rect room;                  // the rectangle the program passed
     Rect ink;                   // box around the letters of the whole text, if nothing cut it
-    std::uint32_t flags = 0;    // DT_* flags of the call
+    std::uint32_t flags = 0;    // DT_* flags of the call, and DT_SINGLELINE when it is one line
     bool placed = true;         // false when the call went to a bitmap whose position is unknown
     std::string text;           // empty for an edit field, where only the height is known
 };
