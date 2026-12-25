@@ -47,8 +47,8 @@ jobs:
             $p = (Get-ChildItem $d -Recurse -Filter $exe | Select-Object -First 1).FullName
             $list += ,@($t, $p, $second)
           }
-          function Dump($tag, $p, $second, $kind, $dpi, $tpl) {
-            $env:RSS_DPI = $dpi; $env:RSS_TPL = $tpl; $env:RSS_OUT = "$o\$tag-$kind.tsv"
+          function Dump($tag, $p, $second, $kind, $dpi) {
+            $env:RSS_DPI = $dpi; $env:RSS_OUT = "$o\$tag-$kind.tsv"
             $env:RSS_EXE = $p; $env:RSS_SECOND = $second
             Push-Location (Split-Path $p)
             $r = & $o\run.exe 9000 $o\probe.dll
@@ -57,17 +57,18 @@ jobs:
           }
           foreach ($l in $list) {
             Write-Output "== $($l[0])"
-            Dump $l[0] $l[1] $l[2] 'base' $null $null
-            Dump $l[0] $l[1] $l[2] 'fake150' '144' $null
-            Dump $l[0] $l[1] $l[2] 'fake150t' '144' '1'
-            Dump $l[0] $l[1] $l[2] 'fake200' '192' '1'
+            Dump $l[0] $l[1] $l[2] 'base' $null
+            Dump $l[0] $l[1] $l[2] 'fake150' '144'
+            Dump $l[0] $l[1] $l[2] 'fake200' '192'
           }
           & $o\display.exe 150
           foreach ($l in $list) {
             $t = $l[0]
             Write-Output "== $t"
-            Dump $t $l[1] $l[2] 'real150' $null $null
-            foreach ($k in 'fake150', 'fake150t') { "real150 / $k"; & $o\compare.exe geometry "$o\$t-real150.tsv" "$o\$t-$k.tsv" }
-            foreach ($k in 'real150', 'fake150', 'fake150t', 'fake200') { "findings base / $k"; & $o\compare.exe findings "$o\$t-base.tsv" "$o\$t-$k.tsv" }
+            Dump $t $l[1] $l[2] 'real150' $null
+            "real150 / fake150"; & $o\compare.exe geometry "$o\$t-real150.tsv" "$o\$t-fake150.tsv"
+            "uia real150 / fake150"; & $o\compare.exe uia "$o\$t-real150.tsv.uia" "$o\$t-fake150.tsv.uia"
+            "uia base / fake150"; & $o\compare.exe uia "$o\$t-base.tsv.uia" "$o\$t-fake150.tsv.uia"
+            foreach ($k in 'real150', 'fake150', 'fake200') { "findings base / $k"; & $o\compare.exe findings "$o\$t-base.tsv" "$o\$t-$k.tsv" }
           }
           exit 0
