@@ -1,0 +1,73 @@
+name: rsScaled
+description: Starts a Windows program at higher display scales and reports text and controls that no longer fit
+inputs:
+  program:
+    description: Path of the program
+    required: true
+  arguments:
+    description: Arguments of the program, one per line
+    default: ''
+  press:
+    description: Names of elements to press before looking again, one per line
+    default: ''
+  scales:
+    description: Display scales in percent, separated by commas
+    default: '150'
+  mode:
+    description: real changes the display scale of the runner, fake only tells the program about it
+    default: real
+  screen:
+    description: Screen size
+    default: 1920x1080
+  strict:
+    description: Also fail on problems that are there at 100% too
+    default: 'false'
+  report:
+    description: Name of the folder and the artifact with the report and the pictures
+    default: rsscaled-report
+outputs:
+  exit-code:
+    description: 0 nothing found, 1 problem found, 2 could not check
+    value: ${{ steps.check.outputs.exit-code }}
+runs:
+  using: composite
+  steps:
+    - name: Build rsScaled
+      shell: pwsh
+      run: |
+        $build = "$env:RUNNER_TEMP/rsscaled"
+        if (Test-Path "$build/bin/rsscaled.exe") { exit 0 }
+        $PSNativeCommandUseErrorActionPreference = $true
+        cmake -S $env:GITHUB_ACTION_PATH -B $build -DBUILD_TESTING=OFF -DRSSCALED_SAMPLES=OFF | Out-Null
+        cmake --build $build --config Release -j 4 -- /verbosity:minimal /nologo
+    - name: Check
+      id: check
+      shell: pwsh
+      env:
+        PROGRAM: ${{ inputs.program }}
+        ARGUMENTS: ${{ inputs.arguments }}
+        PRESS: ${{ inputs.press }}
+        SCALES: ${{ inputs.scales }}
+        MODE: ${{ inputs.mode }}
+        SCREEN: ${{ inputs.screen }}
+        STRICT: ${{ inputs.strict }}
+        REPORT: ${{ inputs.report }}
+      run: |
+        $lines = { param($s) $s -split '\r?\n' | ForEach-Object Trim | Where-Object { $_ } }
+        New-Item -ItemType Directory -Force $env:REPORT | Out-Null
+        $options = @('--mode', $env:MODE, '--scales', $env:SCALES, '--screen', $env:SCREEN, '--json', "$env:REPORT/report.json", '--pictures', $env:REPORT)
+        foreach ($name in & $lines $env:PRESS) { $options += '--press', $name }
+        if ($env:STRICT -eq 'true') { $options += '--strict' }
+        $arguments = @(& $lines $env:ARGUMENTS)
+        $OutputEncoding = [Console]::OutputEncoding = [Text.Encoding]::UTF8
+        & "$env:RUNNER_TEMP/rsscaled/bin/rsscaled.exe" @options -- $env:PROGRAM @arguments | Tee-Object -Variable text
+        $code = $LASTEXITCODE
+        "exit-code=$code" >> $env:GITHUB_OUTPUT
+        '```text', $text, '```' >> $env:GITHUB_STEP_SUMMARY
+        exit $code
+    - name: Keep the report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.report }}
+        path: ${{ inputs.report }}

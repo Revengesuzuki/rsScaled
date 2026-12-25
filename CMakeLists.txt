@@ -40,7 +40,7 @@ if(WIN32)
 
     add_executable(rsscaled src/main.cpp src/display.cpp src/picture.cpp src/press.cpp src/program.cpp)
     target_compile_definitions(rsscaled PRIVATE RSSCALED_VERSION="${PROJECT_VERSION}")
-    target_link_libraries(rsscaled PRIVATE core warnings windows_version gdi32 user32 ole32 oleaut32 uuid windowscodecs)
+    target_link_libraries(rsscaled PRIVATE core warnings windows_version gdi32 user32 ole32 oleaut32 uuid dwmapi windowscodecs)
     add_dependencies(rsscaled rsscaled-probe)
 
     if(MINGW)
@@ -48,7 +48,10 @@ if(WIN32)
         target_link_options(rsscaled-probe PRIVATE -static)
     endif()
 
-    add_subdirectory(samples)
+    option(RSSCALED_SAMPLES "Build the sample programs" ON)
+    if(RSSCALED_SAMPLES)
+        add_subdirectory(samples)
+    endif()
 endif()
 
 include(CTest)
