@@ -22,10 +22,10 @@ covered-text "Printing region": 30x17 of it is under Edit
 
 | Rule | Meaning |
 | --- | --- |
-| `cut-text` | The letters do not fit in the space the program draws them in, or stick out of the container |
+| `cut-text` | The letters do not fit in the space the program draws them in, or stick out of the container. For an edit field only the height counts |
 | `covered-text` | Another control lies on top of the text |
 | `overlap` | Two buttons, fields or lists lie on each other |
-| `outside-container` | More than a quarter of a control is outside its container |
+| `outside-container` | A button, field or list sticks out of its container by more than 3 px (at 100%) |
 | `window-too-big` | The window is larger than the screen without the taskbar |
 
 Text that the program shortens with "..." itself is a note, not a problem. So is a window that would fit but opened
@@ -49,9 +49,9 @@ much room each text needs.
 The job has to run on `windows-latest`. The action builds rsScaled, sets the screen to 1920x1080, changes the real
 display scale, and puts everything back at the end. `press` names buttons, tabs or menu items to press one after the
 other, and the windows are checked again after each one. The step fails when something is found. The report and the
-pictures are kept as an artifact.
+pictures are kept as an artifact. So far the action has only run inside this repository.
 
-At 1920x1080 the hosted runner offers 100% to 175%. More inputs are described in [action.yml](action.yml).
+At 1920x1080 the hosted runner offers 100% to 175%. I have not tried rsScaled above 175%. More inputs are described in [action.yml](action.yml).
 
 ## At your desk
 
@@ -61,8 +61,7 @@ rsscaled --scales 125,150 --pictures out settings.exe
 
 Your display settings stay as they are. Only the program under test is told that the scale is different. This is
 called a fake run, and the report says so. It is quicker than changing the scale, but it does not reach everything:
-menus, and toolbars or lists that use the system font, keep their 100% size. Texts that did not grow are listed as
-not checked.
+menus keep their 100% size. Texts that did not grow are listed as not checked.
 
 I compared fake and real runs of 18 programs at 150%. Of the texts that grew in the fake run, all but one had the
 same size as in the real one. One finding came up only in the fake run. When a fake and a real run disagree, believe
@@ -88,7 +87,9 @@ the real one.
 - Programs that are not DPI aware. Windows enlarges them like a picture, so nothing inside moves. Again only the
   window size is checked.
 - 32-bit programs and programs that ask for administrator rights.
-- Text in lists, trees and edit fields. They scroll, so text that is cut there is normal.
+- Text in lists and trees, and the width of text in edit fields. They scroll, so text that is cut there is normal.
+- A picture that runs into the text of the same button.
+- A single pixel. That much is allowed for rounding.
 - Windows that need more than pressing a named element to open.
 
 ## How often it is wrong
@@ -102,8 +103,32 @@ I ran it on real programs at the real scale, among them parts of Windows itself,
 | 175% | 20 | 20 | 1 |
 
 The real ones were cut letters, labels that lost their second word, and windows taller than the screen. The two wrong
-ones were a separator line behind a caption and a colon with empty space after it. Both rules have been corrected. I
-did not search these programs by hand for problems it missed.
+ones were a separator line behind a caption and a colon with empty space after it. Both rules have been corrected, and
+the program with the colon passes that check now.
+
+## How much it misses
+
+`tests/plant.cpp` breaks the layout of a running program on purpose. While rsScaled looks at the program at 150%, it
+makes controls smaller or moves them, by 3 px up to about half of their size. Then it compares the pixels, because a
+control can lose some space without losing a letter. I ran this 20 times on 16 programs.
+
+| What was done | Something was lost | Found |
+| --- | --- | --- |
+| Control too narrow | 56 | 54 |
+| Control too low | 65 | 56 |
+| Edit field too low | 2 | 2 |
+| Neighbour moved over the text | 38 | 37 |
+| Text moved past the edge | 71 | 71 |
+| Field or button moved past the edge | 52 | 52 |
+| Field or button moved over another | 9 | 9 |
+
+In 25 more cases no letter was hidden, and rsScaled reported no hidden text there. Eight of the twelve it missed had
+lost about one row of pixels. In two a picture ran into the text of its button, one lost 2 px under its neighbour, and
+one text had been shortened with "..." by the program, which is a note.
+
+The numbers are for the rules as they are now. In this run they still let a control stick out by a quarter of its
+size, and found 33 of the 52. All of these programs draw their text with GDI or GDI+. What rsScaled cannot see is not
+counted here.
 
 I also gave it two programs whose authors had fixed cut text. It found the text in the versions before the fix, and
 no longer found it in the fixed ones.

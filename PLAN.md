@@ -30,7 +30,7 @@ from outside does not work for Windows Forms: `WM_GETFONT` gives nothing for con
 
 Known gaps:
 
-- DirectWrite (WPF, Avalonia, WinUI, Qt) is not seen.
+- DirectWrite (WPF, Avalonia, WinUI, Qt) is not seen, see decision 11.
 - A see-through control repaints its parent's text. That text is skipped, otherwise it is a false alarm.
 - GDI+ text has no exact letter box, a part of the line height stands in for it.
 
@@ -48,6 +48,13 @@ Known gaps:
 9. A run can press named elements first (a button, then a tab), through UI Automation, because the first window is often not the interesting one.
 10. MinHook (BSD-2-Clause) for the hooks, fetched by CMake at a fixed commit, with its license in `licenses/`.
 
+11. No DirectWrite. Direct2D has a `DrawText` call with a text and a rectangle, but the toolkits that matter do not use
+    it. They do their own line breaking and hand over glyph numbers with positions, so there is no rectangle to compare
+    with. A hook would serve only the few programs that call Direct2D themselves.
+12. What covers what follows the paint order. Windows paints the topmost sibling first, and a lower one paints over it
+    unless it has `WS_CLIPSIBLINGS`. The pixels of the planted bugs agree with this.
+13. One lost pixel is allowed. Without that, 256 saved pairs of snapshots gave eight more reports, each of 1 px.
+
 ## Schedule
 
 | Until | Work | State |
@@ -56,6 +63,7 @@ Known gaps:
 | 3 January | CMake project, `real` mode, Win32 and Windows Forms rules, text and JSON report, planted and clean samples | Done on 25 December |
 | 10 January | `fake` mode for Win32, pictures, GitHub Action, exit codes | Done on 25 December. The action gives 1 on the planted sample and 0 on the clean one. |
 | 20 January | Text behind a neighbour, `ExtTextOut` and GDI+ text, "outside its parent", at least 20 real programs | Done on 25 December. Field test at 125%, 150% and 175%. |
+| 20 January | Miss rate with planted bugs, common control fonts in a fake run, edit fields | Done on 25 December |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -74,18 +82,37 @@ At the real scale on `windows-latest`, every finding looked at. 150%, 31 program
 - One program crashed because the probe was loaded from a second thread before the first one ran. The first thread
   loads it now.
 
+The program with the colon ran again at 175% with the corrected rule: the wrong finding is gone, the three real ones are
+still there.
+
 Fake against real, 18 programs at 150%: of the texts that grew in the fake run all but one have the size of the real run.
-Menus, and toolbars and lists that take the system font from the common controls, do not grow. Such text is left out
-and listed as not checked.
+Menus do not grow. Such text is left out and listed as not checked. The common controls read their fonts before the probe
+is there, so a toolbar, status bar, list or tree gets the scaled font right after it was created. In the sample all
+texts then have the size of the real run, and the status bar is 33 px high instead of 36.
 One Windows Forms program on .NET Framework crashed in the fake run only. `SystemParametersInfoForDpi` refuses the
 font structure from before Windows Vista, which System.Drawing still uses, and the hook passed that refusal on. Fixed,
 and the Forms sample has a status bar now, which takes the same path.
 
+## What the planted bugs showed
+
+`tests/plant.cpp` damages a running program, `tests/score.cpp` compares the pixels with the findings. The numbers are in
+the README. The first two runs led to these changes, the third one had other seeds and gave the numbers:
+
+- Text under a lower sibling was missed, and text above one was reported although it could be read (decision 12).
+- Edit fields draw glyph numbers, so nothing was known about them. The probe now asks for the font and the first line.
+- A line that lost its lower part was only a note when the call allowed "...".
+
+The third run also led to one change, so its number for this rule is not independent: a control that sticks out was
+reported from a quarter of its size, now from 3 px at 100%. 272 saved pairs give no further report with this.
+
+Not found, and left like this: a picture that runs into the text of its button, and text in the empty end of a covered
+box with several lines may be reported although nothing is hidden (seen once).
+
 ## Next
 
-1. Try the release from another repository: the action with a program that is built there.
-2. Common control fonts in a fake run. comctl32 reads them before the probe is loaded, so toolbars and lists keep them.
-3. If there is time before 20 January: text drawn with DirectWrite, 32-bit programs.
+1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
+   the action after a change in the settings, and that is for the owner to decide.
+2. 32-bit programs, if somebody asks for them.
 
 ## Limits to state in the README
 

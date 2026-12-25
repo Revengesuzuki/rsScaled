@@ -11,7 +11,7 @@ inputs:
     description: Names of elements to press before looking again, one per line
     default: ''
   scales:
-    description: Display scales in percent, separated by commas
+    description: Display scales in percent, separated by commas. Tried up to 175.
     default: '150'
   mode:
     description: real changes the display scale of the runner, fake only tells the program about it
