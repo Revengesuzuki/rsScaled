@@ -117,6 +117,24 @@ bool writeSnapshot()
     return std::fclose(f) == 0;
 }
 
+// Remembers where the last access violation was. The program may handle it, but if it ends, this tells where.
+LONG CALLBACK rememberCrash(EXCEPTION_POINTERS* e)
+{
+    if (e->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION)
+        return EXCEPTION_CONTINUE_SEARCH;
+    const void* address = e->ExceptionRecord->ExceptionAddress;
+    HMODULE module = nullptr;
+    wchar_t path[MAX_PATH] = L"unknown code";
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<LPCWSTR>(address), &module))
+        GetModuleFileNameW(module, path, MAX_PATH);
+    if (FILE* f = _wfopen((g_out + L".crash").c_str(), L"wb")) {
+        std::fprintf(f, "%s+0x%llx", toUtf8(path).c_str(),
+            static_cast<unsigned long long>(static_cast<const char*>(address) - reinterpret_cast<const char*>(module)));
+        std::fclose(f);
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
 DWORD WINAPI worker(void*)
 {
     // Real pixels, whatever the program itself sees.
@@ -143,6 +161,7 @@ BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, void*)
     g_out = takeVariable(outVariable);
     if (MH_Initialize() != MH_OK)
         return FALSE;
+    AddVectoredExceptionHandler(0, rememberCrash);
     watchDrawing();
     if (const int dpi = _wtoi(takeVariable(dpiVariable).c_str()))
         fakeScale(static_cast<unsigned>(dpi));

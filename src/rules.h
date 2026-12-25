@@ -35,6 +35,10 @@ struct Finding {
 
 std::vector<Finding> findProblems(const Snapshot& s);
 
+// A fake run does not reach everything: menus and some system fonts keep their 100% size.
+// Takes texts that did not grow out of the snapshot and returns them, and marks such windows.
+std::vector<std::string> dropUnscaled(const Snapshot& base, Snapshot& scaled);
+
 struct Verdict {
     std::vector<Finding> problems;  // new at this scale
     std::vector<Finding> notes;     // new at this scale, but not counted
@@ -46,6 +50,7 @@ Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled);
 // How much of a snapshot the text rules could look at.
 struct Coverage {
     int texts = 0;                          // texts that were checked
+    std::vector<std::string> unscaled;      // texts that a fake scale did not reach
     std::vector<std::string> unseen;        // controls with a caption that nobody saw being drawn
     std::vector<std::string> notChecked;    // whole windows, each with the reason
 };

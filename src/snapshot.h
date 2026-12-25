@@ -31,6 +31,7 @@ struct Window {
     Rect client;                // client area, screen pixels
     Awareness awareness = Awareness::unaware;
     int dpi = 96;
+    bool followed = true;       // false when it kept its 100% size in a fake run
     std::string className;
     std::string text;
 };

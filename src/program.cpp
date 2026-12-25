@@ -75,8 +75,10 @@ Program::~Program()
     TerminateJobObject(job_.get(), 0);
     if (process_)
         WaitForSingleObject(process_.get(), 5000);
-    if (!file_.empty())
+    if (!file_.empty()) {
         DeleteFileW(file_.c_str());
+        DeleteFileW((file_ + L".crash").c_str());
+    }
 }
 
 std::string Program::start(const std::string& program, const std::vector<std::string>& arguments, int dpi)
@@ -150,8 +152,14 @@ std::string Program::ended() const
     GetExitCodeProcess(process_.get(), &code);
     std::ostringstream s;
     s << "the program ended by itself with code " << static_cast<long>(code);
-    if (code >= 0xC0000000)
-        s << " (0x" << std::hex << std::uppercase << code << ", a crash)";
+    if (code >= 0xC0000000) {
+        s << " (0x" << std::hex << std::uppercase << code << ", a crash";
+        std::ifstream place(std::filesystem::path(file_ + L".crash"), std::ios::binary);
+        std::string where;
+        if (std::getline(place, where))
+            s << " in " << where;
+        s << ')';
+    }
     return s.str();
 }
 

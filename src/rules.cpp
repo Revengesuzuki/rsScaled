@@ -64,6 +64,16 @@ bool isPassing(const Window& w)
     return contains(c, "tooltips_class32") || c == "combolbox" || c == "#32768" || c == "ime" || c == "msctfime ui";
 }
 
+// Programs that ask Windows for the scale in ways a fake run does not reach, or that were seen to lay
+// themselves out differently in one. A window of theirs is only judged at a real scale.
+bool onlyReal(const Window& top)
+{
+    const std::string c = plainClass(top.className);
+    static constexpr std::array<std::string_view, 9> starts = {
+        "avalonia-", "hwndwrapper[", "qt", "winuidesktop", "chrome_widgetwin", "flutter_", "gdk", "sunawt", "glfw"};
+    return std::any_of(starts.begin(), starts.end(), [&](std::string_view s) { return c.starts_with(s); });
+}
+
 std::string format(const char* f, ...)
 {
     char buffer[512];
@@ -76,19 +86,27 @@ std::string format(const char* f, ...)
 
 class Finder {
 public:
-    explicit Finder(const Snapshot& s) : s_(s), keys_(stableKeys(s)) {}
+    explicit Finder(const Snapshot& s) : s_(s), work_(s.work), keys_(stableKeys(s))
+    {
+        // In a fake run the taskbar still has its 100% size.
+        if (s.fake) {
+            const auto grow = [&](int margin) { return margin * s.scale / 100; };
+            work_ = {s.screen.left + grow(s.work.left - s.screen.left), s.screen.top + grow(s.work.top - s.screen.top),
+                s.screen.right - grow(s.screen.right - s.work.right), s.screen.bottom - grow(s.screen.bottom - s.work.bottom)};
+        }
+    }
 
     std::vector<Finding> run()
     {
         for (const Drawn& d : s_.drawn) {
             const Window* w = s_.find(d.handle);
-            if (!w || !s_.shown(*w) || isPassing(s_.topOf(*w)) || s_.topOf(*w).awareness == Awareness::unaware)
+            if (!w || !s_.shown(*w) || skipped(s_.topOf(*w)) || s_.topOf(*w).awareness == Awareness::unaware)
                 continue;
             if (!scrolls(*w) && !belongsToParent(d, *w))
                 text(d, *w);
         }
         for (const Window& w : s_.windows) {
-            if (!s_.shown(w) || isPassing(s_.topOf(w)))
+            if (!s_.shown(w) || skipped(s_.topOf(w)))
                 continue;
             if (!w.parent) {
                 wholeWindow(w);
@@ -101,6 +119,8 @@ public:
     }
 
 private:
+    bool skipped(const Window& top) const { return isPassing(top) || (s_.fake && onlyReal(top)); }
+
     void add(Rule rule, const Window& w, const std::string& key, const std::string& text, const Rect& where, std::string message)
     {
         const std::string full = std::string(ruleName(rule)) + ' ' + key;
@@ -199,6 +219,8 @@ private:
 
     void overlaps(const Window& w)
     {
+        if (!s_.parentOf(w)->followed)
+            return;
         for (const Window& other : s_.windows) {
             if (other.handle == w.handle)
                 return;
@@ -219,7 +241,7 @@ private:
                 return;
         const Window& p = *s_.parentOf(w);
         const std::string c = plainClass(p.className);
-        if (scrolls(p) || contains(c, "combobox"))
+        if (!p.followed || scrolls(p) || contains(c, "combobox"))
             return;
         const Rect in = intersect(w.frame, p.client);
         const int x = w.frame.width() - in.width(), y = w.frame.height() - in.height();
@@ -241,12 +263,12 @@ private:
         }
         // The frame has an invisible border of about 7 px at 100% on three sides.
         const int border = 8 * s_.scale / 100;
-        const int x = f.width() - 2 * border - s_.work.width(), y = f.height() - border - s_.work.height();
+        const int x = f.width() - 2 * border - work_.width(), y = f.height() - border - work_.height();
         const std::string key = keys_.at(w.handle);
         if (x > 0 || y > 0) {
             add(Rule::tooBig, w, key, w.text, w.frame,
-                format("%dx%d does not fit the work area of %dx%d", f.width(), f.height(), s_.work.width(), s_.work.height()));
-        } else if (f.right - border > s_.work.right || f.bottom - border > s_.work.bottom || f.left + border < s_.work.left || f.top < s_.work.top) {
+                format("%dx%d does not fit the work area of %dx%d", f.width(), f.height(), work_.width(), work_.height()));
+        } else if (f.right - border > work_.right || f.bottom - border > work_.bottom || f.left + border < work_.left || f.top < work_.top) {
             add(Rule::offScreen, w, key, w.text, w.frame, "would fit, but opened partly outside the work area");
         }
     }
@@ -260,6 +282,7 @@ private:
     }
 
     const Snapshot& s_;
+    Rect work_;
     std::unordered_map<std::uint64_t, std::string> keys_;
     std::set<std::string> seen_;
     std::vector<Finding> found_;
@@ -284,6 +307,39 @@ const char* ruleName(Rule rule)
 bool isNote(Rule rule) { return rule == Rule::shortened || rule == Rule::offScreen; }
 
 std::vector<Finding> findProblems(const Snapshot& s) { return Finder(s).run(); }
+
+std::vector<std::string> dropUnscaled(const Snapshot& base, Snapshot& scaled)
+{
+    // Everything that follows the scale grows by about scale / 100. Half of that growth is the limit.
+    const auto grew = [&](int before, int now) { return now * 200 >= before * (100 + scaled.scale); };
+    std::unordered_map<std::string, const Window*> before;
+    const auto baseKeys = stableKeys(base), keys = stableKeys(scaled);
+    for (const Window& w : base.windows)
+        before[baseKeys.at(w.handle)] = &w;
+    const auto counterpart = [&](std::uint64_t handle) {
+        const auto key = keys.find(handle);
+        const auto it = key == keys.end() ? before.end() : before.find(key->second);
+        return it == before.end() ? nullptr : it->second;
+    };
+    for (Window& w : scaled.windows)
+        if (const Window* old = counterpart(w.handle))
+            w.followed = grew(old->frame.width(), w.frame.width()) && grew(old->frame.height(), w.frame.height());
+
+    std::vector<std::string> dropped;
+    std::erase_if(scaled.drawn, [&](const Drawn& d) {
+        const Window* old = counterpart(d.handle);
+        if (!old)
+            return false;
+        const auto same = std::find_if(base.drawn.begin(), base.drawn.end(), [&](const Drawn& x) { return x.handle == old->handle && x.text == d.text; });
+        if (same == base.drawn.end() || grew(same->ink.width(), d.ink.width()) || grew(same->ink.height(), d.ink.height()))
+            return false;
+        dropped.push_back(d.text);
+        return true;
+    });
+    std::sort(dropped.begin(), dropped.end());
+    dropped.erase(std::unique(dropped.begin(), dropped.end()), dropped.end());
+    return dropped;
+}
 
 Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled)
 {
@@ -320,7 +376,9 @@ Coverage coverage(const Snapshot& s)
         const Window& top = s.topOf(w);
         if (!w.parent) {
             const std::string name = w.text.empty() ? w.className : w.text;
-            if (w.awareness == Awareness::unaware)
+            if (s.fake && onlyReal(w))
+                c.notChecked.push_back(name + ": a fake scale is not reliable for this kind of program, use real");
+            else if (w.awareness == Awareness::unaware)
                 c.notChecked.push_back(name + ": the program is not DPI aware, Windows stretches it as a picture");
             else if (!topsThatDrew.contains(w.handle))
                 c.notChecked.push_back(name + ": no text that could be checked was seen");

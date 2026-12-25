@@ -118,7 +118,7 @@ void savePictures(const Options& o, const Shot& base, const Shot& scaled, std::v
     }
 }
 
-ScaleResult judge(const Options& o, const std::vector<Shot>& base, const std::vector<Shot>& scaled, int scale)
+ScaleResult judge(const Options& o, const std::vector<Shot>& base, std::vector<Shot>& scaled, int scale)
 {
     ScaleResult result;
     result.scale = scale;
@@ -128,13 +128,15 @@ ScaleResult judge(const Options& o, const std::vector<Shot>& base, const std::ve
         std::erase_if(list, [&](const Finding& f) { return !reported.insert(f.key).second; });
     };
     for (std::size_t i = 0; i < scaled.size() && i < base.size(); ++i) {
-        const Snapshot& s = scaled[i].snapshot;
+        Snapshot& s = scaled[i].snapshot;
+        const auto unscaled = s.fake ? dropUnscaled(base[i].snapshot, s) : std::vector<std::string>();
         State state;
         state.name = scaled[i].name;
         for (const Window& w : s.windows)
             state.windows += !w.parent && s.shown(w);
         state.verdict = compare(findProblems(base[i].snapshot), findProblems(s));
         state.coverage = coverage(s);
+        state.coverage.unscaled = unscaled;
         dropKnown(state.verdict.problems);
         dropKnown(state.verdict.before);
         dropKnown(state.verdict.notes);

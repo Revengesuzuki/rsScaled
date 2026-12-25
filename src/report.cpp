@@ -71,6 +71,19 @@ void writeFindings(std::ostream& out, const char* title, const std::vector<Findi
     }
 }
 
+void writeNames(std::ostream& out, const char* title, const std::vector<std::string>& names)
+{
+    constexpr std::size_t shown = 8;
+    if (names.empty())
+        return;
+    out << "    " << title;
+    for (std::size_t i = 0; i < names.size() && i < shown; ++i)
+        out << (i ? ", " : "") << '"' << brief(names[i], 30) << '"';
+    if (names.size() > shown)
+        out << " and " << names.size() - shown << " more";
+    out << '\n';
+}
+
 void writeJson(std::ostream& out, const char* name, const std::vector<Finding>& list)
 {
     out << ",\n          " << quoted(name) << ": [";
@@ -137,14 +150,8 @@ std::string textReport(const Report& r)
             writeFindings(out, "notes:", state.verdict.notes);
             for (const std::string& w : state.coverage.notChecked)
                 out << "    text not checked in " << brief(w, 160) << '\n';
-            if (const auto n = state.coverage.unseen.size()) {
-                out << "    not seen being drawn, so not checked: ";
-                for (std::size_t i = 0; i < n && i < 8; ++i)
-                    out << (i ? ", " : "") << '"' << brief(state.coverage.unseen[i], 30) << '"';
-                if (n > 8)
-                    out << " and " << n - 8 << " more";
-                out << '\n';
-            }
+            writeNames(out, "not checked, the fake scale did not reach them: ", state.coverage.unscaled);
+            writeNames(out, "not checked, nobody saw them being drawn: ", state.coverage.unseen);
         }
     }
     out << "\nresult: " << resultName(exitCode(r)) << '\n';
@@ -172,6 +179,8 @@ std::string jsonReport(const Report& r)
             writeJson(out, "notes", state.verdict.notes);
             out << ",\n          \"notChecked\": ";
             writeJson(out, state.coverage.notChecked);
+            out << ",\n          \"notScaled\": ";
+            writeJson(out, state.coverage.unscaled);
             out << ",\n          \"notSeen\": ";
             writeJson(out, state.coverage.unseen);
             out << "\n        }";
