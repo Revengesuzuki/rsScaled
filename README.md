@@ -13,7 +13,7 @@ one of the sample programs in this repository, it says:
 cut-text "Last check: today at 14:32": 8 of 18 px are cut off at the bottom
   Static id 11 in "Printer settings"
   150-2-cut-text.png
-covered-text "Printing region": 31x17 of it is under Edit
+covered-text "Printing region": 30x17 of it is under Edit
   Static id 12 in "Printer settings"
   150-3-covered-text.png
 ```
