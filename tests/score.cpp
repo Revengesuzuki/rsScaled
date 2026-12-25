@@ -97,7 +97,7 @@ int main(int argc, char** argv)
         if (!real && p.kind == "covered")
             p.rules.erase("overlap");
         const bool found = p.rules.size() > p.rules.count("at-100") + p.rules.count("shortened-text") + p.rules.count("window-off-screen");
-        const char* result = !p.seen ? "not checked" : real ? found ? "found" : "MISSED" : found ? "ALARM" : "harmless";
+        const char* result = !p.seen ? "not checked" : p.lost < 0 ? "put back" : real ? found ? "found" : "MISSED" : found ? "ALARM" : "harmless";
         std::printf("%s\t%s\t%s\t%d\t%d/%d\t%s\t%s\t%s\t%s\n", result, p.kind.c_str(), p.amount.c_str(), p.cut, p.lost, p.ink, p.cls.c_str(), p.text.c_str(),
             rules.c_str(), p.picture.c_str());
     }
