@@ -13,7 +13,7 @@ constexpr bool planted = true;
 constexpr bool planted = false;
 #endif
 
-enum Id { idDownload = 10, idStatus, idRegion, idRegionValue, idApply, idCancel, idPath, idOldCut, idList, idWide, idExport, idPanel, idReset, idKeep, idName, idNameValue, idInk };
+enum Id { idDownload = 10, idStatus, idRegion, idRegionValue, idApply, idCancel, idPath, idOldCut, idList, idWide, idExport, idPanel, idReset, idKeep, idName, idNameValue, idInk, idCopies, idCopiesValue };
 
 UINT g_dpi = 96;
 HFONT g_font;
@@ -71,6 +71,16 @@ void fill(HWND w)
 
     // bug: this control draws its text itself and keeps its width
     child(w, L"SampleInk", L"Ink left: 40 percent", 0, idInk, s(330), s(150), planted ? 134 : s(140), s(20));
+
+    // bug: the field moves over the lower part of the "p", because it does not move away from the longer text.
+    // Correct in the other one: it lies beside the "p", where no letter reaches below the line.
+    TEXTMETRICW line{};
+    const HDC dc = GetDC(w);
+    SelectObject(dc, g_font);
+    GetTextMetricsW(dc, &line);
+    ReleaseDC(w, dc);
+    child(w, L"EDIT", L"2", WS_BORDER | WS_TABSTOP, idCopiesValue, planted ? 40 : s(60), s(272) + 2 * line.tmHeight - line.tmDescent + 1, s(60), s(24));
+    child(w, L"STATIC", L"How many more\ncopies at the end", WS_CLIPSIBLINGS, idCopies, s(16), s(272), s(200), 2 * line.tmHeight);
 
     child(w, L"BUTTON", L"More settings", WS_TABSTOP, idWide, s(330), s(350), s(140), s(28));
     child(w, L"BUTTON", L"Export", WS_TABSTOP, idExport, s(214), s(350), s(100), s(28));
