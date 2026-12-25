@@ -98,6 +98,8 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
 - Programs that ask for administrator rights.
 - Text in lists and trees, and the width of text in edit fields. They scroll, so text that is cut there is normal.
 - A picture that runs into the text of the same button.
+- The labels of a few dialogs in the old Windows look. This happened in two programs. The report lists such labels as
+  not checked.
 - A single column of pixels at the left or right end of a text. That much is allowed for rounding.
 - The line under a letter that marks a shortcut key. It may be cut off while the letter is whole.
 - Windows that need more than pressing a named element to open.
@@ -116,32 +118,39 @@ I ran it on real programs at the real scale, among them parts of Windows itself,
 | 27 others | 150%, 175% | 5 | 0 |
 | 14 built for 32 bits | 150%, 175% | 3 | 0 |
 | 28 chosen by a rule | 150%, 175% | 23 | 2 |
+| 35 chosen by a rule from another list | 150%, 175% | 85 | 67 |
 
-For the last row I wrote down how to choose the programs and what counts as wrong before I ran any of them, see
-[PLAN.md](PLAN.md). Fifteen of the 28 draw text that rsScaled can check, five opened no window, three are not DPI
-aware, and of five it only saw the size of the window. Both wrong reports were about the same two buttons, which touch
-at 100% as well. All four wrong reports in the table led to better rules and are gone.
+For the last two rows I wrote down how to choose the programs and what counts as wrong before I ran any of them, see
+[PLAN.md](PLAN.md). In the first of these samples 15 programs draw text that rsScaled can check, in the second 20. Most
+of the others opened no window, are not DPI aware, or draw in a way it does not see.
+
+The 67 wrong reports come from three programs. In one, version 0.5.0 took 28 labels for covered, because it did not know
+a window style that turns the order of painting around. In another it reported a progress text again for every number
+that text had shown, 36 times. Version 0.6.0 no longer gives the wrong reports in this table, with one exception: a text that
+its program draws below the edge of the window. No picture can show it, so I counted it as wrong. How often 0.6.0 is wrong
+in programs it has not seen has not been measured yet.
 
 ## How much it misses
 
 `tests/plant.cpp` breaks the layout of a running program on purpose. While rsScaled looks at the program at 150%, it
 makes controls smaller or moves them, by 3 px up to about half of their size. Then it compares the pixels, because a
-control can lose some space without losing a letter. These are the last two runs, with 27 programs. Nine of them had
-not been used before.
+control can lose some space without losing a letter. These are the last three runs, with 38 programs. For 17 of them it
+was the first time.
 
 | What was done | Found |
 | --- | --- |
-| Control too narrow | 48 of 48 |
-| Control too low | 41 of 41 |
+| Control too narrow | 45 of 46 |
+| Control too low | 50 of 50 |
 | Edit field too low | 3 of 3 |
-| Neighbour moved over the text | 30 of 30 |
-| Text moved past the edge | 46 of 46 |
-| Field or button moved past the edge | 24 of 24 |
-| Field or button moved over another | 2 of 2 |
+| Neighbour moved over the text | 36 of 36 |
+| Text moved past the edge | 56 of 56 |
+| Field or button moved past the edge | 36 of 36 |
+| Field or button moved over another | 5 of 5 |
 
-In 40 more cases no letter was hidden, and rsScaled reported none of them. The test first counted three more buttons as
-missed, but in their pictures every letter is there. It had taken a frame, an arrow and the line under a shortcut
-letter for text. Earlier versions missed more, and what rsScaled cannot see is not counted here.
+The one it missed is a button whose text ran into its own icon. Two of the others were found only after a rule had been
+corrected because of them. In 24 more cases no letter was hidden, and rsScaled reported none of them. Earlier versions of
+this page said 40, but in 19 of those the program had put its controls back at once, so there was nothing to report.
+What the report lists as not checked is not counted here, 17 cases in these runs.
 
 I also gave it two programs whose authors had fixed cut text. It found the text in the versions before the fix, and
 no longer found it in the fixed ones.

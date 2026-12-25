@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <set>
 #include <string_view>
 
@@ -14,7 +15,9 @@ constexpr std::uint32_t wsChild = 0x40000000;
 constexpr std::uint32_t wsClipSiblings = 0x04000000;
 constexpr std::uint32_t wsMaximize = 0x01000000;
 constexpr std::uint32_t wsScrollBars = 0x00300000;
+constexpr std::uint32_t wsVerticalScroll = 0x00200000;
 constexpr std::uint32_t wsExTransparent = 0x00000020;
+constexpr std::uint32_t wsExComposited = 0x02000000;
 constexpr std::uint32_t bsTypeMask = 0x0000000F;
 constexpr std::uint32_t bsGroupBox = 0x00000007;
 constexpr std::uint32_t ssTypeMask = 0x0000001F;
@@ -47,6 +50,14 @@ bool scrolls(const Window& w)
         "listbox", "combolbox", "listview", "treeview", "edit", "scintilla", "sysheader",
         "mdiclient", "syspager", "rebarwindow", "toolbarwindow", "tabcontrol"};
     return std::any_of(parts.begin(), parts.end(), [&](std::string_view p) { return contains(c, p); });
+}
+
+// Has a vertical scroll bar and no other sign of scrolling, so what is too wide stays out of sight.
+bool onlyScrollsDown(const Window& w)
+{
+    Window bare = w;
+    bare.style &= ~wsVerticalScroll;
+    return w.style & wsVerticalScroll && !scrolls(bare);
 }
 
 bool takesInput(const Window& w)
@@ -198,25 +209,32 @@ private:
     bool outOfContainers(const Rect& where, const Window& w, int spare, const std::string& key, const std::string& text)
     {
         for (const Window* p = s_.parentOf(w); p; p = s_.parentOf(*p)) {
-            if (scrolls(*p))
+            const bool down = onlyScrollsDown(*p);
+            if (scrolls(*p) && (!down || where.bottom <= p->client.top || where.top >= p->client.bottom))
                 return false;
             const int x = std::max(where.right - p->client.right, p->client.left - where.left);
-            const int y = std::max(where.bottom - p->client.bottom, p->client.top - where.top);
+            const int y = down ? 0 : std::max(where.bottom - p->client.bottom, p->client.top - where.top);
             if (x > spare || y > 0) {
                 add(Rule::cutText, w, key, text, where, format("%d of %d px are past the edge of its container", x > y ? std::min(x, where.width()) : std::min(y, where.height()),
                         x > y ? where.width() : where.height()));
                 return true;
             }
+            if (down)
+                return false;
         }
         return false;
     }
 
     // Looks at everything that is painted over the control or over one of its containers. Windows paints the topmost
-    // sibling first. A lower one paints over it, unless its style tells it to leave out its siblings.
-    void covered(const std::vector<Rect>& boxes, const Rect& where, const Window& w, const std::string& key, const std::string& text)
+    // sibling first. A lower one paints over it, unless its style tells it to leave out its siblings. In a composited
+    // window the topmost one is painted last.
+    void covered(std::vector<Rect> boxes, const Rect& where, const Window& w, const std::string& key, const std::string& text)
     {
         for (const Window* level = &w; level->parent; level = s_.parentOf(*level)) {
             const Window* parent = s_.parentOf(*level);
+            for (Rect& box : boxes)
+                box = intersect(box, parent->client);
+            const bool last = composited(*parent);
             bool above = true;
             for (const Window& other : s_.windows) {
                 if (other.handle == level->handle) {
@@ -225,11 +243,11 @@ private:
                 }
                 if (other.parent != level->parent || !s_.shown(other) || isGroupBox(other) || isLine(other) || other.exStyle & wsExTransparent)
                     continue;
-                if (above ? !(level->style & wsClipSiblings) : (other.style & wsClipSiblings) != 0)
+                if (last ? !above : above ? !(level->style & wsClipSiblings) : (other.style & wsClipSiblings) != 0)
                     continue;
                 Rect hidden;
                 for (const Rect& box : boxes) {
-                    const Rect part = intersect(intersect(box, other.frame), parent->client);
+                    const Rect part = intersect(box, other.frame);
                     if (part.empty() || part.height() < 2)
                         continue;
                     hidden = hidden.empty() ? part : Rect{std::min(hidden.left, part.left), std::min(hidden.top, part.top),
@@ -242,6 +260,14 @@ private:
                 }
             }
         }
+    }
+
+    bool composited(const Window& w) const
+    {
+        for (const Window* p = &w; p; p = s_.parentOf(*p))
+            if (p->exStyle & wsExComposited)
+                return true;
+        return false;
     }
 
     void overlaps(const Window& w)
@@ -269,11 +295,17 @@ private:
                 return;
         const Window& p = *s_.parentOf(w);
         const std::string c = plainClass(p.className);
-        if (!p.followed || scrolls(p) || contains(c, "combobox"))
+        const bool down = onlyScrollsDown(p);
+        if (!p.followed || (scrolls(p) && !down) || contains(c, "combobox"))
             return;
         const Rect in = intersect(w.frame, p.client);
-        const int x = w.frame.width() - in.width(), y = w.frame.height() - in.height();
+        if (down && in.empty())
+            return;
+        const int x = w.frame.width() - in.width(), y = down ? 0 : w.frame.height() - in.height();
         const int frame = 3 * s_.scale / 100;   // that much may be only the frame
+        // Programs that draw their own scroll bar push the one of the list exactly out of sight.
+        if (w.style & wsVerticalScroll && y <= frame && w.frame.right - w.client.right > frame && std::abs(w.client.right - p.client.right) <= 1)
+            return;
         if (x > frame || y > frame)
             add(Rule::outside, w, keys_.at(w.handle), w.text, w.frame,
                 format("%dx%d of it is inside its container, its size is %dx%d", in.width(), in.height(), w.frame.width(), w.frame.height()));

@@ -25,6 +25,8 @@ constexpr const char* amounts[] = {"small", "medium", "large"};
 
 Rect from(const RECT& r) { return {static_cast<int>(r.left), static_cast<int>(r.top), static_cast<int>(r.right), static_cast<int>(r.bottom)}; }
 
+bool same(const Rect& a, const Rect& b) { return a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom; }
+
 Rect frameOf(HWND w)
 {
     RECT r{};
@@ -140,9 +142,10 @@ struct Planted {
     int amount = 0;
     int cut = 0;            // pixels that should be lost
     Rect before, after;     // on the screen
+    Rect partnerBefore;
     Ink ink;                // before, in the picture of the top-level window
     std::uint32_t background = 0;
-    int lost = 0;           // pixels of the text that are gone
+    int lost = 0;           // pixels of the text that are gone, -1 when the program has put everything back
     std::string cls, text;
 };
 
@@ -326,7 +329,7 @@ private:
                 if (!p.partner)
                     return false;
                 p.cut = cutOf(ink.width());
-                const Rect o = frameOf(p.partner);
+                const Rect o = p.partnerBefore = frameOf(p.partner);
                 put(p.partner, o.moved(ink.right - p.cut - o.left, (p.before.top + p.before.bottom - o.top - o.bottom) / 2));
                 break;
             }
@@ -351,6 +354,10 @@ private:
     void check(Planted& p) const
     {
         p.after = frameOf(p.window);
+        if (p.kind == covered ? same(frameOf(p.partner), p.partnerBefore) : same(p.after, p.before)) {
+            p.lost = -1;
+            return;
+        }
         if (p.kind == overlap) {
             const Rect both = intersect(p.after, frameOf(p.partner));
             p.lost = std::max(0, std::min(both.width(), both.height()));
