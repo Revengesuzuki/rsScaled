@@ -2,7 +2,10 @@
 
 #include "hook.h"
 
+#include <algorithm>
 #include <cstring>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -18,6 +21,8 @@ decltype(&SystemParametersInfoW) realSystemParametersInfoW;
 decltype(&GetStockObject) realGetStockObject;
 decltype(&CreateFontIndirectW) realCreateFontIndirectW;
 decltype(&CreateFontIndirectExW) realCreateFontIndirectExW;
+decltype(&CreateWindowExW) realCreateWindowExW;
+decltype(&CreateWindowExA) realCreateWindowExA;
 decltype(&CreateDialogIndirectParamW) realCreateDialogIndirectParamW;
 decltype(&CreateDialogIndirectParamA) realCreateDialogIndirectParamA;
 decltype(&DialogBoxIndirectParamW) realDialogBoxIndirectParamW;
@@ -181,6 +186,65 @@ HFONT WINAPI fakeCreateFontIndirectExW(const ENUMLOGFONTEXDVW* font)
     return realCreateFontIndirectExW(&copy);
 }
 
+// A font that Windows gives to controls at the real scale, for the other one. Null for any other font.
+HFONT scaledSystemFont(HFONT font)
+{
+    LOGFONTW f{};
+    NONCLIENTMETRICSW metrics{};
+    metrics.cbSize = sizeof metrics;
+    LOGFONTW icons{};
+    if (!font || !GetObjectW(font, sizeof f, &f) || !realSystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof metrics, &metrics, 0)
+        || !realSystemParametersInfoW(SPI_GETICONTITLELOGFONT, sizeof icons, &icons, 0))
+        return nullptr;
+    const LONG heights[] = {icons.lfHeight, metrics.lfStatusFont.lfHeight, metrics.lfMessageFont.lfHeight, metrics.lfMenuFont.lfHeight};
+    if (std::find(std::begin(heights), std::end(heights), f.lfHeight) == std::end(heights))
+        return nullptr;
+    f.lfHeight = MulDiv(f.lfHeight, static_cast<int>(g_dpi), static_cast<int>(g_realDpi));
+
+    // Nobody deletes these fonts, so each is made once.
+    static SRWLOCK lock = SRWLOCK_INIT;
+    static std::vector<std::pair<LOGFONTW, HFONT>> made;
+    AcquireSRWLockExclusive(&lock);
+    auto it = std::find_if(made.begin(), made.end(), [&](const auto& m) { return !std::memcmp(&m.first, &f, sizeof f); });
+    if (it == made.end())
+        it = made.insert(made.end(), {f, realCreateFontIndirectW(&f)});
+    const HFONT scaled = it->second;
+    ReleaseSRWLockExclusive(&lock);
+    return scaled;
+}
+
+// The common controls read their fonts before the probe is there, and keep them in a place of their own.
+// A control that was just created still has this font, because the program had no time to set another one.
+void scaleControlFont(HWND window)
+{
+    const DWORD error = GetLastError();
+    wchar_t name[32] = L"";
+    if (window && aware() && GetClassNameW(window, name, 32)) {
+        const bool status = !lstrcmpiW(name, L"msctls_statusbar32");
+        if (status || !lstrcmpiW(name, L"ToolbarWindow32") || !lstrcmpiW(name, L"SysListView32") || !lstrcmpiW(name, L"SysTreeView32"))
+            if (const HFONT font = scaledSystemFont(reinterpret_cast<HFONT>(SendMessageW(window, WM_GETFONT, 0, 0)))) {
+                SendMessageW(window, WM_SETFONT, reinterpret_cast<WPARAM>(font), FALSE);
+                if (status)
+                    SendMessageW(window, WM_SIZE, 0, 0);    // takes its height from the font
+            }
+    }
+    SetLastError(error);
+}
+
+HWND WINAPI fakeCreateWindowExW(DWORD ex, LPCWSTR cls, LPCWSTR text, DWORD style, int x, int y, int w, int h, HWND parent, HMENU menu, HINSTANCE m, LPVOID p)
+{
+    const HWND window = realCreateWindowExW(ex, cls, text, style, x, y, w, h, parent, menu, m, p);
+    scaleControlFont(window);
+    return window;
+}
+
+HWND WINAPI fakeCreateWindowExA(DWORD ex, LPCSTR cls, LPCSTR text, DWORD style, int x, int y, int w, int h, HWND parent, HMENU menu, HINSTANCE m, LPVOID p)
+{
+    const HWND window = realCreateWindowExA(ex, cls, text, style, x, y, w, h, parent, menu, m, p);
+    scaleControlFont(window);
+    return window;
+}
+
 const DLGTEMPLATE* fromResource(HINSTANCE module, HRSRC resource)
 {
     return resource ? static_cast<const DLGTEMPLATE*>(LockResource(LoadResource(module, resource))) : nullptr;
@@ -255,6 +319,8 @@ void fakeScale(unsigned dpi)
     hook(L"gdi32", "CreateFontIndirectExW", &fakeCreateFontIndirectExW, realCreateFontIndirectExW);
     hook(L"user32", "GetSystemMetrics", &fakeGetSystemMetrics, realGetSystemMetrics);
     hook(L"user32", "SystemParametersInfoW", &fakeSystemParametersInfoW, realSystemParametersInfoW);
+    hook(L"user32", "CreateWindowExW", &fakeCreateWindowExW, realCreateWindowExW);
+    hook(L"user32", "CreateWindowExA", &fakeCreateWindowExA, realCreateWindowExA);
     hook(L"user32", "CreateDialogIndirectParamW", &fakeCreateDialogIndirectParamW, realCreateDialogIndirectParamW);
     hook(L"user32", "CreateDialogIndirectParamA", &fakeCreateDialogIndirectParamA, realCreateDialogIndirectParamA);
     hook(L"user32", "DialogBoxIndirectParamW", &fakeDialogBoxIndirectParamW, realDialogBoxIndirectParamW);
