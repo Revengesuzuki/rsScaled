@@ -59,8 +59,10 @@ static void dump(HWND h,HWND root,Ctx&c){
   DWORD_PTR font=0;SendMessageTimeoutW(h,WM_GETFONT,0,0,SMTO_ABORTIFHUNG,500,&font);
   int nw=-1,nh=-1,ww=-1,wh=-1; if(!txt.empty()){HDC d=GetDC(h);HGDIOBJ o=font?SelectObject(d,(HFONT)font):nullptr;
     UINT np=0; if(!lstrcmpiW(cls,L"Static")&&(st&SS_NOPREFIX))np=DT_NOPREFIX; if(!lstrcmpiW(cls,L"Edit"))np=DT_NOPREFIX;
-    RECT a{0,0,0,0};DrawTextW(d,txt.c_str(),-1,&a,DT_CALCRECT|np);nw=a.right;nh=a.bottom;
-    RECT b{0,0,cr.right,0};DrawTextW(d,txt.c_str(),-1,&b,DT_CALCRECT|DT_WORDBREAK|np);ww=b.right;wh=b.bottom; if(o)SelectObject(d,o);ReleaseDC(h,d);}
+    // Windows Forms draws labels with a margin of a sixth of the line height on the left and a quarter on the right.
+    DRAWTEXTPARAMS dp{sizeof dp}; if(wcsstr(cls,L"WindowsForms")){TEXTMETRICW tm;GetTextMetricsW(d,&tm);dp.iLeftMargin=(tm.tmHeight+5)/6;dp.iRightMargin=(tm.tmHeight+3)/4;}
+    RECT a{0,0,0,0};DrawTextExW(d,txt.data(),-1,&a,DT_CALCRECT|np,&dp);nw=a.right;nh=a.bottom;
+    RECT b{0,0,cr.right,0};DrawTextExW(d,txt.data(),-1,&b,DT_CALCRECT|DT_WORDBREAK|np,&dp);ww=b.right;wh=b.bottom; if(o)SelectObject(d,o);ReleaseDC(h,d);}
   SIZE id{-1,-1}; if(!lstrcmpiW(cls,L"Button")){id={0,0};if(!SendMessageW(h,BCM_GETIDEALSIZE,0,(LPARAM)&id))id={-1,-1};}
   fprintf(c.f,"%u\t%u\t%u\t%d\t%s\t%s\t%lu\t%d\t%ld\t%ld\t%ld\t%ld\t%ld\t%ld\t%d\t%d\t%d\t%d\t%ld\t%d\n",(unsigned)(UINT_PTR)h,(unsigned)(UINT_PTR)GetAncestor(h,GA_PARENT),(unsigned)(UINT_PTR)GetWindow(h,GW_OWNER),GetDlgCtrlID(h),esc(cls).c_str(),esc(txt).c_str(),(unsigned long)st,(int)IsWindowVisible(h),r.left,r.top,r.right,r.bottom,cr.right,cr.bottom,nw,nh,ww,wh,id.cx,font?1:0);
   for(HWND k=GetWindow(h,GW_CHILD);k;k=GetWindow(k,GW_HWNDNEXT))dump(k,root,c);}
