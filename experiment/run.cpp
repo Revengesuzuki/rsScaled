@@ -18,6 +18,8 @@ static DWORD WINAPI uia(void*arg){ DWORD pid=(DWORD)(UINT_PTR)arg; CoInitializeE
  EnumWindows([](HWND h,LPARAM l)->BOOL{auto q=(A*)l;DWORD p;GetWindowThreadProcessId(h,&p);if(p==q->p&&IsWindowVisible(h)){IUIAutomationElement*r=nullptr;if(SUCCEEDED(q->a->ElementFromHandle(h,&r))&&r){walk(q->w,r,0);r->Release();}}return TRUE;},(LPARAM)&q);
  return 0;}
 int wmain(int c,wchar_t**v){ if(c<3)return 2; SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+ // A stuck accessibility provider must not hold up the whole job.
+ CloseHandle(CreateThread(0,0,[](void*w)->DWORD{Sleep((DWORD)(UINT_PTR)w+45000);TerminateProcess(GetCurrentProcess(),3);return 0;},(void*)(UINT_PTR)_wtoi(v[1]),0,0));
  HANDLE job=CreateJobObjectW(0,0);JOBOBJECT_EXTENDED_LIMIT_INFORMATION li{};li.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;SetInformationJobObject(job,JobObjectExtendedLimitInformation,&li,sizeof li);
  auto env=[](const wchar_t*n){std::wstring s(2048,0);s.resize(GetEnvironmentVariableW(n,s.data(),2048));return s;};
  std::wstring exe=env(L"RSS_EXE"),second=env(L"RSS_SECOND"),cmd=L"\""+exe+L"\""; STARTUPINFOW si{};si.cb=sizeof si;PROCESS_INFORMATION pi{};
