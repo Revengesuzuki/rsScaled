@@ -100,7 +100,7 @@ const Window* findPlace(const Snapshot& s, const std::string& place)
     return nullptr;
 }
 
-// One picture per problem, with the same control at 100% next to it.
+// One picture per problem that counts, with the same control at 100% next to it.
 void savePictures(const Options& o, const Shot& base, const Shot& scaled, std::vector<Finding>& list, int& number)
 {
     for (Finding& f : list) {
@@ -141,7 +141,9 @@ ScaleResult judge(const Options& o, const std::vector<Shot>& base, std::vector<S
         dropKnown(state.verdict.before);
         dropKnown(state.verdict.notes);
         if (!o.pictures.empty())
-            savePictures(o, base[i], scaled[i], state.verdict.problems, number);
+            for (auto* list : {&state.verdict.problems, o.strict ? &state.verdict.before : nullptr})
+                if (list)
+                    savePictures(o, base[i], scaled[i], *list, number);
         result.states.push_back(std::move(state));
     }
     return result;
