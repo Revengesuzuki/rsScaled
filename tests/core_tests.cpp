@@ -168,6 +168,21 @@ void containers()
     s.s.windows[1].style |= scrollBar;
     CHECK(s.clean());
 
+    // A panel that scrolls up and down still cuts off what is too wide for it.
+    Scene wide;
+    wide.add(2, "Panel", "", {10, 10, 210, 60}, 1, scrollBar);
+    wide.label(3, "Name", {170, 10, 270, 26}, 50, 16, 2);
+    CHECK(wide.only(Rule::cutText));
+    CHECK(wide.problems()[0].message == "20 of 50 px are past the edge of its container");
+    wide.s.windows.back().frame = wide.s.windows.back().client = Rect{170, 60, 270, 76}.moved(118, 140);
+    CHECK(wide.clean());                                // scrolled out of sight
+    Scene wideField;
+    wideField.add(2, "Panel", "", {10, 10, 210, 60}, 1, scrollBar);
+    wideField.add(3, "Edit", "", {170, 10, 270, 30}, 2);
+    CHECK(wideField.only(Rule::outside));
+    wideField.s.windows.back().frame = Rect{10, 40, 110, 60}.moved(118, 140);
+    CHECK(wideField.clean());
+
     Scene button;
     button.add(2, "Panel", "", {10, 10, 210, 60});
     button.add(3, "Button", "Go", {10, 45, 110, 75}, 2);

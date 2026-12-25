@@ -2,6 +2,7 @@
 // The folder has the snapshots of --keep and planted.tsv. A planted bug counts only when the pixels show a loss.
 #include "rules.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -66,6 +67,7 @@ int main(int argc, char** argv)
         if (!load(folder / ("100" + end), 100, base) || !load(folder / (argv[2] + end), scale, scaled))
             break;
         const auto keys = stableKeys(scaled);
+        auto baseKeys = stableKeys(base);
         const Verdict v = compare(findProblems(base), findProblems(scaled));
         std::set<std::string> known;
         for (Planted& p : planted) {
@@ -75,8 +77,12 @@ int main(int argc, char** argv)
             const Rect& f = w->frame;
             if (f.left != p.after.left || f.top != p.after.top || f.right != p.after.right || f.bottom != p.after.bottom)
                 continue;       // the program put it back
-            p.seen = true;
             const std::string key = keys.at(p.window), partner = keys.contains(p.partner) ? keys.at(p.partner) : std::string();
+            // A text that nobody saw being drawn at 100% either is in the report as not checked.
+            const bool aboutText = p.ink > 0 && !p.text.empty();
+            if (aboutText && std::none_of(base.drawn.begin(), base.drawn.end(), [&](const Drawn& d) { return baseKeys[d.handle] == key; }))
+                continue;
+            p.seen = true;
             known.insert(key);
             known.insert(partner);
             for (const auto* list : {&v.problems, &v.before, &v.notes})
