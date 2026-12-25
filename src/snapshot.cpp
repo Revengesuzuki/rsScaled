@@ -190,7 +190,7 @@ bool readSnapshot(std::istream& in, Snapshot& out, std::string& error)
 std::string plainClass(const std::string& className)
 {
     std::string s = className;
-    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return c < 128 ? std::tolower(c) : c; });
+    std::transform(s.begin(), s.end(), s.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
     if (s.starts_with("windowsforms")) {
         // WindowsForms10.BUTTON.app.0.141b42a_r6_ad1
         const auto first = s.find('.');

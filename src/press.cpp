@@ -3,6 +3,7 @@
 #include "handle.h"
 #include "utf8.h"
 
+#include <ole2.h>
 #include <uiautomation.h>
 
 #include <atomic>
