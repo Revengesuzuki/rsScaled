@@ -1,4 +1,4 @@
-# Runs the four sample programs and compares the result with the bugs that are planted in them.
+# Runs the four sample programs, each built for 64 and for 32 bits, and compares the result with the bugs that are planted in them.
 # samples.ps1 -Bin build\bin -Mode real -Out out
 param([string]$Bin, [string]$Mode = 'fake', [int]$Scale = 150, [string]$Out = 'out')
 
@@ -6,14 +6,15 @@ $expected = @{
     'sample-clean'   = @()
     'sample-planted' = @(
         'cut-text: Download && restart', 'cut-text: Last check: today at 14:32', 'covered-text: Printing region',
-        'overlap: Apply', 'cut-text: Reset everything', 'cut-text: Ink left: 40 percent', 'window-too-big: More settings',
+        'overlap: Apply', 'cut-text: Reset everything', 'cut-text: Ink left: 40 percent',
+        "covered-text: How many more`ncopies at the end", 'window-too-big: More settings',
         'cut-text: ')    # an edit field, whose text is not reported
     'forms-clean'    = @()
     'forms-planted'  = @('cut-text: Back up now', 'cut-text: Free space: 212 GB', 'cut-text: Starts when the computer has been idle for ten minutes')
 }
 $press = @{ sample = @('More settings', 'Export'); forms = @('Schedule') }
 $bad = 0
-foreach ($name in $expected.Keys | Sort-Object) {
+foreach ($name in $expected.Keys | Sort-Object | ForEach-Object { $_, "${_}32" }) {
     $folder = "$Out/$Mode/$name"
     New-Item -ItemType Directory -Force $folder | Out-Null
     $arguments = @('--mode', $Mode, '--scales', $Scale, '--json', "$folder/report.json", '--pictures', $folder, '--keep', $folder)
@@ -27,7 +28,7 @@ foreach ($name in $expected.Keys | Sort-Object) {
         # A fake run has to reach every text of these programs.
         $found += @($report.scales.states.notScaled | Where-Object { $_ } | ForEach-Object { "not scaled: $_" })
     }
-    $want = $expected[$name]
+    $want = $expected[$name -replace '32$']
     $wantCode = if ($want.Count) { 1 } else { 0 }
     $missing = @($want | Where-Object { $_ -notin $found })
     $extra = @($found | Where-Object { $_ -notin $want })

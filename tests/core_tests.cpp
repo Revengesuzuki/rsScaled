@@ -213,12 +213,24 @@ void neighbours()
 
     Scene lines;                                        // the end of the second line is blank
     lines.label(3, "Region of\nprint", {10, 10, 90, 42}, 75, 32);
-    lines.s.drawn.back().lines = {{0, 0, 75, 16}, {0, 16, 30, 32}};
+    lines.s.drawn.back().boxes = {{0, 0, 75, 16}, {0, 16, 30, 32}};
     lines.add(4, "Edit", "", {60, 27, 160, 47});
     CHECK(lines.clean());
     lines.s.windows.back().frame.left -= 25;
     CHECK(lines.only(Rule::coveredText));
     CHECK(lines.problems()[0].message == "5x15 of it is under Edit");
+    Scene letters;                                      // "p i l": only the first letter reaches below the line
+    letters.label(3, "p i l", {10, 10, 90, 30}, 30, 16);
+    letters.s.drawn.back().boxes = {{0, 4, 8, 16}, {12, 1, 13, 12}, {17, 1, 18, 12}};
+    letters.add(4, "Edit", "", {20, 23, 160, 47});
+    CHECK(letters.clean());
+    letters.s.windows.back().frame.left -= 10;
+    CHECK(letters.only(Rule::coveredText));
+    CHECK(letters.problems()[0].message == "8x3 of it is under Edit");
+    letters.s.windows.back().frame = Rect{22, 12, 160, 47}.moved(108, 130);  // thin letters count together
+    CHECK(letters.only(Rule::coveredText));
+    letters.s.windows.back().frame.left += 2;           // the last one alone is a single column
+    CHECK(letters.clean());
 
     Scene edge;                                         // two pixels of the last letter
     edge.label(3, "Region", {10, 10, 80, 26}, 65);
