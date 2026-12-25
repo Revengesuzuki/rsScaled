@@ -59,6 +59,8 @@ jobs:
             Write-Output "=== $name exit $LASTEXITCODE"
             $report = Get-Content "out/$name/report.json" -Raw | ConvertFrom-Json
             if ("$($report.error) $($report.scales.error)" -match 'ended by itself') {
+              Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime', 'Application Error' } -MaxEvents 2 -ErrorAction Ignore |
+                ForEach-Object { $_.Message -split '\r?\n' | Select-Object -First 25 | ForEach-Object { "    $_" } }
               # Does it also end without the probe?
               $plain = Start-Process $program -PassThru
               Start-Sleep 10
