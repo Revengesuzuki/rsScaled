@@ -1,5 +1,13 @@
 # Changes
 
+## 0.7.0, 26 December 2026
+
+- Labels, buttons, check boxes and group boxes in the old Windows look are checked. Before, the report listed them as
+  not checked.
+- A label that sticks out of its container and changes its text is reported once, for the text it shows. Before, the text
+  that had been there was reported too.
+- Labels that are scrolled out of their panel have their own line in the report, and `notInView` in the JSON file.
+
 ## 0.6.0, 26 December 2026
 
 - Text in windows with the style `WS_EX_COMPOSITED` is judged in the right order. Before, a label on top of an empty
