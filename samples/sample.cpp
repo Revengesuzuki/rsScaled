@@ -104,6 +104,8 @@ void openWide(HWND owner)
     const int w = scaled(planted ? 1000 : 900), h = scaled(planted ? 740 : 560);
     const HWND window = CreateWindowExW(0, L"SampleWindow", L"More settings", WS_OVERLAPPEDWINDOW, 0, 0, w, h, owner, nullptr, g_instance, nullptr);
     child(window, L"STATIC", L"Nothing to set here yet.", 0, 0, scaled(16), scaled(56), scaled(300), scaled(20));
+    // bug: the field is as high as its text at 100%
+    child(window, L"EDIT", L"Second floor", WS_BORDER | WS_TABSTOP, 0, scaled(16), scaled(86), scaled(200), planted ? 18 : scaled(22));
     // Correct in both: these two take their font from Windows.
     const HWND tools = CreateWindowExW(0, TOOLBARCLASSNAMEW, nullptr, WS_CHILD | WS_VISIBLE | TBSTYLE_LIST | TBSTYLE_FLAT, 0, 0, 0, 0, window, nullptr, g_instance, nullptr);
     SendMessageW(tools, TB_BUTTONSTRUCTSIZE, sizeof(TBBUTTON), 0);
