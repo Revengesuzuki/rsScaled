@@ -55,15 +55,17 @@ Known gaps:
 | 28 December | Find cut text on real Windows with public before/after versions | Done on 25 December |
 | 3 January | CMake project, `real` mode, Win32 and Windows Forms rules, text and JSON report, planted and clean samples | Done on 25 December |
 | 10 January | `fake` mode for Win32, pictures, GitHub Action, exit codes | Done on 25 December. The action gives 1 on the planted sample and 0 on the clean one. |
-| 20 January | Text behind a neighbour, `ExtTextOut` and GDI+ text, "outside its parent", at least 20 real programs | Written and measured on 25 December, the last changes still have to run on Windows, see below |
+| 20 January | Text behind a neighbour, `ExtTextOut` and GDI+ text, "outside its parent", at least 20 real programs | Done on 25 December. Field test at 125%, 150% and 175%. |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
 
-31 programs with text that can be checked, at a real 150% on `windows-latest`, every finding looked at:
+At the real scale on `windows-latest`, every finding looked at. 150%, 31 programs with text that can be checked:
 
 - 5 findings in 4 programs, 4 of them real. The wrong one was a separator line behind a caption. Fixed, and checked
   again on the saved snapshots with `tests/replay.cpp`.
+- 125% and 175%, 20 of these programs: 1 and 20 findings. One was wrong, a colon whose empty right side did not fit.
+  The space beside the first and last letter no longer counts.
 - 7 more programs are not DPI aware, 3 draw nothing that can be seen, 1 is 32-bit, 2 ended by themselves because they
   hand over to another process.
 - "Outside its parent, 8 px", which looked like a false alarm in the experiment, is a real bug: the bottom of that label
@@ -72,18 +74,18 @@ Known gaps:
 - One program crashed because the probe was loaded from a second thread before the first one ran. The first thread
   loads it now.
 
-Fake against real, 19 programs: of the texts that grew in the fake run all but one have the size of the real run.
+Fake against real, 18 programs at 150%: of the texts that grew in the fake run all but one have the size of the real run.
 Menus, and toolbars and lists that take the system font from the common controls, do not grow. Such text is left out
-and listed as not checked. One Windows Forms program on .NET Framework crashes in the fake run only.
+and listed as not checked.
+One Windows Forms program on .NET Framework crashed in the fake run only. `SystemParametersInfoForDpi` refuses the
+font structure from before Windows Vista, which System.Drawing still uses, and the hook passed that refusal on. Fixed,
+and the Forms sample has a status bar now, which takes the same path.
 
 ## Next
 
-1. Run `ci` with the action ticked. Everything after "Do not take a separator line for a cover" has only been tested on
-   Linux and Wine.
-2. Paste the output of the planted sample from that run into the README, and add a picture from its artifact.
-3. Run `field` in fake mode with the program that crashed. The report now names the module and the address.
-4. 125% and 175% on a few real programs. So far only the samples ran at 125%, and nothing at 175%.
-5. If there is time: text drawn with DirectWrite, 32-bit programs.
+1. Try the release from another repository: the action with a program that is built there.
+2. Common control fonts in a fake run. comctl32 reads them before the probe is loaded, so toolbars and lists keep them.
+3. If there is time before 20 January: text drawn with DirectWrite, 32-bit programs.
 
 ## Limits to state in the README
 

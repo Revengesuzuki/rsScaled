@@ -1,22 +1,22 @@
 # rsScaled
 
-```
-150%
-  start: 1 window, 13 texts checked, 6 problems
-    not there at 100%:
-      cut-text "Download && restart": 11 px do not fit at the right, ...
-        Button id 10 in "Printer settings"
-        150-1-cut-text.png
-      covered-text "Printing region": 31x18 of it is under Edit
-        Static id 12 in "Printer settings"
-        150-3-covered-text.png
-```
+![The same settings window at 100% and at 150%. At 150% one line loses the lower half of its letters and a field covers the end of the label "Printing region".](docs/settings-150.png)
 
-A button that says "Download & restart" at 100% can say "ownload & resta" on a laptop set to 150%. The person who
-wrote it has a different screen and never sees it.
+On the left is a window as its author sees it, on a screen set to 100%. On the right is what somebody with a laptop
+set to 150% gets.
 
 rsScaled starts a Windows program at 100% and again at the scales you name. It compares the two and lists what no
-longer fits, with the size in pixels and a picture of the same control at both scales.
+longer fits, with the size in pixels and a picture of the same control at both scales. For the window above, which is
+one of the sample programs in this repository, it says:
+
+```
+cut-text "Last check: today at 14:32": 8 of 18 px are cut off at the bottom
+  Static id 11 in "Printer settings"
+  150-2-cut-text.png
+covered-text "Printing region": 31x17 of it is under Edit
+  Static id 12 in "Printer settings"
+  150-3-covered-text.png
+```
 
 ## What it reports
 
@@ -64,9 +64,9 @@ called a fake run, and the report says so. It is quicker than changing the scale
 menus, and toolbars or lists that use the system font, keep their 100% size. Texts that did not grow are listed as
 not checked.
 
-I compared fake and real runs of 19 programs at 150%. Of the texts that grew in the fake run, all but one had the
-same size as in the real one. One finding came up only in the fake run. One program crashed in it. When a fake and
-a real run disagree, believe the real one.
+I compared fake and real runs of 18 programs at 150%. Of the texts that grew in the fake run, all but one had the
+same size as in the real one. One finding came up only in the fake run. When a fake and a real run disagree, believe
+the real one.
 
 `--mode real` changes the display scale and refuses to work anywhere but on a runner hosted by GitHub.
 
@@ -93,17 +93,25 @@ a real run disagree, believe the real one.
 
 ## How often it is wrong
 
-I ran it on 31 programs at a real 150%, among them parts of Windows itself, and looked at every picture. It reported
-five problems in four of them. Four were real: the bottom of letters cut off, or a window taller than the screen. One
-was wrong, a separator line behind a caption, and the rule for that has been corrected. I did not search these
-programs by hand for problems it missed.
+I ran it on real programs at the real scale, among them parts of Windows itself, and looked at every picture.
+
+| Scale | Programs | Problems reported | Of these wrong |
+| --- | --- | --- | --- |
+| 125% | 20 | 1 | 0 |
+| 150% | 31 | 5 | 1 |
+| 175% | 20 | 20 | 1 |
+
+The real ones were cut letters, labels that lost their second word, and windows taller than the screen. The two wrong
+ones were a separator line behind a caption and a colon with empty space after it. Both rules have been corrected. I
+did not search these programs by hand for problems it missed.
 
 I also gave it two programs whose authors had fixed cut text. It found the text in the versions before the fix, and
 no longer found it in the fixed ones.
 
-## Building
+## Getting it
 
-CMake 3.24 and Visual Studio 2022 or newer, or MinGW-w64.
+The [releases](../../releases) have a finished `rsscaled.exe` for 64-bit Windows. Building it yourself needs CMake 3.24
+and Visual Studio 2022 or newer, or MinGW-w64.
 
 ```
 cmake -S . -B build
