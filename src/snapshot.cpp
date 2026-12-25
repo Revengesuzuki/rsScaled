@@ -205,17 +205,20 @@ std::string plainClass(const std::string& className)
 std::unordered_map<std::uint64_t, std::string> stableKeys(const Snapshot& s)
 {
     std::unordered_map<std::uint64_t, std::string> keys;
-    std::map<std::string, int> seen, tops;
-    for (const Window& w : s.windows)
-        if (!w.parent)
-            ++tops[plainClass(w.className)];
+    std::map<std::string, int> seen;
     for (const Window& w : s.windows) {
         const std::string cls = plainClass(w.className);
         std::string key = w.parent ? keys[w.parent] : std::string();
         key += '/' + cls;
-        // Several main windows come in the order they were last used, so the title tells them apart.
-        if (!w.parent && tops[cls] > 1)
-            key += '(' + w.text + ')';
+        // Main windows come in the order they were last used, so only the title tells them apart.
+        // Numbers in it may be a clock or a size.
+        if (!w.parent) {
+            key += '(';
+            for (const char c : w.text)
+                if (c < '0' || c > '9')
+                    key += c;
+            key += ')';
+        }
         // Windows Forms uses the handle as the id, which is different every time.
         if (w.id > 0 && w.id < 0x10000 && !cls.starts_with("windowsforms"))
             key += '#' + std::to_string(w.id);

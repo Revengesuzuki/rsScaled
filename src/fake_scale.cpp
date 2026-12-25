@@ -3,7 +3,6 @@
 #include "hook.h"
 
 #include <cstring>
-#include <vector>
 
 namespace {
 
@@ -17,6 +16,8 @@ decltype(&GetDeviceCaps) realGetDeviceCaps;
 decltype(&GetSystemMetrics) realGetSystemMetrics;
 decltype(&SystemParametersInfoW) realSystemParametersInfoW;
 decltype(&GetStockObject) realGetStockObject;
+decltype(&CreateFontIndirectW) realCreateFontIndirectW;
+decltype(&CreateFontIndirectExW) realCreateFontIndirectExW;
 decltype(&CreateDialogIndirectParamW) realCreateDialogIndirectParamW;
 decltype(&CreateDialogIndirectParamA) realCreateDialogIndirectParamA;
 decltype(&DialogBoxIndirectParamW) realDialogBoxIndirectParamW;
@@ -85,58 +86,73 @@ HGDIOBJ WINAPI fakeGetStockObject(int index)
     return scaled;
 }
 
-// Windows sizes a dialog by its font, inside a function that asks nobody for the scale.
-// A copy of the template with a larger point size has the same effect.
-std::vector<BYTE> scaledTemplate(const DLGTEMPLATE* original)
-{
-    if (!original || !aware())
-        return {};
-    const auto* words = reinterpret_cast<const WORD*>(original);
-    const bool extended = words[0] == 1 && words[1] == 0xFFFF;
-    DWORD style;
-    std::memcpy(&style, words + (extended ? 6 : 0), sizeof style);
-    if (!(style & DS_SETFONT))
-        return {};
-    const auto skip = [](const WORD* w) {
-        if (*w == 0xFFFF)
-            return w + 2;
-        while (*w)
-            ++w;
-        return w + 1;
-    };
-    const WORD* at = words + (extended ? 13 : 9);
-    at = skip(skip(at));    // menu and class
-    while (*at)             // title
-        ++at;
-    ++at;
+// Windows sizes a dialog by its font, and works out the height of that font without asking anybody for the scale.
+// While a dialog is being created, the next font of exactly that height is replaced by one for the other scale.
+struct DialogFont {
+    LONG from = 0, to = 0;
+};
+thread_local DialogFont t_dialogFont;
 
-    const auto* bytes = reinterpret_cast<const BYTE*>(original);
-    const std::size_t pointSize = reinterpret_cast<const BYTE*>(at) - bytes;
-    // The template does not say how long it is, so everything readable behind it is copied.
-    MEMORY_BASIC_INFORMATION region{};
-    VirtualQuery(original, &region, sizeof region);
-    std::size_t size = static_cast<const BYTE*>(region.BaseAddress) + region.RegionSize - bytes;
-    if (size > 0x20000)
-        size = 0x20000;
-    std::vector<BYTE> copy(bytes, bytes + size);
-    WORD points;
-    std::memcpy(&points, copy.data() + pointSize, sizeof points);
-    if (points != 0x7FFF) {
-        points = static_cast<WORD>(MulDiv(points, static_cast<int>(g_dpi), static_cast<int>(g_realDpi)));
-        std::memcpy(copy.data() + pointSize, &points, sizeof points);
-    }
-    return copy;
-}
-
-class Template {
+class ScaledDialog {
 public:
-    explicit Template(const DLGTEMPLATE* original) : original_(original), copy_(scaledTemplate(original)) {}
-    const DLGTEMPLATE* get() const { return copy_.empty() ? original_ : reinterpret_cast<const DLGTEMPLATE*>(copy_.data()); }
+    explicit ScaledDialog(const DLGTEMPLATE* t) : before_(t_dialogFont)
+    {
+        const int points = t && aware() ? pointSize(t) : 0;
+        t_dialogFont = {-MulDiv(points, static_cast<int>(g_realDpi), 72), -MulDiv(points, static_cast<int>(g_dpi), 72)};
+    }
+    ~ScaledDialog() { t_dialogFont = before_; }
+    ScaledDialog(const ScaledDialog&) = delete;
+    ScaledDialog& operator=(const ScaledDialog&) = delete;
 
 private:
-    const DLGTEMPLATE* original_;
-    std::vector<BYTE> copy_;
+    static int pointSize(const DLGTEMPLATE* t)
+    {
+        const auto* words = reinterpret_cast<const WORD*>(t);
+        const bool extended = words[0] == 1 && words[1] == 0xFFFF;
+        DWORD style;
+        std::memcpy(&style, words + (extended ? 6 : 0), sizeof style);
+        if (!(style & DS_SETFONT))
+            return 0;
+        const auto skip = [](const WORD* w) {
+            if (*w == 0xFFFF)
+                return w + 2;
+            while (*w)
+                ++w;
+            return w + 1;
+        };
+        const WORD* points = skip(skip(skip(words + (extended ? 13 : 9))));     // behind menu, class and title
+        return *points == 0x7FFF ? 0 : *points;
+    }
+
+    DialogFont before_;
 };
+
+void scaleDialogFont(LOGFONTW& font)
+{
+    if (!t_dialogFont.from || font.lfHeight != t_dialogFont.from)
+        return;
+    font.lfHeight = t_dialogFont.to;
+    t_dialogFont = {};
+}
+
+HFONT WINAPI fakeCreateFontIndirectW(const LOGFONTW* font)
+{
+    if (!font)
+        return realCreateFontIndirectW(font);
+    LOGFONTW copy = *font;
+    scaleDialogFont(copy);
+    return realCreateFontIndirectW(&copy);
+}
+
+HFONT WINAPI fakeCreateFontIndirectExW(const ENUMLOGFONTEXDVW* font)
+{
+    if (!font || !t_dialogFont.from || font->elfEnumLogfontEx.elfLogFont.lfHeight != t_dialogFont.from)
+        return realCreateFontIndirectExW(font);
+    ENUMLOGFONTEXDVW copy{};
+    copy.elfEnumLogfontEx = font->elfEnumLogfontEx;
+    scaleDialogFont(copy.elfEnumLogfontEx.elfLogFont);
+    return realCreateFontIndirectExW(&copy);
+}
 
 const DLGTEMPLATE* fromResource(HINSTANCE module, HRSRC resource)
 {
@@ -145,46 +161,50 @@ const DLGTEMPLATE* fromResource(HINSTANCE module, HRSRC resource)
 
 HWND WINAPI fakeCreateDialogIndirectParamW(HINSTANCE m, LPCDLGTEMPLATEW t, HWND owner, DLGPROC p, LPARAM l)
 {
-    return realCreateDialogIndirectParamW(m, Template(t).get(), owner, p, l);
+    const ScaledDialog scaled(t);
+    return realCreateDialogIndirectParamW(m, t, owner, p, l);
 }
 
 HWND WINAPI fakeCreateDialogIndirectParamA(HINSTANCE m, LPCDLGTEMPLATEA t, HWND owner, DLGPROC p, LPARAM l)
 {
-    return realCreateDialogIndirectParamA(m, Template(t).get(), owner, p, l);
+    const ScaledDialog scaled(t);
+    return realCreateDialogIndirectParamA(m, t, owner, p, l);
 }
 
 INT_PTR WINAPI fakeDialogBoxIndirectParamW(HINSTANCE m, LPCDLGTEMPLATEW t, HWND owner, DLGPROC p, LPARAM l)
 {
-    return realDialogBoxIndirectParamW(m, Template(t).get(), owner, p, l);
+    const ScaledDialog scaled(t);
+    return realDialogBoxIndirectParamW(m, t, owner, p, l);
 }
 
 INT_PTR WINAPI fakeDialogBoxIndirectParamA(HINSTANCE m, LPCDLGTEMPLATEA t, HWND owner, DLGPROC p, LPARAM l)
 {
-    return realDialogBoxIndirectParamA(m, Template(t).get(), owner, p, l);
+    const ScaledDialog scaled(t);
+    return realDialogBoxIndirectParamA(m, t, owner, p, l);
 }
 
 HWND WINAPI fakeCreateDialogParamW(HINSTANCE m, LPCWSTR name, HWND owner, DLGPROC p, LPARAM l)
 {
-    const auto* t = fromResource(m, FindResourceW(m, name, reinterpret_cast<LPCWSTR>(RT_DIALOG)));
-    return t ? realCreateDialogIndirectParamW(m, Template(t).get(), owner, p, l) : realCreateDialogParamW(m, name, owner, p, l);
+    const ScaledDialog scaled(fromResource(m, FindResourceW(m, name, reinterpret_cast<LPCWSTR>(RT_DIALOG))));
+    return realCreateDialogParamW(m, name, owner, p, l);
 }
 
 HWND WINAPI fakeCreateDialogParamA(HINSTANCE m, LPCSTR name, HWND owner, DLGPROC p, LPARAM l)
 {
-    const auto* t = fromResource(m, FindResourceA(m, name, reinterpret_cast<LPCSTR>(RT_DIALOG)));
-    return t ? realCreateDialogIndirectParamA(m, Template(t).get(), owner, p, l) : realCreateDialogParamA(m, name, owner, p, l);
+    const ScaledDialog scaled(fromResource(m, FindResourceA(m, name, reinterpret_cast<LPCSTR>(RT_DIALOG))));
+    return realCreateDialogParamA(m, name, owner, p, l);
 }
 
 INT_PTR WINAPI fakeDialogBoxParamW(HINSTANCE m, LPCWSTR name, HWND owner, DLGPROC p, LPARAM l)
 {
-    const auto* t = fromResource(m, FindResourceW(m, name, reinterpret_cast<LPCWSTR>(RT_DIALOG)));
-    return t ? realDialogBoxIndirectParamW(m, Template(t).get(), owner, p, l) : realDialogBoxParamW(m, name, owner, p, l);
+    const ScaledDialog scaled(fromResource(m, FindResourceW(m, name, reinterpret_cast<LPCWSTR>(RT_DIALOG))));
+    return realDialogBoxParamW(m, name, owner, p, l);
 }
 
 INT_PTR WINAPI fakeDialogBoxParamA(HINSTANCE m, LPCSTR name, HWND owner, DLGPROC p, LPARAM l)
 {
-    const auto* t = fromResource(m, FindResourceA(m, name, reinterpret_cast<LPCSTR>(RT_DIALOG)));
-    return t ? realDialogBoxIndirectParamA(m, Template(t).get(), owner, p, l) : realDialogBoxParamA(m, name, owner, p, l);
+    const ScaledDialog scaled(fromResource(m, FindResourceA(m, name, reinterpret_cast<LPCSTR>(RT_DIALOG))));
+    return realDialogBoxParamA(m, name, owner, p, l);
 }
 
 } // namespace
@@ -204,6 +224,8 @@ void fakeScale(unsigned dpi)
     hook(L"shcore", "GetDpiForMonitor", &fakeGetDpiForMonitor, realGetDpiForMonitor);
     hook(L"gdi32", "GetDeviceCaps", &fakeGetDeviceCaps, realGetDeviceCaps);
     hook(L"gdi32", "GetStockObject", &fakeGetStockObject, realGetStockObject);
+    hook(L"gdi32", "CreateFontIndirectW", &fakeCreateFontIndirectW, realCreateFontIndirectW);
+    hook(L"gdi32", "CreateFontIndirectExW", &fakeCreateFontIndirectExW, realCreateFontIndirectExW);
     hook(L"user32", "GetSystemMetrics", &fakeGetSystemMetrics, realGetSystemMetrics);
     hook(L"user32", "SystemParametersInfoW", &fakeSystemParametersInfoW, realSystemParametersInfoW);
     hook(L"user32", "CreateDialogIndirectParamW", &fakeCreateDialogIndirectParamW, realCreateDialogIndirectParamW);

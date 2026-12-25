@@ -1,5 +1,6 @@
 #include "picture.h"
 
+#include <dwmapi.h>
 #include <wincodec.h>
 
 #include <algorithm>
@@ -61,6 +62,19 @@ private:
     void* bits_ = nullptr;
 };
 
+// The frame Windows reports is a few pixels wider than the one it shows. That part comes out black.
+void whiteOutside(Picture& p, HWND window, const RECT& frame)
+{
+    RECT seen{};
+    if (FAILED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &seen, sizeof seen)))
+        return;
+    OffsetRect(&seen, -frame.left, -frame.top);
+    for (int y = 0; y < p.height; ++y)
+        for (int x = 0; x < p.width; ++x)
+            if (x < seen.left || x >= seen.right || y < seen.top || y >= seen.bottom)
+                p.pixels[static_cast<std::size_t>(y) * p.width + x] = 0xFFFFFF;
+}
+
 } // namespace
 
 Picture photograph(HWND window)
@@ -74,8 +88,10 @@ Picture photograph(HWND window)
         return {};
     if (PrintWindow(window, canvas.dc(), fullContent)) {
         Picture p = canvas.picture();
-        if (std::adjacent_find(p.pixels.begin(), p.pixels.end(), std::not_equal_to<>()) != p.pixels.end())
+        if (std::adjacent_find(p.pixels.begin(), p.pixels.end(), std::not_equal_to<>()) != p.pixels.end()) {
+            whiteOutside(p, window, r);
             return p;
+        }
     }
     // Some programs answer with an empty picture. Then the screen has to do.
     const HDC screen = GetDC(nullptr);

@@ -8,7 +8,8 @@ enum class Mode { real, fake };
 struct Options {
     Mode mode = Mode::fake;
     std::vector<int> scales = {150};
-    int screenWidth = 1920, screenHeight = 1080;    // real mode only
+    int screenWidth = 1920, screenHeight = 1080;    // only on a GitHub-hosted runner
+    bool screenGiven = false;
     std::vector<std::string> press;     // names of elements to press, in order
     int settle = 1500;                  // ms without a change before measuring
     int timeout = 30000;                // ms to wait for the first window

@@ -13,7 +13,7 @@ const char* const usage =
     "  --scales LIST       scales to try, for example 125,150 (default 150)\n"
     "  --press NAME        press the element with this name before looking again,\n"
     "                      can be given more than once\n"
-    "  --screen WxH        screen size for real mode (default 1920x1080)\n"
+    "  --screen WxH        screen size on a GitHub-hosted runner (default 1920x1080)\n"
     "  --settle MS         how long the windows must stay the same (default 1500)\n"
     "  --timeout MS        how long to wait for the first window (default 30000)\n"
     "  --json FILE         write the report as JSON\n"
@@ -88,6 +88,7 @@ std::string parseOptions(const std::vector<std::string>& args, Options& out)
             out.press.push_back(value);
         } else if (name == "--screen") {
             const std::size_t x = value.find('x');
+            out.screenGiven = true;
             good = x != std::string::npos && toNumber(value.substr(0, x), 640, 16384, out.screenWidth)
                 && toNumber(value.substr(x + 1), 480, 16384, out.screenHeight);
         } else if (name == "--settle") {

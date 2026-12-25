@@ -161,11 +161,10 @@ Report check(const Options& o)
     Display display;
     std::set<std::string> remarks;
     std::vector<Shot> base;
-    if (o.mode == Mode::real) {
+    if (o.mode == Mode::real || Display::allowed() || o.screenGiven)
         report.error = display.setSize(o.screenWidth, o.screenHeight);
-        if (report.error.empty())
-            report.error = display.setScale(100);
-    }
+    if (report.error.empty() && o.mode == Mode::real)
+        report.error = display.setScale(100);
     if (report.error.empty())
         report.error = measure(o, 100, base, remarks);
     if (report.error.empty()) {
