@@ -27,7 +27,9 @@ struct F{std::string kind,key;const W*w;std::string why;};
 static bool in(const std::string&s,std::initializer_list<const char*>l){for(auto*x:l)if(s==x)return true;return false;}
 static std::vector<F> rules(const D&d){auto k=keys(d);std::vector<F>f;char b[256];
   for(auto&w:d.w){if(!shown(d,w))continue;auto*p=par(d,w);bool st=w.cls=="static"||w.cls.find(".static.")!=std::string::npos;
-    for(auto&x:d.drawn)if(x.h==w.h&&x.hw>0&&x.hh>0){bool soft=x.f&0x4C000;int line=x.nh;if(x.nw>x.hw+1||x.nh>x.hh+std::max(1,line/8)){snprintf(b,sizeof b,"\"%.40s\" needs %dx%d, has %dx%d",x.t.c_str(),x.nw,x.nh,x.hw,x.hh);f.push_back({soft?"shortened":"clipped",k[w.h]+x.t.substr(0,40),&w,b});}}
+    // A see-through control repaints its parent's text behind itself; that text is the parent's.
+    auto parents=[&](const std::string&t){for(auto*q=p;q;q=par(d,*q))for(auto&y:d.drawn)if(y.h==q->h&&y.t==t)return true;return false;};
+    for(auto&x:d.drawn)if(x.h==w.h&&x.hw>0&&x.hh>0&&(x.t==w.txt||!parents(x.t))){bool soft=x.f&0x4C000;int line=x.nh;if(x.nw>x.hw+1||x.nh>x.hh+std::max(1,line/8)){snprintf(b,sizeof b,"\"%.40s\" needs %dx%d, has %dx%d",x.t.c_str(),x.nw,x.nh,x.hw,x.hh);f.push_back({soft?"shortened":"clipped",k[w.h]+x.t.substr(0,40),&w,b});}}
     if(p&&w.cls!="tooltips_class32"&&!(st&&w.txt.empty())&&!(p->st&0x300000)&&!in(p->cls,{"combobox","comboboxex32","rebarwindow32","toolbarwindow32","syspager","mdiclient","syslistview32"})){int o=std::max({p->r[0]-w.r[0],p->r[1]-w.r[1],w.r[2]-p->r[2],w.r[3]-p->r[3]});if(o>2){snprintf(b,sizeof b,"%dpx outside its parent",o);f.push_back({"outside",k[w.h],&w,b});}}
     if(!p&&!(w.st&0x01000000)){int o=std::max(w.r[2]-d.work[2],w.r[3]-d.work[3]);if(o>8){snprintf(b,sizeof b,"window %dx%d runs %dpx past the %dx%d work area",w.r[2]-w.r[0],w.r[3]-w.r[1],o,d.work[2],d.work[3]);f.push_back({"offscreen",k[w.h],&w,b});}}}
   return f;}
