@@ -101,6 +101,15 @@ void cutText()
     high.label(2, "Name", {10, 10, 110, 22}, 50);       // 12 of 16 pixels
     CHECK(high.only(Rule::cutText));
 
+    // One pixel of the height is a row of the letters, one pixel of the width may be rounding.
+    Scene row;
+    row.label(2, "Name", {10, 10, 110, 25}, 50);
+    CHECK(row.only(Rule::cutText));
+    CHECK(row.problems()[0].message == "1 of 16 px are cut off at the bottom");
+    Scene column;
+    column.label(2, "Name", {10, 10, 59, 26}, 50);
+    CHECK(column.clean());
+
     Scene centred;
     centred.add(2, "Button", "OK", {10, 10, 60, 30});
     centred.draw(2, "OK", {0, 0, 50, 20}, {-5, 2, 55, 18});
@@ -201,6 +210,11 @@ void neighbours()
     CHECK(below.only(Rule::coveredText));
     field.style |= clipSiblings;
     CHECK(below.clean());
+
+    Scene edge;                                         // two pixels of the last letter
+    edge.label(3, "Region", {10, 10, 80, 26}, 65);
+    edge.add(4, "Edit", "", {73, 10, 160, 30});
+    CHECK(edge.only(Rule::coveredText));
 
     Scene blank;                                        // only the empty end of the label is covered
     blank.add(2, "Edit", "", {60, 10, 160, 30});
@@ -310,6 +324,15 @@ void unscaled()
     CHECK(scaled.s.find(3)->followed == false && scaled.s.find(4)->followed == false);
     scaled.add(5, "Button", "Go", {0, 20, 60, 60}, 4);
     CHECK(scaled.only(Rule::cutText));      // the panel kept its height, so nothing is said about the button
+
+    // Menus keep their size too, but Windows makes room for their text.
+    Scene small, menu;
+    small.draw(1, "&File", {6, -20, 30, -4}, {6, -18, 30, -6});
+    menu.s.scale = 150;
+    menu.s.fake = true;
+    menu.draw(1, "&File", {6, -20, 30, -4}, {6, -18, 30, -6});
+    CHECK(dropUnscaled(small.s, menu.s).empty());
+    CHECK(menu.s.drawn.empty());
 }
 
 void keys()
