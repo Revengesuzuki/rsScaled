@@ -1,6 +1,6 @@
 # rsScaled plan
 
-Working document, last changed 25 December 2026. Deadline 25 January 2027.
+Working document, last changed 26 December 2026. Deadline 25 January 2027.
 
 ## What it does
 
@@ -79,6 +79,14 @@ Known gaps:
     prevented.
 21. The line under a shortcut letter is not checked. Windows hides it until somebody presses Alt, and the letter is
     whole without it.
+22. `WS_EX_COMPOSITED` on a window or one of its parents turns decision 12 around: the topmost sibling is painted last.
+    So something above always covers, and something below never does.
+23. A text counts until its window paints that place again. The probe asks for the region before `BeginPaint`, and at
+    `EndPaint` it forgets what was drawn there earlier. The old controls of Windows paint without the function that is
+    hooked, so a text also goes when another one is drawn over it in the same rectangle.
+24. A list that sticks out by its own scroll bar and by nothing else was put there on purpose, by programs that draw
+    another scroll bar beside it.
+25. A panel with only a vertical scroll bar cannot show what is too wide for it.
 
 ## Schedule
 
@@ -92,6 +100,7 @@ Known gaps:
 | 20 January | Wrong reports in programs that were not used before, the bugs that were missed | Done on 25 December |
 | 20 January | Letter boxes for covered text, 32-bit programs, a shorter README | Done on 25 December |
 | 20 January | Wrong reports in a sample chosen by a rule, the last two misses, a CHANGELOG | Done on 25 December |
+| 20 January | A sample from another list, the damage of the sixth run repeated | Done on 26 December |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -151,7 +160,23 @@ alone and has the program hide the lines and the dotted frame before it looks. W
 
 A sixth run damaged ten programs of the new sample, see below: 41 of 42 found, no wrong report in 27 harmless cases. One
 of the ten had nothing that could be damaged. The one miss was no loss either. It was a check box that looks like a
-button, whose frame counted as text. That is corrected in `plant.cpp`, but the run was not repeated.
+button, whose frame counted as text.
+
+On 26 December the sixth run was repeated with the corrected `plant.cpp` and the same seeds: 42 of 42 found. The 27
+harmless cases were not what they seemed. In 18 the program had put its control back at once, most of them in one
+Windows Forms program that lays itself out again, so nothing was damaged. `plant.cpp` now compares the places before and
+after, and `score.cpp` calls such a case "put back". Nine harmless cases are left. In the fifth run one of the 13 was of
+this kind.
+
+A seventh run damaged the ten programs of the third sample, see below. Two of them had nothing that could be damaged. In
+the other eight 37 of 40 were found and there was no wrong report in two harmless cases. The three misses:
+
+- A field and a check box that stuck out at the side of a panel with a vertical scroll bar. Every panel that scrolls was
+  left out, in both directions (decision 25). With the new rule both are found in the saved snapshots.
+- A button that lost 21 px of its width. Its text moved over its own icon (decision 15).
+
+Eleven more were labels in a program that draws them in a way the probe does not see. The report had listed them as not
+checked, so `score.cpp` no longer counts them.
 
 ## What the other programs showed
 
@@ -232,11 +257,33 @@ Written on 25 December 2026 before any of these programs was run.
 6. The first ten programs in this order with five texts or more are then damaged by `tests/plant.cpp` at 150%, with
    the seeds 501 to 510.
 
+### The result
+
+1,850 packages were read until both groups were full: 1,022 had no program with windows, 360 were installers that
+innoextract cannot open, 73 were too big and 52 could not be downloaded. 35 programs, 12 of them 32-bit.
+
+- 20 drew text that can be checked, 13 opened no window, one showed a window without text that can be seen, and one ended
+  by itself. Only two had an element with the name to press.
+- 85 reports, 84 of them not there at 100%. 67 are wrong, all in three programs:
+  - 28 labels lie on an empty background control in a composited window (decision 22).
+  - A progress text came up 36 times, and by the time of the picture it was gone. The rule above calls that wrong. A
+    later run caught the same text in the picture, and it does lose the last row of its "g". One more text at 100% had
+    been painted over long ago (decision 23).
+  - The scroll bar of a tree was hidden on purpose (decision 24).
+  - A label was scrolled out of its panel, and a button below the panel counted as covering it.
+- The other 18 are real.
+
+The core tests and the samples show each of these mistakes with the old rules. Of 955 saved pairs of snapshots the new
+rules change four, and these are the wrong reports. The three programs ran again with the new probe: the progress text
+comes up once, the labels and the button are gone.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
    the action after a change in the settings, and that is for the owner to decide.
 2. A box for each letter of GDI+ text, if a wrong report shows up in a real program (decision 20).
+3. Find out how the labels of two programs without the newer controls are drawn. Nobody saw them, and the report says so.
+4. Another sample with version 0.6.0. The last one had more wrong reports than all before it together.
 
 ## Limits to state in the README
 

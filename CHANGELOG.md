@@ -1,5 +1,15 @@
 # Changes
 
+## 0.6.0, 26 December 2026
+
+- Text in windows with the style `WS_EX_COMPOSITED` is judged in the right order. Before, a label on top of an empty
+  background control was reported as covered.
+- A text that the program has painted over is forgotten. Before, a label that shows progress was reported once for each
+  text it had shown.
+- A label that is scrolled out of its panel is no longer reported as covered by what lies below the panel.
+- A list whose own scroll bar is pushed exactly out of sight is no longer reported as sticking out.
+- In a panel that scrolls only up and down, text and fields that are too wide for it are reported.
+
 ## 0.5.0, 25 December 2026
 
 - Two buttons that touch by two pixels at 100% are no longer reported as a new overlap at 150% and 175%.
