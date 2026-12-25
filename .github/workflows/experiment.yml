@@ -44,7 +44,7 @@ jobs:
           mkdir t | Out-Null; cd t
           Set-Content setup.ps1 $env:SETUP
           ./setup.ps1 *> setup.log
-          Select-String -Path setup.log -Pattern 'error|fatal' | Select-Object -First 12 | ForEach-Object { $_.Line }
+          Select-String -Path setup.log -Pattern 'error [A-Z]|fatal|->' | Select-Object -Last 14 | ForEach-Object { $_.Line }
           exit 0
       - name: Compare
         env:
