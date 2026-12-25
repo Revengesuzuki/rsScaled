@@ -19,7 +19,7 @@ struct Planted {
     Rect after;
     std::string cls, text, picture;
     std::set<std::string> rules;    // that reported it
-    bool seen = false;              // it was in a snapshot the way it was planted
+    bool seen = false;              // it was in a snapshot the way it was planted, in a window that can be checked
 };
 
 std::vector<Planted> readPlanted(const std::filesystem::path& file)
@@ -70,7 +70,7 @@ int main(int argc, char** argv)
         std::set<std::string> known;
         for (Planted& p : planted) {
             const Window* w = scaled.find(p.window);
-            if (!w || !scaled.shown(*w))
+            if (!w || !scaled.shown(*w) || scaled.topOf(*w).awareness == Awareness::unaware)
                 continue;
             const Rect& f = w->frame;
             if (f.left != p.after.left || f.top != p.after.top || f.right != p.after.right || f.bottom != p.after.bottom)
@@ -88,13 +88,16 @@ int main(int argc, char** argv)
             if (!known.contains(f.place))
                 others.insert(std::string(ruleName(f.rule)) + " \"" + f.text + "\" " + f.control + ": " + f.message);
     }
-    for (const Planted& p : planted) {
+    for (Planted& p : planted) {
         const bool real = p.lost > 2;
         std::string rules;
         for (const std::string& r : p.rules)
             rules += (rules.empty() ? "" : ",") + r;
+        // The control that was put on the text may touch the other one without hiding a letter. That is no wrong report.
+        if (!real && p.kind == "covered")
+            p.rules.erase("overlap");
         const bool found = p.rules.size() > p.rules.count("at-100") + p.rules.count("shortened-text") + p.rules.count("window-off-screen");
-        const char* result = !p.seen ? "undone" : real ? found ? "found" : "MISSED" : found ? "ALARM" : "harmless";
+        const char* result = !p.seen ? "not checked" : real ? found ? "found" : "MISSED" : found ? "ALARM" : "harmless";
         std::printf("%s\t%s\t%s\t%d\t%d/%d\t%s\t%s\t%s\t%s\n", result, p.kind.c_str(), p.amount.c_str(), p.cut, p.lost, p.ink, p.cls.c_str(), p.text.c_str(),
             rules.c_str(), p.picture.c_str());
     }
