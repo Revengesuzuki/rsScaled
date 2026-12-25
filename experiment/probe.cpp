@@ -41,8 +41,23 @@ static INT_PTR WINAPI hDBP(HINSTANCE h,LPCWSTR n,HWND o,DLGPROC p,LPARAM l){auto
 static HWND WINAPI hCDP(HINSTANCE h,LPCWSTR n,HWND o,DLGPROC p,LPARAM l){auto t=load(h,n);return t?hCDIW(h,t,o,p,l):oCDP(h,n,o,p,l);}
 static HGDIOBJ (WINAPI *oGso)(int);
 static HGDIOBJ WINAPI hGso(int i){ static HFONT f; HGDIOBJ o=oGso(i); if(i!=DEFAULT_GUI_FONT||!aware())return o; if(!f){LOGFONTW l;GetObjectW(o,sizeof l,&l);l.lfHeight=MulDiv(l.lfHeight,g_dpi,96);f=CreateFontIndirectW(&l);} return f;}
+// What the program really draws: text, the room it was given and the room it needs, per window.
+struct Drawn{HWND h;std::wstring t;int nw,nh,hw,hh;UINT f;}; static std::vector<Drawn> g_drawn; static SRWLOCK g_lock=SRWLOCK_INIT;
+static thread_local std::vector<HWND> t_paint; static thread_local int t_in;
+static HDC (WINAPI *oBegin)(HWND,LPPAINTSTRUCT); static BOOL (WINAPI *oEnd)(HWND,const PAINTSTRUCT*);
+static int (WINAPI *oDte)(HDC,LPWSTR,int,LPRECT,UINT,LPDRAWTEXTPARAMS); static int (WINAPI *oDt)(HDC,LPCWSTR,int,LPRECT,UINT);
+static HDC WINAPI hBegin(HWND h,LPPAINTSTRUCT p){t_paint.push_back(h);return oBegin(h,p);}
+static BOOL WINAPI hEnd(HWND h,const PAINTSTRUCT*p){if(!t_paint.empty())t_paint.pop_back();return oEnd(h,p);}
+static void note(HDC d,LPCWSTR s,int n,const RECT*r,UINT f,LPDRAWTEXTPARAMS p){
+  if(t_in||!s||!r||(f&DT_CALCRECT))return; HWND h=WindowFromDC(d); if(!h&&!t_paint.empty())h=t_paint.back(); if(!h)return; std::wstring t=n<0?std::wstring(s):std::wstring(s,n); if(t.empty()||t.size()>2000)return;
+  ++t_in; RECT c=*r; DRAWTEXTPARAMS q{sizeof q}; if(p)q=*p; std::wstring k=t; k.resize(t.size()+8); UINT g=(f&~(DT_END_ELLIPSIS|DT_WORD_ELLIPSIS|DT_PATH_ELLIPSIS|DT_MODIFYSTRING|DT_VCENTER|DT_BOTTOM))|DT_CALCRECT;
+  oDte(d,k.data(),(int)t.size(),&c,g,&q); RECT cl{0,0,0,0},v=*r; GetClientRect(h,&cl); if(cl.right>0){IntersectRect(&v,r,&cl);} --t_in;
+  Drawn x{h,t,(int)(c.right-c.left),(int)(c.bottom-c.top),(int)(v.right-v.left),(int)(v.bottom-v.top),f}; AcquireSRWLockExclusive(&g_lock); bool found=false; for(auto&y:g_drawn)if(y.h==h&&y.t==t){y=x;found=true;} if(!found&&g_drawn.size()<4000)g_drawn.push_back(x); ReleaseSRWLockExclusive(&g_lock);}
+static int WINAPI hDte(HDC d,LPWSTR s,int n,LPRECT r,UINT f,LPDRAWTEXTPARAMS p){note(d,s,n,r,f,p);++t_in;int v=oDte(d,s,n,r,f,p);--t_in;return v;}
+static int WINAPI hDt(HDC d,LPCWSTR s,int n,LPRECT r,UINT f){note(d,s,n,r,f,nullptr);++t_in;int v=oDt(d,s,n,r,f);--t_in;return v;}
 static void hk(const wchar_t*m,const char*f,void*h,void**o){ LPVOID t=(LPVOID)GetProcAddress(LoadLibraryW(m),f); if(t&&MH_CreateHook(t,h,o)==MH_OK) MH_EnableHook(t);}
-static void install(){ MH_Initialize(); auto u=LoadLibraryW(L"user32");
+static void watch(){ hk(L"user32","BeginPaint",(void*)hBegin,(void**)&oBegin); hk(L"user32","EndPaint",(void*)hEnd,(void**)&oEnd); hk(L"user32","DrawTextExW",(void*)hDte,(void**)&oDte); hk(L"user32","DrawTextW",(void*)hDt,(void**)&oDt); }
+static void install(){ auto u=LoadLibraryW(L"user32");
   pMetDpi=(decltype(pMetDpi))GetProcAddress(u,"GetSystemMetricsForDpi"); pSpiDpi=(decltype(pSpiDpi))GetProcAddress(u,"SystemParametersInfoForDpi");
   hk(L"user32","GetDpiForSystem",(void*)hSys,(void**)&oSys); hk(L"user32","GetDpiForWindow",(void*)hWnd,(void**)&oWnd);
   hk(L"shcore","GetDpiForMonitor",(void*)hMon,(void**)&oMon); hk(L"gdi32","GetDeviceCaps",(void*)hCaps,(void**)&oCaps);
@@ -70,8 +85,12 @@ static DWORD WINAPI worker(void*){ wchar_t ev[64];swprintf(ev,64,L"rsscaled_%lu"
   HANDLE dn; wcscat(ev,L"_d");dn=CreateEventW(0,0,0,ev);
   while(WaitForSingleObject(e,INFINITE)==0){
     wchar_t cmd[64]; if(GetEnvironmentVariableW(L"RSS_CMD",cmd,64)){ HWND t=0; EnumWindows([](HWND h,LPARAM l)->BOOL{DWORD p;GetWindowThreadProcessId(h,&p);if(p==GetCurrentProcessId()&&IsWindowVisible(h)&&GetMenu(h)){*(HWND*)l=h;return FALSE;}return TRUE;},(LPARAM)&t); if(t){PostMessageW(t,WM_COMMAND,_wtoi(cmd),0);Sleep(2500);}}FILE*f=_wfopen(g_out,L"wb");if(!f)continue;Ctx c{f};MONITORINFO mi{sizeof mi};GetMonitorInfoW(MonitorFromPoint({0,0},MONITOR_DEFAULTTOPRIMARY),&mi);
+    // Everything is drawn once more after the layout has settled, so stale records go away.
+    AcquireSRWLockExclusive(&g_lock);g_drawn.clear();ReleaseSRWLockExclusive(&g_lock);
+    EnumWindows([](HWND h,LPARAM)->BOOL{DWORD p;GetWindowThreadProcessId(h,&p);if(p==GetCurrentProcessId()&&IsWindowVisible(h))RedrawWindow(h,0,0,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);return TRUE;},0); Sleep(2000);
     fprintf(f,"work\t%ld\t%ld\t%ld\t%ld\n",mi.rcWork.left,mi.rcWork.top,mi.rcWork.right,mi.rcWork.bottom);
     EnumWindows([](HWND h,LPARAM l)->BOOL{DWORD p;GetWindowThreadProcessId(h,&p);if(p==GetCurrentProcessId()&&IsWindowVisible(h))dump(h,h,*(Ctx*)l);return TRUE;},(LPARAM)&c);
     
-    EnumWindows([](HWND h,LPARAM l)->BOOL{DWORD p;GetWindowThreadProcessId(h,&p);if(p==GetCurrentProcessId()&&IsWindowVisible(h)){fprintf((FILE*)l,"aware\t%d\t%u\n",(int)GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(h)),oWnd?oWnd(h):GetDpiForWindow(h));return FALSE;}return TRUE;},(LPARAM)f);fclose(f);SetEvent(dn);} return 0;}
-BOOL WINAPI DllMain(HINSTANCE i,DWORD r,LPVOID){ if(r==DLL_PROCESS_ATTACH){DisableThreadLibraryCalls(i);wchar_t b[32];if(GetEnvironmentVariableW(L"RSS_DPI",b,32))g_dpi=_wtoi(b);GetEnvironmentVariableW(L"RSS_OUT",g_out,MAX_PATH);if(g_dpi)install();CloseHandle(CreateThread(0,0,worker,0,0,0));}return TRUE;}
+    EnumWindows([](HWND h,LPARAM l)->BOOL{DWORD p;GetWindowThreadProcessId(h,&p);if(p==GetCurrentProcessId()&&IsWindowVisible(h)){fprintf((FILE*)l,"aware\t%d\t%u\n",(int)GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(h)),oWnd?oWnd(h):GetDpiForWindow(h));return FALSE;}return TRUE;},(LPARAM)f);AcquireSRWLockExclusive(&g_lock);for(auto&x:g_drawn)fprintf(f,"drawn\t%u\t%d\t%d\t%d\t%d\t%u\t%s\n",(unsigned)(UINT_PTR)x.h,x.nw,x.nh,x.hw,x.hh,x.f,esc(x.t).c_str());ReleaseSRWLockExclusive(&g_lock);
+    fclose(f);SetEvent(dn);} return 0;}
+BOOL WINAPI DllMain(HINSTANCE i,DWORD r,LPVOID){ if(r==DLL_PROCESS_ATTACH){DisableThreadLibraryCalls(i);wchar_t b[32];if(GetEnvironmentVariableW(L"RSS_DPI",b,32))g_dpi=_wtoi(b);GetEnvironmentVariableW(L"RSS_OUT",g_out,MAX_PATH);MH_Initialize();watch();if(g_dpi)install();CloseHandle(CreateThread(0,0,worker,0,0,0));}return TRUE;}
