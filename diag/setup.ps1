@@ -1,3 +1,4 @@
+$ErrorActionPreference = 'Continue'
 New-Item -ItemType Directory -Force ../out | Out-Null
 Set-Content old.c @'
 #include <windows.h>
@@ -61,18 +62,16 @@ g
 q
 '@
 $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath
-Invoke-WebRequest https://www.nuget.org/api/v2/package/Microsoft.Debugging.Platform.CDB -OutFile cdb.zip
-Expand-Archive cdb.zip cdb
 $sdk = "${env:ProgramFiles(x86)}/Windows Kits/10/Debuggers"
 "sdk debuggers: $(Test-Path $sdk)" | Tee-Object ../out/info.txt
-Get-ChildItem cdb -Recurse -Filter *.exe | ForEach-Object FullName | Add-Content ../out/info.txt
+Get-ChildItem $sdk -Recurse -Filter cdb.exe | ForEach-Object FullName | Add-Content ../out/info.txt
 (Get-Item C:/Windows/System32/user32.dll).VersionInfo.FileVersion | Add-Content ../out/info.txt
 foreach ($a in 'x64', 'x86') {
   $sys = if ($a -eq 'x64') { 'System32' } else { 'SysWOW64' }
   cmd /c "`"$vs/VC/Auxiliary/Build/vcvarsall.bat`" $a >nul && cl /nologo /MT /Zi /Feold$a.exe old.c user32.lib gdi32.lib comctl32.lib /link /MANIFEST:NO /SUBSYSTEM:WINDOWS && dumpbin /imports C:\Windows\$sys\user32.dll > ..\out\imports-$a.txt && dumpbin /exports C:\Windows\$sys\gdi32.dll > ..\out\exports-$a.txt"
   $cdb = "$sdk/$a/cdb.exe"
-  if (-not (Test-Path $cdb)) { $cdb = (Get-ChildItem cdb -Recurse -Filter cdb.exe | Where-Object FullName -match "$a|$(if ($a -eq 'x64') {'amd64'} else {'win32'})" | Select-Object -First 1).FullName }
   "$a $cdb" | Add-Content ../out/info.txt
+  if (-not (Test-Path $cdb)) { continue }
   $p = Start-Process $cdb "-y srv*C:\sym*https://msdl.microsoft.com/download/symbols -logo ..\out\cdb-$a.txt -cf cmds.txt old$a.exe" -PassThru
   if (-not $p.WaitForExit(240000)) { $p.Kill(); "$a too slow" | Add-Content ../out/info.txt }
 }
