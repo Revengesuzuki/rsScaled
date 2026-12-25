@@ -52,6 +52,14 @@ bool scrolls(const Window& w)
     return std::any_of(parts.begin(), parts.end(), [&](std::string_view p) { return contains(c, p); });
 }
 
+// Has a vertical scroll bar and no other sign of scrolling, so what is too wide stays out of sight.
+bool onlyScrollsDown(const Window& w)
+{
+    Window bare = w;
+    bare.style &= ~wsVerticalScroll;
+    return w.style & wsVerticalScroll && !scrolls(bare);
+}
+
 bool takesInput(const Window& w)
 {
     if (isGroupBox(w))
@@ -201,15 +209,18 @@ private:
     bool outOfContainers(const Rect& where, const Window& w, int spare, const std::string& key, const std::string& text)
     {
         for (const Window* p = s_.parentOf(w); p; p = s_.parentOf(*p)) {
-            if (scrolls(*p))
+            const bool down = onlyScrollsDown(*p);
+            if (scrolls(*p) && (!down || where.bottom <= p->client.top || where.top >= p->client.bottom))
                 return false;
             const int x = std::max(where.right - p->client.right, p->client.left - where.left);
-            const int y = std::max(where.bottom - p->client.bottom, p->client.top - where.top);
+            const int y = down ? 0 : std::max(where.bottom - p->client.bottom, p->client.top - where.top);
             if (x > spare || y > 0) {
                 add(Rule::cutText, w, key, text, where, format("%d of %d px are past the edge of its container", x > y ? std::min(x, where.width()) : std::min(y, where.height()),
                         x > y ? where.width() : where.height()));
                 return true;
             }
+            if (down)
+                return false;
         }
         return false;
     }
@@ -284,10 +295,13 @@ private:
                 return;
         const Window& p = *s_.parentOf(w);
         const std::string c = plainClass(p.className);
-        if (!p.followed || scrolls(p) || contains(c, "combobox"))
+        const bool down = onlyScrollsDown(p);
+        if (!p.followed || (scrolls(p) && !down) || contains(c, "combobox"))
             return;
         const Rect in = intersect(w.frame, p.client);
-        const int x = w.frame.width() - in.width(), y = w.frame.height() - in.height();
+        if (down && in.empty())
+            return;
+        const int x = w.frame.width() - in.width(), y = down ? 0 : w.frame.height() - in.height();
         const int frame = 3 * s_.scale / 100;   // that much may be only the frame
         // Programs that draw their own scroll bar push the one of the list exactly out of sight.
         if (w.style & wsVerticalScroll && y <= frame && w.frame.right - w.client.right > frame && std::abs(w.client.right - p.client.right) <= 1)
