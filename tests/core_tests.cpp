@@ -94,7 +94,7 @@ void cutText()
     Scene wide;
     wide.label(2, "Name", {10, 10, 110, 26}, 120);
     CHECK(wide.only(Rule::cutText));
-    CHECK(wide.problems()[0].message == "20 px do not fit at the right, the text is 120x16 and has 100x16");
+    CHECK(wide.problems()[0].message == "20 of 120 px are cut off at the right");
     CHECK(wide.problems()[0].window == "Main window");
 
     Scene high;
@@ -105,6 +105,7 @@ void cutText()
     centred.add(2, "Button", "OK", {10, 10, 60, 30});
     centred.draw(2, "OK", {0, 0, 50, 20}, {-5, 2, 55, 18});
     CHECK(centred.only(Rule::cutText));
+    CHECK(centred.problems()[0].message == "10 of 60 px are cut off at the left and right");
 
     Scene dots;
     dots.add(2, "Static", "a long path", {10, 10, 110, 26});
@@ -151,7 +152,7 @@ void containers()
     s.add(2, "Panel", "", {10, 10, 210, 60});
     s.label(3, "Name", {10, 40, 110, 56}, 50, 16, 2);
     CHECK(s.only(Rule::cutText));       // 6 px are below the edge of the panel
-    CHECK(s.problems()[0].message == "6 px of it is past the edge of its container");
+    CHECK(s.problems()[0].message == "6 of 16 px are past the edge of its container");
 
     s.s.windows[1].style |= scrollBar;
     CHECK(s.clean());
