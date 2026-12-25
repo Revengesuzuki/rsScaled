@@ -208,6 +208,30 @@ edition of a program from an earlier run and was left out. That leaves 28 progra
   the margins of a text counted as letters. The samples have this case now, and in Wine version 0.4.0
   reports it wrongly (decision 19).
 
+## Third sample: the rule
+
+Written on 25 December 2026 before any of these programs was run.
+
+1. The list is winget's, [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) at commit 98fdc5fa, 17,663
+   packages, highest version only. A package is used if it has an x64 or x86 download on GitHub that is a program, a
+   zip with a program that needs no setup, or an Inno Setup installer. Its repository must not be in the list of the
+   earlier samples (Scoop, Extras) or in any earlier run, and counts once. That leaves 4,557. They are sorted by name
+   and shuffled by Python's `random` with the seed 20261227.
+2. Nothing is run at this point. Downloads over 150 MB and installers that innoextract cannot open are left out. The
+   main program is the one that the package names, or the one whose name is closest to the name of the package. It has
+   to be a program with windows, must not ask for administrator rights, and it, its manifest or its `.config` file has
+   to say that it is DPI aware.
+3. Group "GDI+": it imports `gdiplus.dll`, or it is a .NET program that names Windows Forms and not WPF. The first 20.
+   Group "GDI": it imports `gdi32.dll` and `comctl32.dll`, MFC or wxWidgets, and not `gdiplus.dll`. The first 15.
+   A program with Qt, GTK, Chromium, Electron, Flutter, WebView, Avalonia or WinUI is left out of both, and so is one
+   that imports OpenGL, Direct3D or SDL.
+4. A program from an installer is installed without questions, the others run from their folder.
+5. The rest is as in "New sample: the rule", points 4 to 6: real scale at 100%, 150% and 175%, the first window, and
+   again after pressing the first of "Settings", "Options", "Preferences", "About" that is a text in the program. Every
+   problem is looked at in its picture, and what the picture does not settle counts as wrong.
+6. The first ten programs in this order with five texts or more are then damaged by `tests/plant.cpp` at 150%, with
+   the seeds 501 to 510.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
