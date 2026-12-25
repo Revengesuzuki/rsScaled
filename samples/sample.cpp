@@ -13,7 +13,7 @@ constexpr bool planted = true;
 constexpr bool planted = false;
 #endif
 
-enum Id { idDownload = 10, idStatus, idRegion, idRegionValue, idApply, idCancel, idPath, idOldCut, idList, idWide, idExport, idPanel, idReset, idKeep, idName, idNameValue, idInk, idCopies, idCopiesValue, idMargin };
+enum Id { idDownload = 10, idStatus, idRegion, idRegionValue, idApply, idCancel, idPath, idOldCut, idList, idWide, idExport, idPanel, idReset, idKeep, idName, idNameValue, idInk, idCopies, idCopiesValue, idMargin, idTurned, idPaper, idPaperValue, idSearch, idFound };
 
 UINT g_dpi = 96;
 HFONT g_font;
@@ -90,6 +90,17 @@ void fill(HWND w)
     child(w, L"EDIT", L"2", WS_BORDER | WS_TABSTOP, idCopiesValue, planted ? 40 : s(60), s(272) + 2 * line.tmHeight - line.tmDescent + 1, s(60), s(24));
     child(w, L"STATIC", L"How many more\ncopies at the end", WS_CLIPSIBLINGS, idCopies, s(16), s(272), s(200), 2 * line.tmHeight);
 
+    // bug: the field covers the end of the label. In a window with this style the topmost control is painted last.
+    // Correct in both: the empty control below them hides nothing.
+    const HWND turned = child(w, L"SamplePanel", L"", 0, idTurned, s(230), s(268), s(240), s(40), WS_EX_COMPOSITED);
+    child(turned, L"EDIT", L"A4", WS_BORDER | WS_TABSTOP, idPaperValue, planted ? 78 : s(78), s(8), s(140), s(24));
+    child(turned, L"STATIC", L"Paper size", 0, idPaper, s(8), s(12), s(66), s(20));
+    child(turned, L"STATIC", L"", 0, 0, 0, 0, s(240), s(40));
+
+    // Correct in both: the first text is too long, but another one takes its place before anybody has read it.
+    child(w, L"SampleSearch", L"", 0, idSearch, s(230), s(318), s(100), s(20));
+    child(w, L"STATIC", L"", SS_LEFTNOWORDWRAP, idFound, s(340), s(318), s(100), s(20));
+
     child(w, L"BUTTON", L"More settings", WS_TABSTOP, idWide, s(330), s(350), s(140), s(28));
     child(w, L"BUTTON", L"Export", WS_TABSTOP, idExport, s(214), s(350), s(100), s(28));
 }
@@ -124,6 +135,36 @@ LRESULT CALLBACK marginProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
     DRAWTEXTPARAMS margins{sizeof margins, 0, scaled(3), scaled(4), 0};     // as Windows Forms does it
     DrawTextExW(dc, text, n, &r, DT_SINGLELINE | DT_NOPREFIX, &margins);
     EndPaint(w, &p);
+    return 0;
+}
+
+// Looks for printers whenever it has to be painted, and writes the result over its first text and into the label beside it.
+LRESULT CALLBACK searchProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    static bool found = false;
+    const auto show = [&](const wchar_t* text) { SetDlgItemTextW(GetParent(w), idFound, text); };
+    if (message == WM_TIMER) {
+        KillTimer(w, 1);
+        found = true;
+        show(L"2 are new");
+        InvalidateRect(w, nullptr, TRUE);
+        return 0;
+    }
+    if (message != WM_PAINT)
+        return DefWindowProcW(w, message, wParam, lParam);
+    PAINTSTRUCT p;
+    const HDC dc = BeginPaint(w, &p);
+    RECT r;
+    GetClientRect(w, &r);
+    SelectObject(dc, g_font);
+    SetBkMode(dc, TRANSPARENT);
+    DrawTextW(dc, found ? L"3 printers" : L"Looking for printers everywhere", -1, &r, DT_SINGLELINE | DT_VCENTER);
+    EndPaint(w, &p);
+    if (!found) {
+        show(L"Looking for new printers everywhere");
+        SetTimer(w, 1, 150, nullptr);
+    }
+    found = false;
     return 0;
 }
 
@@ -202,6 +243,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     RegisterClassW(&cls);
     cls.lpfnWndProc = marginProc;
     cls.lpszClassName = L"SampleMargin";
+    RegisterClassW(&cls);
+    cls.lpfnWndProc = searchProc;
+    cls.lpszClassName = L"SampleSearch";
     RegisterClassW(&cls);
 
     RECT r{0, 0, scaled(486), scaled(394)};
