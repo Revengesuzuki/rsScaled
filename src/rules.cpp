@@ -16,6 +16,7 @@ constexpr std::uint32_t wsScrollBars = 0x00300000;
 constexpr std::uint32_t wsExTransparent = 0x00000020;
 constexpr std::uint32_t bsTypeMask = 0x0000000F;
 constexpr std::uint32_t bsGroupBox = 0x00000007;
+constexpr std::uint32_t ssTypeMask = 0x0000001F;
 constexpr std::uint32_t dtNoClip = 0x00000100;
 constexpr std::uint32_t dtEllipsis = 0x0004C000;   // DT_PATH_ELLIPSIS | DT_END_ELLIPSIS | DT_WORD_ELLIPSIS
 
@@ -24,6 +25,14 @@ bool contains(const std::string& s, std::string_view part) { return s.find(part)
 bool isGroupBox(const Window& w)
 {
     return plainClass(w.className) == "button" && (w.style & bsTypeMask) == bsGroupBox;
+}
+
+// Frames and separator lines. They lie across a caption on purpose, and the caption is painted over them.
+bool isLine(const Window& w)
+{
+    const std::uint32_t type = w.style & ssTypeMask;
+    const std::string c = plainClass(w.className);
+    return (c == "static" || c.ends_with(".static")) && ((type >= 7 && type <= 9) || (type >= 16 && type <= 18));
 }
 
 // Controls that scroll, or that show a part of their content on purpose.
@@ -176,7 +185,7 @@ private:
             for (const Window& other : s_.windows) {
                 if (other.handle == level->handle)
                     break;      // the rest of the siblings are below
-                if (other.parent != level->parent || !s_.shown(other) || isGroupBox(other) || other.exStyle & wsExTransparent)
+                if (other.parent != level->parent || !s_.shown(other) || isGroupBox(other) || isLine(other) || other.exStyle & wsExTransparent)
                     continue;
                 const Rect hidden = intersect(intersect(where, other.frame), parent->client);
                 if (hidden.width() > 2 && hidden.height() > 2) {

@@ -66,6 +66,9 @@ private:
 void whiteOutside(Picture& p, HWND window, const RECT& frame)
 {
     RECT seen{};
+    // For a window that Windows stretches the answer is in other pixels than everything else.
+    if (GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(window)) == DPI_AWARENESS_UNAWARE)
+        return;
     if (FAILED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &seen, sizeof seen)))
         return;
     OffsetRect(&seen, -frame.left, -frame.top);
