@@ -158,7 +158,7 @@ public:
         if (picture_.empty())
             return {};
         for (const HWND w : list_) {
-            if (handled_.contains(w) || touched_.contains(w) || next(100) >= 65)
+            if (handled_.contains(w) || touched_.contains(w) || crowded(w) || next(100) >= 75)
                 continue;
             const std::vector<Kind> order = showsText(w) ? std::vector<Kind>{narrow, low, covered, outside}
                 : isOneLineEdit(w)                       ? std::vector<Kind>{editLow, overlap, outsideControl}
@@ -199,12 +199,12 @@ private:
     void collect(HWND parent)
     {
         const std::string c = classOf(parent);
-        if (endsWith(c, "combobox") || c.find("listview") != std::string::npos)
+        if (c.find("combobox") != std::string::npos || c.find("listview") != std::string::npos)
             return;
         for (HWND w = GetWindow(parent, GW_CHILD); w; w = GetWindow(w, GW_HWNDNEXT)) {
             if (!IsWindowVisible(w))
                 continue;
-            if (!GetWindow(w, GW_CHILD) || endsWith(classOf(w), "combobox"))
+            if (!GetWindow(w, GW_CHILD) || classOf(w).find("combobox") != std::string::npos)
                 list_.push_back(w);
             else
                 collect(w);
@@ -221,6 +221,16 @@ private:
         return c == "button" ? Rect{r.left + 9 * unit_, r.top, r.right, r.bottom} : r;     // behind the box of a check box
     }
 
+    // Already lies on something, on purpose or not. A frame around it does not count.
+    bool crowded(HWND w) const
+    {
+        const Rect a = frameOf(w);
+        return std::any_of(list_.begin(), list_.end(), [&](HWND o) {
+            const Rect both = intersect(a, frameOf(o));
+            return o != w && GetParent(o) == GetParent(w) && !both.empty() && (both.width() != a.width() || both.height() != a.height());
+        });
+    }
+
     HWND neighbour(HWND w, bool (*fits)(HWND)) const
     {
         const Rect a = frameOf(w);
@@ -228,7 +238,7 @@ private:
         int nearest = 1000000;
         for (const HWND other : list_) {
             const Rect b = frameOf(other);
-            if (other == w || GetParent(other) != GetParent(w) || touched_.contains(other) || b.width() < 10 || b.height() < 10 || !fits(other))
+            if (other == w || GetParent(other) != GetParent(w) || touched_.contains(other) || crowded(other) || b.width() < 10 || b.height() < 10 || !fits(other))
                 continue;
             const int distance = std::abs(a.left - b.left) + 2 * std::abs(a.top - b.top);
             if (distance < nearest) {
@@ -281,7 +291,6 @@ private:
             const Rect ink = p.ink.box.moved(origin_.left, origin_.top);
             if (p.ink.count < 20 || ink.width() < 12 || ink.height() < 5)
                 return false;
-            const int border = isPushButton(w) || kind == editLow ? 2 * unit_ : 0;
             const int left = ink.left - p.before.left, right = p.before.right - ink.right;
             const int above = ink.top - p.before.top, below = p.before.bottom - ink.bottom;
             const bool check = classOf(w) == "button" && !isPushButton(w);
@@ -289,7 +298,7 @@ private:
             case narrow:
                 p.cut = cutOf(ink.width());
                 if (!check && std::abs(left - right) <= 3)
-                    p.after.right = p.after.left + ink.width() + 2 * border - p.cut;
+                    p.after.right = p.after.left + ink.width() - p.cut;
                 else if (!check && right < left)
                     p.after.left = ink.left + p.cut;
                 else
@@ -298,7 +307,7 @@ private:
             case low:
             case editLow:
                 p.cut = std::max(3, cutOf(ink.height()));
-                p.after.bottom = std::abs(above - below) <= 2 ? p.after.top + ink.height() + 2 * border - p.cut : ink.bottom - p.cut;
+                p.after.bottom = std::abs(above - below) <= 2 ? p.after.top + ink.height() - p.cut : ink.bottom - p.cut;
                 break;
             case covered: {
                 p.partner = neighbour(w, [](HWND x) { return showsText(x) || takesInput(x); });
@@ -346,8 +355,37 @@ private:
                     p.lost += x < now_.width && y < now_.height && differ(at(picture_, x, y), p.background) && differ(at(picture_, x, y), at(now_, x, y));
             return;
         }
-        const Rect screen = seen.moved(-origin_.left, -origin_.top);
-        p.lost = p.ink.count - inkIn(now_, intersect(textArea(p.window, p.after), screen), p.background).count;
+        const Rect screen = intersect(seen.moved(-origin_.left, -origin_.top), {0, 0, now_.width, now_.height});
+        p.lost = std::max(0, p.ink.count - inkIn(now_, intersect(textArea(p.window, p.after), screen), p.background).count);
+        p.lost = std::min(p.lost, bestMatch(p, screen));
+    }
+
+    // Looks for the text as it was, wherever it has moved to, and returns how many of its pixels are not there.
+    int bestMatch(const Planted& p, const Rect& area) const
+    {
+        struct Dot {
+            int x, y;
+            std::uint32_t color;
+        };
+        std::vector<Dot> dots;
+        const Rect& b = p.ink.box;
+        for (int y = b.top; y < b.bottom; ++y)
+            for (int x = b.left; x < b.right; ++x)
+                if (const std::uint32_t c = at(picture_, x, y); differ(c, p.background))
+                    dots.push_back({x - b.left, y - b.top, c});
+        int least = static_cast<int>(dots.size());
+        for (int oy = area.top - b.height(); oy < area.bottom; ++oy)
+            for (int ox = area.left - b.width(); ox < area.right; ++ox) {
+                int lost = 0;
+                for (const Dot& d : dots) {
+                    const int x = ox + d.x, y = oy + d.y;
+                    lost += x < area.left || x >= area.right || y < area.top || y >= area.bottom || differ(at(now_, x, y), d.color);
+                    if (lost >= least)
+                        break;
+                }
+                least = std::min(least, lost);
+            }
+        return least;
     }
 
     HWND top_;

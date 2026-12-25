@@ -22,7 +22,7 @@ void check(bool good, const char* what, int line)
 
 #define CHECK(condition) check(condition, #condition, __LINE__)
 
-constexpr std::uint32_t child = 0x40000000, scrollBar = 0x00200000, groupBox = 7;
+constexpr std::uint32_t child = 0x40000000, clipSiblings = 0x04000000, scrollBar = 0x00200000, groupBox = 7;
 constexpr std::uint32_t singleLine = 0x20, noClip = 0x100, endEllipsis = 0x8000;
 
 // Builds snapshots by hand. The main window is 600x400 at 100,100 and its client area starts at 108,130.
@@ -170,26 +170,33 @@ void neighbours()
     Scene s;
     s.add(2, "Edit", "", {60, 10, 160, 30});            // earlier in the list is on top
     s.label(3, "Region", {10, 10, 80, 26}, 65);
+    CHECK(s.clean());                                   // but the label is painted later, over the field
+    s.s.windows.back().style |= clipSiblings;
     CHECK(s.only(Rule::coveredText));
 
     Scene below;
     below.label(3, "Region", {10, 10, 80, 26}, 65);
-    below.add(4, "Edit", "", {60, 10, 160, 30});
+    Window& field = below.add(4, "Edit", "", {60, 10, 160, 30});
+    CHECK(below.only(Rule::coveredText));
+    field.style |= clipSiblings;
     CHECK(below.clean());
 
     Scene blank;                                        // only the empty end of the label is covered
     blank.add(2, "Edit", "", {60, 10, 160, 30});
     blank.label(3, "Region", {10, 10, 80, 26}, 45);
+    blank.s.windows.back().style |= clipSiblings;
     CHECK(blank.clean());
 
     Scene line;                                         // a separator behind a caption
     line.add(2, "Static", "", {0, 16, 300, 19}, 1, 16);
     line.label(3, "Region", {10, 10, 80, 26}, 65);
+    line.s.windows.back().style |= clipSiblings;
     CHECK(line.clean());
 
     Scene group;
     group.add(2, "Button", "Options", {5, 5, 200, 100}, 1, groupBox);
     group.label(3, "Region", {10, 20, 80, 36}, 65);
+    group.s.windows.back().style |= clipSiblings;
     group.add(4, "Button", "Go", {100, 20, 150, 40});
     CHECK(group.clean());
 
@@ -201,7 +208,7 @@ void neighbours()
     // The label is in a panel, and another panel lies above that one.
     Scene deep;
     deep.add(2, "Panel", "", {100, 0, 300, 100});
-    deep.add(3, "Panel", "", {0, 0, 150, 100});
+    deep.add(3, "Panel", "", {0, 0, 150, 100}, 1, clipSiblings);
     deep.label(4, "Region", {80, 10, 140, 26}, 55, 16, 3);
     CHECK(deep.only(Rule::coveredText));
 }
