@@ -22,7 +22,7 @@ class SampleForm : Form
         Font = new Font("Segoe UI", 9f);
         AutoScaleDimensions = new SizeF(96f, 96f);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(480, 260);
+        ClientSize = new Size(480, 284);
 
         Put(this, new Label(), "Folder", 16, 18, 90, 20);
         Put(this, new TextBox(), "D:\\Backup", 116, 14, 200, 24);
@@ -49,6 +49,11 @@ class SampleForm : Form
             tabs.SelectedIndexChanged += delegate { idle.Size = new Size(270, 40); };
         Put(first, new Label(), "Everything is copied.", 10, 14, 200, 20);
         idle = Put(second, new Label(), "Starts when the computer has been idle for ten minutes", 10, 14, 270, 40);
+
+        // Asks Windows for the menu font with a structure from before Windows Vista.
+        StatusStrip status = new StatusStrip();
+        status.Items.Add("Ready");
+        Controls.Add(status);
 
         ResumeLayout(false);
         PerformLayout();
