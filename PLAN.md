@@ -154,6 +154,26 @@ be checked, 5 are not DPI aware, 1 drew almost nothing that can be seen. The run
 gave three reports, all real. The samples are built for both, and all eight give the expected result at the real and the fake
 scale. No other 32-bit program has been tried at the fake scale.
 
+## New sample: the rule
+
+Written on 25 December 2026 before any of these programs was run.
+
+1. The list and the random order are those of "Who needs 32 bits". The sample starts at package 601, so none of its
+   programs has been used to choose or correct a rule. A program that rsScaled has seen in any earlier run is left out.
+2. The main program is only read at this point. It has to be a program with windows, it must not ask for administrator
+   rights, and it, its manifest or its `.config` file has to say that it is DPI aware. Downloads over 150 MB are left out.
+3. Group "GDI+": it imports `gdiplus.dll`, or it is a .NET program that names Windows Forms and not WPF. The first 20.
+   Group "GDI": it imports `gdi32.dll` and `comctl32.dll`, MFC or wxWidgets, and not `gdiplus.dll`. The first 12.
+   A program that comes with Qt, GTK, Chromium, Electron, Flutter, WebView, Avalonia or WinUI is left out of both.
+4. Each runs at the real scale at 100%, 150% and 175%. The first window is checked, and it is checked again after
+   pressing the first of "Settings", "Options", "Preferences", "About" that is a text in the program.
+5. Every problem is looked at in its picture, also the ones that are there at 100% too. A report is wrong when no part
+   of a letter is missing or hidden, the two controls do not lie on each other, or the window fits. If the picture does
+   not settle it, it counts as wrong.
+6. A program that does not start or draws nothing that can be checked is counted, and nothing takes its place.
+7. The first ten programs in this order with five texts or more are then damaged by `tests/plant.cpp` at 150%, with the
+   seeds 401 to 410.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
