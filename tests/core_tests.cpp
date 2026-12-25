@@ -64,7 +64,7 @@ public:
 
     void draw(std::uint64_t handle, const char* text, Rect room, Rect ink, std::uint32_t flags = singleLine)
     {
-        s.drawn.push_back({handle, room, ink, 16, flags, true, text});
+        s.drawn.push_back({handle, room, ink, flags, true, text});
     }
 
     // A label whose text is drawn into its whole client area.
@@ -94,7 +94,7 @@ void cutText()
     Scene wide;
     wide.label(2, "Name", {10, 10, 110, 26}, 120);
     CHECK(wide.only(Rule::cutText));
-    CHECK(wide.problems()[0].message == "needs 120x16, has 100x16");
+    CHECK(wide.problems()[0].message == "20 px do not fit at the right, the text is 120x16 and has 100x16");
     CHECK(wide.problems()[0].window == "Main window");
 
     Scene high;
@@ -263,7 +263,7 @@ void reading()
 {
     const std::string good = "rsscaled 1\nwork\t0\t0\t1920\t1032\nscreen\t0\t0\t1920\t1080\n"
                              "window\t18446744073709551615\t0\t0\t349110272\t256\t1\t1\t2\t3\t4\t5\t6\t7\t8\t2\t144\tMain\tTab\\there\\\\\n"
-                             "drawn\t18446744073709551615\t0\t0\t10\t10\t-1\t0\t12\t10\t9\t37\t1\tline\\nbreak\nend\n";
+                             "drawn\t18446744073709551615\t0\t0\t10\t10\t-1\t0\t12\t10\t37\t1\tline\\nbreak\nend\n";
     Snapshot s;
     std::string error;
     std::istringstream in(good);
