@@ -61,6 +61,23 @@ void shrinkToLetters(HDC dc, const std::wstring& text, const TEXTMETRICW& metric
     if (const int n = static_cast<int>(text.size() - last - 1); n > 0 && GetTextExtentPoint32W(dc, text.c_str() + last + 1, n, &spaces))
         ink.right = std::max(ink.left, ink.right - spaces.cx);
 
+    const MAT2 same{{0, 1}, {0, 0}, {0, 0}, {0, 1}};
+    // The width of a letter includes a little space on both sides. Only for one line, because it is not known
+    // where the others end.
+    if (ink.bottom - ink.top < metrics.tmHeight * 3 / 2) {
+        const std::size_t first = text[0] == L'&' && last > 0 ? 1 : 0;
+        GLYPHMETRICS left{}, right{};
+        if (GetGlyphOutlineW(dc, text[first], GGO_METRICS, &left, 0, nullptr, &same) != GDI_ERROR
+            && GetGlyphOutlineW(dc, text[last], GGO_METRICS, &right, 0, nullptr, &same) != GDI_ERROR) {
+            const LONG before = std::max(0L, left.gmptGlyphOrigin.x);
+            const LONG after = std::max(0L, right.gmCellIncX - right.gmptGlyphOrigin.x - static_cast<LONG>(right.gmBlackBoxX));
+            if (ink.left + before < ink.right - after) {
+                ink.left += before;
+                ink.right -= after;
+            }
+        }
+    }
+
     std::wstring letters = text.substr(0, last + 1);
     std::sort(letters.begin(), letters.end());
     letters.erase(std::unique(letters.begin(), letters.end()), letters.end());
@@ -69,7 +86,6 @@ void shrinkToLetters(HDC dc, const std::wstring& text, const TEXTMETRICW& metric
         if (c <= L' ')
             continue;
         GLYPHMETRICS glyph{};
-        const MAT2 same{{0, 1}, {0, 0}, {0, 0}, {0, 1}};
         if (GetGlyphOutlineW(dc, c, GGO_METRICS, &glyph, 0, nullptr, &same) == GDI_ERROR) {
             // Bitmap fonts have no outlines. The space for accents is all that can be told about them.
             above = metrics.tmAscent - metrics.tmInternalLeading;

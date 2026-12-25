@@ -169,10 +169,14 @@ private:
         const int down = d.ink.bottom - room.bottom, up = room.top - d.ink.top;
         const int worst = std::max({left, right, up, down});
         if (worst > spare) {
-            const char* side = worst == right ? "right" : worst == down ? "bottom" : worst == left ? "left" : "top";
+            const bool across = worst == left || worst == right;
+            const char* side = across ? (std::min(left, right) > spare ? "left and right" : worst == right ? "right" : "left")
+                                      : (std::min(up, down) > spare ? "top and bottom" : worst == down ? "bottom" : "top");
+            const int lost = across ? std::max(left, 0) + std::max(right, 0) : std::max(up, 0) + std::max(down, 0);
+            const int size = across ? d.ink.width() : d.ink.height();
             const bool soft = d.flags & dtEllipsis;
             add(soft ? Rule::shortened : Rule::cutText, w, key, d.text, soft || !d.placed ? w.frame : where,
-                format("%d px do not fit at the %s, the text is %dx%d and has %dx%d", worst, side, d.ink.width(), d.ink.height(), room.width(), room.height()));
+                format("%d of %d px are cut off at the %s", std::min(lost, size), size, side));
             return;
         }
         if (!d.placed)
@@ -190,7 +194,8 @@ private:
             const int x = std::max(where.right - p->client.right, p->client.left - where.left);
             const int y = std::max(where.bottom - p->client.bottom, p->client.top - where.top);
             if (std::max(x, y) > spare) {
-                add(Rule::cutText, w, key, text, where, format("%d px of it is past the edge of its container", std::max(x, y)));
+                add(Rule::cutText, w, key, text, where, format("%d of %d px are past the edge of its container", x > y ? std::min(x, where.width()) : std::min(y, where.height()),
+                        x > y ? where.width() : where.height()));
                 return true;
             }
         }
