@@ -9,6 +9,8 @@ on:
         required: true
       setup:
         description: "PowerShell that builds the programs, run in t"
+      look:
+        description: "names of controls to print, separated by commas"
       scale:
         description: "display scale"
         default: "150"
@@ -42,12 +44,13 @@ jobs:
           mkdir t | Out-Null; cd t
           Set-Content setup.ps1 $env:SETUP
           ./setup.ps1 *> setup.log
-          if (-not $?) { Get-Content setup.log -Tail 20 }
+          Select-String -Path setup.log -Pattern 'error|fatal' | Select-Object -First 12 | ForEach-Object { $_.Line }
           exit 0
       - name: Compare
         env:
           CASES: ${{ inputs.cases }}
           SCALE: ${{ inputs.scale }}
+          LOOK: ${{ inputs.look }}
         run: |
           $o = "$PWD\o"
           & $o\display.exe 1920 1080
@@ -77,5 +80,6 @@ jobs:
           foreach ($l in $list) {
             Dump $l 'real' $null
             & $o\compare.exe findings "$o\$($l[0])-base.tsv" "$o\$($l[0])-real.tsv"
+            if ($env:LOOK) { foreach ($k in 'base', 'real') { Write-Output "$($l[0]) $k"; & $o\compare.exe look "$o\$($l[0])-$k.tsv" $env:LOOK } }
           }
           exit 0
