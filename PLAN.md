@@ -62,6 +62,13 @@ Known gaps:
     longer listed as not checked, because Windows makes room for it.
 15. A picture that runs into the text of its button is not found. The call that draws the picture gives a rectangle, but
     not which part of it is see-through, and many programs put text on a picture on purpose.
+16. Covered text is judged letter by letter. The probe writes down a box for each letter, from the width that Windows
+    gives for the text up to it and the outline of the letter. Where that is not certain (scripts that join letters or
+    run from right to left, East Asian text, bitmap fonts, tabs, a width that does not add up) it is a box for the line,
+    and for GDI+ the whole text. Two rows and two columns have to be hidden, and thin letters count together.
+17. 32-bit programs get their own probe and a small program that loads it, because only a 32-bit program knows where
+    `LoadLibraryW` is in another one. `rsscaled.exe` stays 64-bit. CMake builds this part as a second project, on its
+    own with Visual Studio and by hand with MinGW.
 
 ## Schedule
 
@@ -73,6 +80,7 @@ Known gaps:
 | 20 January | Text behind a neighbour, `ExtTextOut` and GDI+ text, "outside its parent", at least 20 real programs | Done on 25 December. Field test at 125%, 150% and 175%. |
 | 20 January | Miss rate with planted bugs, common control fonts in a fake run, edit fields | Done on 25 December |
 | 20 January | Wrong reports in programs that were not used before, the bugs that were missed | Done on 25 December |
+| 20 January | Letter boxes for covered text, 32-bit programs, a shorter README | Done on 25 December |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -104,8 +112,9 @@ and the Forms sample has a status bar now, which takes the same path.
 
 ## What the planted bugs showed
 
-`tests/plant.cpp` damages a running program, `tests/score.cpp` compares the pixels with the findings. The numbers are in
-the README. The first two runs led to these changes, the third one had other seeds and gave the numbers:
+`tests/plant.cpp` damages a running program, `tests/score.cpp` compares the pixels with the findings. The numbers of the
+last run are in the README. The set that the rules were improved with, 20 runs on 16 programs, went from 261 found to
+289 of 293. The first two runs led to these changes, the third one had other seeds:
 
 - Text under a lower sibling was missed, and text above one was reported although it could be read (decision 12).
 - Edit fields draw glyph numbers, so nothing was known about them. The probe now asks for the font and the first line.
@@ -117,8 +126,13 @@ reported from a quarter of its size, now from 3 px at 100%. 272 saved pairs give
 Of the twelve bugs that the third run missed, seven had lost one row of pixels and one had lost two columns. These eight
 are found now (decision 13). A fourth run with programs that had never been damaged before found 118 of 120. It also gave two wrong
 reports, for a control on the blank end of a text with several lines. The probe now writes down a box for each line, and both are
-gone. One of the same kind is left from an earlier run: the control touches the lowest 3 px of a line, where only some
-letters reach.
+gone. One of the same kind was left from an earlier run: the control touched the lowest 3 px of a line, where only some
+letters reach. The samples have this case now, once harmless and once with a hidden "p". In Wine version 0.3.0 reports
+both. Version 0.4.0 reports only the second one, there and on Windows (decision 16).
+
+A fifth run repeated 15 of the 16 cases of the fourth with the same seeds and added nine 32-bit programs. The 64-bit
+ones gave 103 of 105, with the same two misses, the 32-bit ones 50 of 50, and there was no wrong report in 13 harmless
+cases. 648 older pairs of snapshots give the same reports with the new rule.
 
 ## What the other programs showed
 
@@ -127,15 +141,28 @@ texts in all states and both scales together. Five reports, looked at one by one
 give the same five. Of the others, 5 are not DPI aware, 3 draw nothing that can be seen, 1 is 32-bit, and 9 did not start
 or ended by themselves.
 
+## Who needs 32 bits
+
+On 25 December I took 600 packages at random from a public list of Windows programs, those with a start menu entry and
+a download on GitHub, and read the header of the main program. 429 could be read. 55 of them run as 32-bit programs on a
+64-bit Windows, 10 of these are .NET programs that ask for it. Most of the 429 do not draw with GDI. Of those that do,
+sorted by the libraries they use, 20 of about 74 have no 64-bit version. That is more than a quarter of the programs
+that rsScaled is for, so version 0.4.0 checks them.
+
+20 of 20 programs started with the 32-bit probe at the real scale, eleven of them also at 175%. 14 drew text that can
+be checked, 5 are not DPI aware, 1 drew almost nothing that can be seen. The runs without planted bugs
+gave three reports, all real. The samples are built for both, and all eight give the expected result at the real and the fake
+scale. No other 32-bit program has been tried at the fake scale.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
    the action after a change in the settings, and that is for the owner to decide.
-2. 32-bit programs, if somebody asks for them.
+2. A box for each letter of GDI+ text, if a wrong report shows up in a real program.
 
 ## Limits to state in the README
 
-Programs that draw their own interface without UI Automation, 32-bit programs in the first version, programs that need administrator rights, scales above what the runner's screen allows, macOS and Linux.
+Programs that draw their own interface without UI Automation, programs that need administrator rights, scales above what the runner's screen allows, macOS and Linux.
 
 ## Before the repository is made public
 
