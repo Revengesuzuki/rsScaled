@@ -116,7 +116,9 @@ reported from a quarter of its size, now from 3 px at 100%. 272 saved pairs give
 
 Of the twelve bugs that the third run missed, seven had lost one row of pixels and one had lost two columns. These eight
 are found now (decision 13). A fourth run with programs that had never been damaged before found 118 of 120. It also gave two wrong
-reports, for a control on the blank end of a text with several lines. The probe now writes down a box for each line.
+reports, for a control on the blank end of a text with several lines. The probe now writes down a box for each line, and both are
+gone. One of the same kind is left from an earlier run: the control touches the lowest 3 px of a line, where only some
+letters reach.
 
 ## What the other programs showed
 

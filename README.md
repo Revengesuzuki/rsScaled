@@ -134,8 +134,9 @@ In the first set two buttons with a picture that runs into their text were misse
 shortened with "..." is only a note. The other three misses in both sets are buttons whose text touches the frame.
 
 In 37 cases no letter was hidden. rsScaled was wrong about two of them, both in the second set: a control lay on the
-blank end of a text with several lines. It now looks at every line. All of these programs draw their text with GDI or
-GDI+. What rsScaled cannot see is not counted here.
+blank end of a text with several lines. It now looks at every line, and these two are gone. A control that only
+touches the space below the letters of such a line is still reported. All of these programs draw their text with GDI
+or GDI+. What rsScaled cannot see is not counted here.
 
 I also gave it two programs whose authors had fixed cut text. It found the text in the versions before the fix, and
 no longer found it in the fixed ones.
