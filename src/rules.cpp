@@ -18,6 +18,7 @@ constexpr std::uint32_t wsExTransparent = 0x00000020;
 constexpr std::uint32_t bsTypeMask = 0x0000000F;
 constexpr std::uint32_t bsGroupBox = 0x00000007;
 constexpr std::uint32_t ssTypeMask = 0x0000001F;
+constexpr std::uint32_t dtSingleLine = 0x00000020;
 constexpr std::uint32_t dtNoClip = 0x00000100;
 constexpr std::uint32_t dtEllipsis = 0x0004C000;   // DT_PATH_ELLIPSIS | DT_END_ELLIPSIS | DT_WORD_ELLIPSIS
 
@@ -175,7 +176,8 @@ private:
                                       : (std::min(up, down) > spare ? "top and bottom" : worst == down ? "bottom" : "top");
             const int lost = across ? std::max(left, 0) + std::max(right, 0) : std::max(up, 0) + std::max(down, 0);
             const int size = across ? d.ink.width() : d.ink.height();
-            const bool soft = d.flags & dtEllipsis;
+            // The "..." stands for letters at the end or for further lines, never for the lower half of a line.
+            const bool soft = d.flags & dtEllipsis && (across || !(d.flags & dtSingleLine));
             add(soft ? Rule::shortened : Rule::cutText, w, key, d.text, soft || !d.placed ? w.frame : where,
                 format("%d of %d px are cut off at the %s", std::min(lost, size), size, side));
             return;
@@ -257,8 +259,8 @@ private:
             return;
         const Rect in = intersect(w.frame, p.client);
         const int x = w.frame.width() - in.width(), y = w.frame.height() - in.height();
-        // Frames may stick out a little. A quarter of the control is more than a frame.
-        if (x * 4 > w.frame.width() || y * 4 > w.frame.height())
+        const int frame = 3 * s_.scale / 100;   // that much may be only the frame
+        if (x > frame || y > frame)
             add(Rule::outside, w, keys_.at(w.handle), w.text, w.frame,
                 format("%dx%d of it is inside its container, its size is %dx%d", in.width(), in.height(), w.frame.width(), w.frame.height()));
     }

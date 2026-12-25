@@ -169,6 +169,8 @@ void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const 
     TEXTMETRICW metrics{};
     GetTextMetricsW(dc, &metrics);
     DrawnText d{window, *room, inkOf(*room, {size.right - size.left, size.bottom - size.top}, flags), flags, false, text};
+    if (size.bottom - size.top < metrics.tmHeight * 3 / 2)
+        d.flags |= DT_SINGLELINE;   // also when the call would have allowed more
     shrinkToLetters(dc, text, metrics, d.ink);
     d.placed = place(dc, window, d.room, d.ink);
     keep(std::move(d));
@@ -306,6 +308,8 @@ void notePlus(void* graphics, const wchar_t* s, int n, const void* font, const R
     DrawnText d{t_painting.back(), rect(p[0], p[1]), rect(p[2], p[3]), 0, true, text};
     if (trimming >= 3)
         d.flags |= DT_END_ELLIPSIS;
+    if (lines == 1)
+        d.flags |= DT_SINGLELINE;
     if (flags & noClip || (wide && high))
         d.flags |= DT_NOCLIP;
     keep(std::move(d));
