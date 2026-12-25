@@ -1,0 +1,36 @@
+// The program under test: starts it with the probe inside, waits for it, and ends it.
+#pragma once
+
+#include "handle.h"
+#include "snapshot.h"
+
+#include <string>
+#include <vector>
+
+class Program {
+public:
+    Program();
+    ~Program();     // ends the program and everything it started
+    Program(const Program&) = delete;
+    Program& operator=(const Program&) = delete;
+
+    // These return an empty string, or what went wrong. A dpi of 0 leaves the scale alone.
+    std::string start(const std::string& program, const std::vector<std::string>& arguments, int dpi);
+    std::string waitForWindows(int timeout, int settle);
+    std::string capture(Snapshot& out);
+
+    unsigned long id() const { return id_; }
+    std::vector<HWND> windows() const;
+    const std::string& lastFile() const { return text_; }   // the snapshot as the probe wrote it
+    // Windows on the screen that belong to another program this one started.
+    int windowsOfOthers() const;
+
+private:
+    std::string inject();
+    std::string ended() const;
+
+    Handle job_, process_, thread_, go_, done_;
+    unsigned long id_ = 0;
+    std::wstring file_;
+    std::string text_;
+};

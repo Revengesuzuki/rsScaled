@@ -1,0 +1,75 @@
+// What one program looked like at one scale: its windows and the text it drew.
+#pragma once
+
+#include <cstdint>
+#include <iosfwd>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+struct Rect {
+    int left = 0, top = 0, right = 0, bottom = 0;
+
+    int width() const { return right - left; }
+    int height() const { return bottom - top; }
+    bool empty() const { return right <= left || bottom <= top; }
+    Rect moved(int x, int y) const { return {left + x, top + y, right + x, bottom + y}; }
+};
+
+Rect intersect(const Rect& a, const Rect& b);
+
+enum class Awareness { unaware = 0, system = 1, perMonitor = 2 };
+
+struct Window {
+    std::uint64_t handle = 0;
+    std::uint64_t parent = 0;   // 0 for a top-level window
+    int id = 0;                 // dialog control id, 0 when it has none
+    std::uint32_t style = 0;
+    std::uint32_t exStyle = 0;
+    bool visible = false;       // its own WS_VISIBLE, not its parents'
+    Rect frame;                 // whole window, screen pixels
+    Rect client;                // client area, screen pixels
+    Awareness awareness = Awareness::unaware;
+    int dpi = 96;
+    std::string className;
+    std::string text;
+};
+
+// One DrawText call. Rectangles are in the client coordinates of the window that was painting.
+struct Drawn {
+    std::uint64_t handle = 0;
+    Rect room;                  // the rectangle the program passed
+    Rect ink;                   // where the whole text would be, at the size Windows asks for
+    int line = 0;               // height of one line
+    std::uint32_t flags = 0;    // DT_* flags of the call
+    bool placed = true;         // false when the call went to a bitmap whose position is unknown
+    std::string text;
+};
+
+struct Snapshot {
+    Rect work;                  // work area of the primary monitor
+    Rect screen;
+    int scale = 100;            // what was asked for
+    bool fake = false;          // true when only this program was told about the scale
+    std::vector<Window> windows;    // parents before children, topmost sibling first
+    std::vector<Drawn> drawn;
+
+    const Window* find(std::uint64_t handle) const;
+    const Window* parentOf(const Window& w) const;
+    const Window& topOf(const Window& w) const;
+    bool shown(const Window& w) const;
+    void index();
+
+private:
+    std::unordered_map<std::uint64_t, std::size_t> byHandle_;
+};
+
+// The text format the probe writes: one record per line, fields separated by tabs, UTF-8.
+bool readSnapshot(std::istream& in, Snapshot& out, std::string& error);
+std::string escapeField(const std::string& s);
+
+// A name for each window that stays the same between two runs of the same program.
+std::unordered_map<std::uint64_t, std::string> stableKeys(const Snapshot& s);
+
+// Class name in lower case, without the part Windows Forms and MFC make up at run time.
+std::string plainClass(const std::string& className);

@@ -1,0 +1,53 @@
+// Finds layout problems in one snapshot and sorts out which of them the higher scale caused.
+#pragma once
+
+#include "snapshot.h"
+
+#include <string>
+#include <vector>
+
+enum class Rule {
+    cutText,        // the text does not fit where it is drawn
+    coveredText,    // another control lies on top of the text
+    overlap,        // two controls that take input lie on each other
+    outside,        // a control is partly outside its container
+    tooBig,         // the window is larger than the work area
+    shortened,      // note: the program itself put "..." at the end
+    offScreen,      // note: the window would fit but opened partly outside
+};
+
+const char* ruleName(Rule rule);
+bool isNote(Rule rule);
+
+struct Finding {
+    Rule rule{};
+    std::string key;        // the same problem has the same key at every scale
+    std::string place;      // stable key of the control it is about
+    std::string window;     // title of the top-level window
+    std::string control;    // class of the control, empty for a whole window
+    int id = 0;
+    std::string text;
+    std::string message;
+    Rect where;             // screen pixels
+    std::uint64_t top = 0;  // handle of the top-level window, for the picture
+    std::string picture;    // file name, filled in later
+};
+
+std::vector<Finding> findProblems(const Snapshot& s);
+
+struct Verdict {
+    std::vector<Finding> problems;  // new at this scale
+    std::vector<Finding> notes;     // new at this scale, but not counted
+    std::vector<Finding> before;    // also there at 100%
+};
+
+Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled);
+
+// How much of a snapshot the text rules could look at.
+struct Coverage {
+    int texts = 0;                          // texts that were checked
+    std::vector<std::string> unseen;        // controls with a caption that nobody saw being drawn
+    std::vector<std::string> notChecked;    // whole windows, each with the reason
+};
+
+Coverage coverage(const Snapshot& s);
