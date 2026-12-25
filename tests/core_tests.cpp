@@ -181,6 +181,11 @@ void neighbours()
     blank.label(3, "Region", {10, 10, 80, 26}, 45);
     CHECK(blank.clean());
 
+    Scene line;                                         // a separator behind a caption
+    line.add(2, "Static", "", {0, 16, 300, 19}, 1, 16);
+    line.label(3, "Region", {10, 10, 80, 26}, 65);
+    CHECK(line.clean());
+
     Scene group;
     group.add(2, "Button", "Options", {5, 5, 200, 100}, 1, groupBox);
     group.label(3, "Region", {10, 20, 80, 36}, 65);

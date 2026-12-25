@@ -1,12 +1,13 @@
 add_executable(core-tests core_tests.cpp)
-target_link_libraries(core-tests PRIVATE core warnings)
-if(MINGW)
-    target_link_options(core-tests PRIVATE -static)
-endif()
 add_test(NAME core COMMAND core-tests)
 
+# Tools for looking at saved snapshots, not part of the tests.
 add_executable(agree agree.cpp)
-target_link_libraries(agree PRIVATE core warnings)
-if(MINGW)
-    target_link_options(agree PRIVATE -static)
-endif()
+add_executable(replay replay.cpp)
+
+foreach(target core-tests agree replay)
+    target_link_libraries(${target} PRIVATE core warnings)
+    if(MINGW)
+        target_link_options(${target} PRIVATE -static)
+    endif()
+endforeach()
