@@ -11,6 +11,7 @@ namespace {
 
 // The few Windows constants the rules need. The core also builds and is tested on Linux.
 constexpr std::uint32_t wsChild = 0x40000000;
+constexpr std::uint32_t wsClipSiblings = 0x04000000;
 constexpr std::uint32_t wsMaximize = 0x01000000;
 constexpr std::uint32_t wsScrollBars = 0x00300000;
 constexpr std::uint32_t wsExTransparent = 0x00000020;
@@ -202,15 +203,21 @@ private:
         return false;
     }
 
-    // Looks at everything that lies above the control or above one of its containers.
+    // Looks at everything that is painted over the control or over one of its containers. Windows paints the topmost
+    // sibling first. A lower one paints over it, unless its style tells it to leave out its siblings.
     void covered(const Rect& where, const Window& w, const std::string& key, const std::string& text)
     {
         for (const Window* level = &w; level->parent; level = s_.parentOf(*level)) {
             const Window* parent = s_.parentOf(*level);
+            bool above = true;
             for (const Window& other : s_.windows) {
-                if (other.handle == level->handle)
-                    break;      // the rest of the siblings are below
+                if (other.handle == level->handle) {
+                    above = false;
+                    continue;
+                }
                 if (other.parent != level->parent || !s_.shown(other) || isGroupBox(other) || isLine(other) || other.exStyle & wsExTransparent)
+                    continue;
+                if (above ? !(level->style & wsClipSiblings) : (other.style & wsClipSiblings) != 0)
                     continue;
                 const Rect hidden = intersect(intersect(where, other.frame), parent->client);
                 if (hidden.width() > 2 && hidden.height() > 2) {
