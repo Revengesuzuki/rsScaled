@@ -1,6 +1,6 @@
 # rsScaled plan
 
-Working document, 25 December 2026. Deadline 25 January 2027.
+Working document, last changed 25 December 2026. Next: the 3 January row. Deadline 25 January 2027.
 
 ## What it does
 
@@ -13,7 +13,8 @@ Everything below ran on `windows-latest` unless it says otherwise. The code is i
 | Question | Result |
 | --- | --- |
 | Can the runner change its real scale? | Yes. Desktop is interactive, 1024x768 by default, 1920x1080 works, 150% applied. Windows offers at most 175% at that size. |
-| Does the real scale reach every program? | No. The system DPI stays 96 until sign-out, so system-aware programs were not tested at a real scale. |
+| Does the real scale reach every program? | Per-monitor and system-aware programs started after the change both get 144. A program that was already running keeps its old system DPI. DPI-unaware programs are stretched by Windows. |
+| Does it find cut text that is there only at a higher scale? | Yes. Two public bugs from two Windows Forms projects: found at a real 150% in the version before the fix, not there at 100%, and gone in the fixed version. Checked against the pixels. |
 | Can one process be told a different scale? | Yes, with hooks on the DPI functions. No setting changes. |
 | Plain Win32 dialog, fake 150% against real 150% | 62 of 62 control sizes within 2 px, 52 of 52 text sizes identical |
 | Two Avalonia windows, same comparison | 183 of 220 and 28 of 56 element sizes within 2 px. One of them ran off the screen only in the fake run, which is a false alarm. |
@@ -23,7 +24,14 @@ Everything below ran on `windows-latest` unless it says otherwise. The code is i
 
 Results from Wine are useful for quick checks only. One set of cut-text findings there did not appear on Windows.
 
-Not shown yet: a real program on real Windows whose text is cut at a higher scale but not at 100%. The findings so far on Windows are windows that do not fit. This is the first thing to settle.
+Cut text is found by watching the program draw it. The probe hooks `DrawTextW` and `DrawTextExW`, asks Windows how much room the same call needs, and compares that with the room it was given. Reading the font from outside does not work for Windows Forms: `WM_GETFONT` gives nothing for controls that paint themselves, and the first attempt measured the wrong font because of it. On six Win32 programs under Wine at 150% this gave no false alarm.
+
+Known gaps:
+
+- Only text drawn with GDI `DrawText` is seen. `ExtTextOut`, GDI+ and DirectWrite (WPF, Avalonia, WinUI, Qt) are not.
+- Text hidden behind a neighbouring control is missed. One known label was cut that way and was not reported.
+- A see-through control repaints its parent's text. That text is skipped, otherwise it is a false alarm.
+- "Outside its parent" reported the same 8 px in a fixed and an unfixed version. It is probably a false alarm and needs a look.
 
 ## Decisions
 
@@ -33,17 +41,18 @@ Not shown yet: a real program on real Windows whose text is cut at a higher scal
 4. Exit codes: 0 nothing found, 1 problem found, 2 could not check.
 5. A window that is larger than the work area is a problem. A window that would fit but opens partly outside is a note.
 6. DPI-unaware programs are stretched by Windows, so their text is not checked. Only the window size against the screen is.
-7. Win32 controls are measured from inside the process, where the font is available. Other toolkits go through UI Automation, which does not say whether text is cut, so those findings also need a check of the pixels.
-8. MinHook (BSD-2-Clause) for the hooks, with its license file kept.
+7. Cut text comes from the draw calls, in both modes. Toolkits that do not draw with GDI are "not checked" for cut text until there is a tested way. Window size is checked for all of them.
+8. A run can press named elements first (a button, then a tab), through UI Automation, because the first window is often not the interesting one.
+9. MinHook (BSD-2-Clause) for the hooks, with its license file kept.
 
 ## Schedule
 
 | Until | Work | Done when |
 | --- | --- | --- |
-| 28 December | Find cut text on real Windows with public before/after versions | At least two known bugs found in the old version and gone in the new one. Otherwise the scope shrinks to windows that do not fit, or the project stops. |
+| 28 December | Find cut text on real Windows with public before/after versions | Done on 25 December, two bugs in two projects |
 | 3 January | CMake project, `real` mode, Win32 rules, text and JSON report | Runs on the sample program with planted bugs and on a clean one |
 | 10 January | First working version: `fake` mode for Win32, pictures, GitHub Action | The Action fails on the planted bugs and passes on the clean sample |
-| 15 January | UI Automation rules for WPF, WinForms and Avalonia, with pixel check | Agrees with the real scale on the samples |
+| 15 January | GDI+ and `ExtTextOut` text, text behind a neighbour, then WPF and Avalonia if there is a way that holds up | Agrees with the real scale on the samples |
 | 20 January | Field test on at least 20 real programs, false alarms counted by hand | The false alarm rate is written down, rules fixed or dropped |
 | 23 January | Fixes only after 21 January, then the final version | Every README statement has a test or a run behind it |
 
