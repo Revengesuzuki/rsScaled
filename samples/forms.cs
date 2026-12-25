@@ -13,6 +13,8 @@ class SampleForm : Form
         return control;
     }
 
+    Label idle;
+
     SampleForm()
     {
         SuspendLayout();
@@ -39,8 +41,7 @@ class SampleForm : Form
         tabs.TabPages.Add(first);
         tabs.TabPages.Add(second);
         Put(first, new Label(), "Everything is copied.", 10, 14, 200, 20);
-        // bug: the row is one line high, the text needs two
-        Put(second, new Label(), "Starts when the computer has been idle for ten minutes", 10, 14, Planted ? 190 : 270, Planted ? 34 : 50);
+        idle = Put(second, new Label(), "Starts when the computer has been idle for ten minutes", 10, 14, 270, 40);
 
         ResumeLayout(false);
         PerformLayout();
@@ -49,15 +50,18 @@ class SampleForm : Form
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
+        // bug: 40 pixels are enough for two lines at 100% only
+        if (Planted)
+            idle.Height = 40;
         // bug: a control that is added after the form was scaled has to be scaled by hand
         float f = Planted ? 1f : CurrentAutoScaleDimensions.Width / 96f;
         Put(this, new Button(), "Back up now", (int)(340 * CurrentAutoScaleDimensions.Width / 96f), (int)(14 * f), (int)(84 * f), (int)(26 * f));
     }
 
 #if PLANTED
-    const bool Planted = true;
+    static readonly bool Planted = true;
 #else
-    const bool Planted = false;
+    static readonly bool Planted = false;
 #endif
 
     [STAThread]
