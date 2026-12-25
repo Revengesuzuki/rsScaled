@@ -59,9 +59,9 @@ bool endsWith(const std::string& c, const char* name) { return c == name || c.en
 
 bool isPushButton(HWND w)
 {
-    const LONG type = GetWindowLongW(w, GWL_STYLE) & BS_TYPEMASK;
+    const LONG style = GetWindowLongW(w, GWL_STYLE), type = style & BS_TYPEMASK;
     const std::string c = classOf(w);
-    return endsWith(c, "button") && (c != "button" || type == BS_PUSHBUTTON || type == BS_DEFPUSHBUTTON);
+    return endsWith(c, "button") && (c != "button" || type == BS_PUSHBUTTON || type == BS_DEFPUSHBUTTON || style & BS_PUSHLIKE);
 }
 
 bool showsText(HWND w)
