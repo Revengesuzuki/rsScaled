@@ -1,10 +1,11 @@
 # Tries the tool on programs that are named by hand, to find wrong reports.
+# A case with a seed is damaged by tests/plant.cpp during the scaled run, to find out what the rules miss.
 name: field
 on:
   workflow_dispatch:
     inputs:
       cases:
-        description: "name|program or file name in the folder t|arguments|names to press separated by >|mode, cases separated by ;"
+        description: "name|program or file name in the folder t|arguments|names to press separated by >|mode|scales|seed for planted bugs, cases separated by ;"
         required: true
       setup:
         description: PowerShell that fetches or builds the programs, run in the folder t
@@ -24,7 +25,7 @@ jobs:
       - name: Build
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          cmake -S . -B build -DBUILD_TESTING=OFF -DRSSCALED_SAMPLES=OFF | Out-Null
+          cmake -S . -B build -DRSSCALED_SAMPLES=OFF | Out-Null
           cmake --build build --config Release -j 4 -- /verbosity:quiet /nologo
       - name: Get the programs
         if: inputs.setup != ''
@@ -47,17 +48,27 @@ jobs:
         run: |
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
           foreach ($case in $env:CASES -split ';' | Where-Object { $_.Trim() }) {
-            $name, $program, $arguments, $press, $mode = $case.Trim() -split '\|'
+            $name, $program, $arguments, $press, $mode, $scales, $seed = $case.Trim() -split '\|'
             if (-not (Test-Path $program)) {
               $found = Get-ChildItem "t/$(Split-Path $program)" -Recurse -Filter (Split-Path $program -Leaf) -ErrorAction Ignore | Select-Object -First 1
               if ($found) { $program = $found.FullName }
             }
             if (-not $mode) { $mode = $env:MODE }
-            $options = @('--mode', $mode, '--scales', $env:SCALES, '--pictures', "out/$name", '--keep', "out/$name", '--json', "out/$name/report.json")
+            if (-not $scales) { $scales = $env:SCALES }
+            $options = @('--mode', $mode, '--scales', $scales, '--pictures', "out/$name", '--keep', "out/$name", '--json', "out/$name/report.json")
             foreach ($p in $press -split '>' | Where-Object { $_ }) { $options += '--press', $p }
             Write-Output "=== $name"
+            if ($seed) {
+              New-Item -ItemType Directory -Force "out/$name" | Out-Null
+              $planter = Start-Process build/bin/plant.exe "`"$(Split-Path $program -Leaf)`" out/$name $seed" -PassThru -WindowStyle Hidden
+              $options += '--settle', 3500
+            }
             & build/bin/rsscaled.exe @options -- $program @($arguments -split ' ' | Where-Object { $_ })
             Write-Output "=== $name exit $LASTEXITCODE"
+            if ($seed) {
+              if (-not $planter.WaitForExit(5000)) { $planter.Kill() }
+              & build/bin/score.exe "out/$name" $scales
+            }
             $report = Get-Content "out/$name/report.json" -Raw | ConvertFrom-Json
             if ("$($report.error) $($report.scales.error)" -match 'ended by itself') {
               Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime', 'Application Error' } -MaxEvents 2 -ErrorAction Ignore |
