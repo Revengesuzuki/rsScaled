@@ -75,9 +75,7 @@ void whiteOutside(Picture& p, HWND window, const RECT& frame)
                 p.pixels[static_cast<std::size_t>(y) * p.width + x] = 0xFFFFFF;
 }
 
-} // namespace
-
-Picture photograph(HWND window)
+Picture photographHere(HWND window)
 {
     RECT r{};
     if (!GetWindowRect(window, &r) || r.right <= r.left || r.bottom <= r.top)
@@ -98,6 +96,17 @@ Picture photograph(HWND window)
     BitBlt(canvas.dc(), 0, 0, r.right - r.left, r.bottom - r.top, screen, r.left, r.top, SRCCOPY);
     ReleaseDC(nullptr, screen);
     return canvas.picture();
+}
+
+} // namespace
+
+Picture photograph(HWND window)
+{
+    // A window that Windows stretches draws itself in its own, smaller size.
+    const auto before = SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(window));
+    Picture p = photographHere(window);
+    SetThreadDpiAwarenessContext(before);
+    return p;
 }
 
 Picture crop(const Picture& p, Rect r)

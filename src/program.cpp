@@ -117,13 +117,12 @@ std::string Program::start(const std::string& program, const std::vector<std::st
 
     go_ = own(CreateEventW(nullptr, FALSE, FALSE, eventName(L"go", id_).c_str()));
     done_ = own(CreateEventW(nullptr, FALSE, FALSE, eventName(L"done", id_).c_str()));
-    if (std::string problem = inject(); !problem.empty())
-        return problem;
-    ResumeThread(thread_.get());
-    return {};
+    ready_ = own(CreateEventW(nullptr, FALSE, FALSE, eventName(L"ready", id_).c_str()));
+    return inject();
 }
 
-// The first thread is still suspended, so the probe is there before the program does anything.
+// The first thread loads the probe itself, after Windows has set up the process and before the program runs.
+// Loading it from another thread would make that one the first, and some runtimes do not survive this.
 std::string Program::inject()
 {
     const std::wstring probe = (ownFolder() / L"rsscaled-probe.dll").wstring();
@@ -131,18 +130,16 @@ std::string Program::inject()
         return "rsscaled-probe.dll is missing, it belongs next to rsscaled.exe";
     const std::size_t size = (probe.size() + 1) * sizeof(wchar_t);
     void* remote = VirtualAllocEx(process_.get(), nullptr, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    if (!remote || !WriteProcessMemory(process_.get(), remote, probe.c_str(), size, nullptr))
+    const auto load = reinterpret_cast<PAPCFUNC>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32"), "LoadLibraryW")));
+    if (!remote || !WriteProcessMemory(process_.get(), remote, probe.c_str(), size, nullptr)
+        || !QueueUserAPC(load, thread_.get(), reinterpret_cast<ULONG_PTR>(remote)))
         return "the probe could not be loaded: " + systemError(GetLastError());
-    const auto load = reinterpret_cast<LPTHREAD_START_ROUTINE>(
-        reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32"), "LoadLibraryW")));
-    const Handle loader = own(CreateRemoteThread(process_.get(), nullptr, 0, load, remote, 0, nullptr));
-    if (!loader)
-        return "the probe could not be loaded: " + systemError(GetLastError());
-    DWORD module = 0;
-    if (WaitForSingleObject(loader.get(), 20000) != WAIT_OBJECT_0 || !GetExitCodeThread(loader.get(), &module) || !module)
-        return "the program did not accept the probe";
-    VirtualFreeEx(process_.get(), remote, 0, MEM_RELEASE);
-    return {};
+    ResumeThread(thread_.get());
+    const HANDLE either[] = {ready_.get(), process_.get()};
+    const DWORD result = WaitForMultipleObjects(2, either, FALSE, 20000);
+    if (result == WAIT_OBJECT_0 + 1)
+        return ended();
+    return result == WAIT_OBJECT_0 ? std::string() : "the program did not accept the probe";
 }
 
 std::string Program::ended() const

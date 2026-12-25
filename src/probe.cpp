@@ -123,6 +123,10 @@ DWORD WINAPI worker(void*)
     SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     const HANDLE go = OpenEventW(SYNCHRONIZE, FALSE, eventName(L"go", GetCurrentProcessId()).c_str());
     const HANDLE done = OpenEventW(EVENT_MODIFY_STATE, FALSE, eventName(L"done", GetCurrentProcessId()).c_str());
+    if (const HANDLE ready = OpenEventW(EVENT_MODIFY_STATE, FALSE, eventName(L"ready", GetCurrentProcessId()).c_str())) {
+        SetEvent(ready);
+        CloseHandle(ready);
+    }
     while (go && done && WaitForSingleObject(go, INFINITE) == WAIT_OBJECT_0)
         if (writeSnapshot())
             SetEvent(done);

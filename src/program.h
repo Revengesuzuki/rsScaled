@@ -29,7 +29,7 @@ private:
     std::string inject();
     std::string ended() const;
 
-    Handle job_, process_, thread_, go_, done_;
+    Handle job_, process_, thread_, go_, done_, ready_;
     unsigned long id_ = 0;
     std::wstring file_;
     std::string text_;

@@ -83,7 +83,7 @@ Picture closeUp(const Shot& shot, const Window& control, const Rect& mark)
     if (it == shot.pictures.end() || it->second.empty())
         return {};
     Picture whole = it->second;
-    if (!control.parent)
+    if (!control.parent || top.awareness == Awareness::unaware)
         return whole;
     const int x = -top.frame.left, y = -top.frame.top, around = 40 * shot.snapshot.scale / 100;
     outline(whole, mark.moved(x, y), 0xD01010);
@@ -166,8 +166,9 @@ Report check(const Options& o)
     if (report.error.empty() && o.mode == Mode::real)
         report.error = display.setScale(100);
     if (report.error.empty())
-        report.error = measure(o, 100, base, remarks);
-    if (report.error.empty()) {
+        if (report.error = measure(o, 100, base, remarks); !report.error.empty())
+            report.error = "at 100%, " + report.error;
+    if (!base.empty()) {
         report.screen = base.front().snapshot.screen;
         for (const int scale : o.scales) {
             std::vector<Shot> shots;
@@ -177,8 +178,6 @@ Report check(const Options& o)
             report.scales.push_back(judge(o, base, shots, scale));
             report.scales.back().error = error;
         }
-    } else {
-        report.error = "at 100%, " + report.error;
     }
     report.remarks.assign(remarks.begin(), remarks.end());
     return report;
