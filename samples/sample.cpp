@@ -13,7 +13,7 @@ constexpr bool planted = true;
 constexpr bool planted = false;
 #endif
 
-enum Id { idDownload = 10, idStatus, idRegion, idRegionValue, idApply, idCancel, idPath, idOldCut, idList, idWide, idExport, idPanel, idReset, idKeep, idName, idNameValue, idInk, idCopies, idCopiesValue };
+enum Id { idDownload = 10, idStatus, idRegion, idRegionValue, idApply, idCancel, idPath, idOldCut, idList, idWide, idExport, idPanel, idReset, idKeep, idName, idNameValue, idInk, idCopies, idCopiesValue, idMargin };
 
 UINT g_dpi = 96;
 HFONT g_font;
@@ -72,6 +72,14 @@ void fill(HWND w)
     // bug: this control draws its text itself and keeps its width
     child(w, L"SampleInk", L"Ink left: 40 percent", 0, idInk, s(330), s(150), planted ? 134 : s(140), s(20));
 
+    // Correct in both: the text ends where the control ends, and only the margin that the call asks for is beyond it.
+    const HDC paper = GetDC(w);
+    SelectObject(paper, g_font);
+    SIZE text{};
+    GetTextExtentPoint32W(paper, L"Tray 2 is empty", 15, &text);
+    ReleaseDC(w, paper);
+    child(w, L"SampleMargin", L"Tray 2 is empty", 0, idMargin, s(330), s(174), s(3) + text.cx, s(20));
+
     // bug: the field moves over the lower part of the "p", because it does not move away from the longer text.
     // Correct in the other one: it lies beside the "p", where no letter reaches below the line.
     TEXTMETRICW line{};
@@ -97,6 +105,24 @@ LRESULT CALLBACK inkProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
     SelectObject(dc, g_font);
     SetBkMode(dc, TRANSPARENT);
     TextOutW(dc, 0, scaled(2), text, n);
+    EndPaint(w, &p);
+    return 0;
+}
+
+LRESULT CALLBACK marginProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    if (message != WM_PAINT)
+        return DefWindowProcW(w, message, wParam, lParam);
+    PAINTSTRUCT p;
+    const HDC dc = BeginPaint(w, &p);
+    wchar_t text[64];
+    const int n = GetWindowTextW(w, text, 64);
+    RECT r;
+    GetClientRect(w, &r);
+    SelectObject(dc, g_font);
+    SetBkMode(dc, TRANSPARENT);
+    DRAWTEXTPARAMS margins{sizeof margins, 0, scaled(3), scaled(4), 0};     // as Windows Forms does it
+    DrawTextExW(dc, text, n, &r, DT_SINGLELINE | DT_NOPREFIX, &margins);
     EndPaint(w, &p);
     return 0;
 }
@@ -173,6 +199,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     cls.lpfnWndProc = inkProc;
     cls.lpszClassName = L"SampleInk";
     cls.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
+    RegisterClassW(&cls);
+    cls.lpfnWndProc = marginProc;
+    cls.lpszClassName = L"SampleMargin";
     RegisterClassW(&cls);
 
     RECT r{0, 0, scaled(486), scaled(394)};
