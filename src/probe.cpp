@@ -67,18 +67,16 @@ void writeWindow(FILE* f, HWND window, HWND parent)
         writeWindow(f, child, window);
 }
 
-template <class F> void eachTopWindow(F f)
+template <class F> BOOL CALLBACK callForOwn(HWND window, LPARAM p)
 {
-    EnumWindows(
-        [](HWND window, LPARAM p) -> BOOL {
-            DWORD process = 0;
-            GetWindowThreadProcessId(window, &process);
-            if (process == GetCurrentProcessId() && IsWindowVisible(window))
-                (*reinterpret_cast<F*>(p))(window);
-            return TRUE;
-        },
-        reinterpret_cast<LPARAM>(&f));
+    DWORD process = 0;
+    GetWindowThreadProcessId(window, &process);
+    if (process == GetCurrentProcessId() && IsWindowVisible(window))
+        (*reinterpret_cast<F*>(p))(window);
+    return TRUE;
 }
+
+template <class F> void eachTopWindow(F f) { EnumWindows(&callForOwn<F>, reinterpret_cast<LPARAM>(&f)); }
 
 // Has everything drawn again, so that nothing is left from before the last layout.
 void redraw()
@@ -116,8 +114,8 @@ bool writeSnapshot()
         writeRect(f, d.room);
         writeRect(f, d.ink);
         std::fprintf(f, "\t%u\t%d\t%s", d.flags, d.placed ? 1 : 0, escapeField(toUtf8(d.text)).c_str());
-        for (const RECT& line : d.lines)
-            writeRect(f, line);
+        for (const RECT& box : d.boxes)
+            writeRect(f, box);
         std::fprintf(f, "\n");
     }
     std::fprintf(f, "end\n");

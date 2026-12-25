@@ -36,7 +36,7 @@ jobs:
       - name: Package
         run: |
           New-Item -ItemType Directory package | Out-Null
-          Copy-Item build/bin/rsscaled.exe, build/bin/rsscaled-probe.dll, README.md, LICENSE, NOTICE, licenses/MinHook.txt package
+          Copy-Item build/bin/rsscaled.exe, build/bin/rsscaled-probe.dll, build/bin/rsscaled-probe32.dll, build/bin/rsscaled-load32.exe, README.md, LICENSE, NOTICE, licenses/MinHook.txt package
       - uses: actions/upload-artifact@v4
         with:
           name: rsscaled-windows-x64
@@ -45,7 +45,10 @@ jobs:
       - name: Try the package
         run: |
           Copy-Item package "$env:RUNNER_TEMP/some folder" -Recurse
-          & "$env:RUNNER_TEMP/some folder/rsscaled.exe" C:\Windows\System32\charmap.exe
+          foreach ($folder in 'System32', 'SysWOW64') {
+            & "$env:RUNNER_TEMP/some folder/rsscaled.exe" "C:\Windows\$folder\charmap.exe"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
       - name: Samples, real scale
         run: ./tests/samples.ps1 -Bin build/bin -Mode real -Out out
       - name: Samples, fake scale

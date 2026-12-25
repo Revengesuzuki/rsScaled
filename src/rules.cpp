@@ -188,8 +188,8 @@ private:
         if (outOfContainers(where, w, spare, key, d.text))
             return;
         std::vector<Rect> boxes;
-        for (const Rect& line : d.lines)
-            boxes.push_back(line.moved(w.client.left, w.client.top));
+        for (const Rect& box : d.boxes)
+            boxes.push_back(box.moved(w.client.left, w.client.top));
         if (boxes.empty())
             boxes.push_back(where);
         covered(boxes, where, w, key, d.text);
@@ -227,13 +227,18 @@ private:
                     continue;
                 if (above ? !(level->style & wsClipSiblings) : (other.style & wsClipSiblings) != 0)
                     continue;
+                Rect hidden;
                 for (const Rect& box : boxes) {
-                    const Rect hidden = intersect(intersect(box, other.frame), parent->client);
-                    if (hidden.width() > 1 && hidden.height() > 1) {
-                        add(Rule::coveredText, w, key + " under " + keys_.at(other.handle), text, where,
-                            format("%dx%d of it is under %s", hidden.width(), hidden.height(), describe(other).c_str()));
-                        return;
-                    }
+                    const Rect part = intersect(intersect(box, other.frame), parent->client);
+                    if (part.empty() || part.height() < 2)
+                        continue;
+                    hidden = hidden.empty() ? part : Rect{std::min(hidden.left, part.left), std::min(hidden.top, part.top),
+                        std::max(hidden.right, part.right), std::max(hidden.bottom, part.bottom)};
+                }
+                if (hidden.width() > 1) {
+                    add(Rule::coveredText, w, key + " under " + keys_.at(other.handle), text, where,
+                        format("%dx%d of it is under %s", hidden.width(), hidden.height(), describe(other).c_str()));
+                    return;
                 }
             }
         }
