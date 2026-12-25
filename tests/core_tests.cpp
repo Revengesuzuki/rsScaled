@@ -22,7 +22,7 @@ void check(bool good, const char* what, int line)
 
 #define CHECK(condition) check(condition, #condition, __LINE__)
 
-constexpr std::uint32_t child = 0x40000000, clipSiblings = 0x04000000, scrollBar = 0x00200000, groupBox = 7;
+constexpr std::uint32_t child = 0x40000000, clipSiblings = 0x04000000, scrollBar = 0x00200000, groupBox = 7, composited = 0x02000000;
 constexpr std::uint32_t singleLine = 0x20, noClip = 0x100, endEllipsis = 0x8000;
 
 // Builds snapshots by hand. The main window is 600x400 at 100,100 and its client area starts at 108,130.
@@ -177,6 +177,14 @@ void containers()
     button.s.windows.back().frame.bottom += 22;
     button.draw(3, "Go", {0, 0, 100, 30}, {40, 7, 60, 23});
     CHECK(button.only(Rule::cutText));  // reported once, by its text
+
+    Scene list;                                         // the panel hides the scroll bar of the list on purpose
+    list.add(2, "Panel", "", {10, 10, 210, 160});
+    Window& tree = list.add(3, "SysTreeView32", "", {10, 10, 217, 150}, 2, scrollBar);
+    tree.client.right -= 17;
+    CHECK(list.clean());
+    tree.client.right += 5;                             // five pixels of what is in the list are out of sight too
+    CHECK(list.only(Rule::outside));
 }
 
 void fields()
@@ -279,6 +287,25 @@ void neighbours()
     deep.add(3, "Panel", "", {0, 0, 150, 100}, 1, clipSiblings);
     deep.label(4, "Region", {80, 10, 140, 26}, 55, 16, 3);
     CHECK(deep.only(Rule::coveredText));
+
+    // The label is scrolled out of its panel, and a button lies below that panel.
+    Scene scrolled;
+    scrolled.add(2, "Panel", "", {0, 0, 300, 100}, 1, scrollBar);
+    scrolled.label(3, "Region", {10, 100, 80, 116}, 65, 16, 2);
+    scrolled.add(4, "Button", "Go", {0, 105, 100, 130});
+    CHECK(scrolled.clean());
+
+    // WS_EX_COMPOSITED turns the order around: what is on top is painted last.
+    Scene turned;
+    turned.s.windows[0].exStyle |= composited;
+    turned.label(3, "Region", {10, 10, 80, 26}, 65);
+    turned.add(4, "Static", "", {0, 0, 200, 100});
+    CHECK(turned.clean());
+    Scene onTop;
+    onTop.s.windows[0].exStyle |= composited;
+    onTop.add(2, "Edit", "", {60, 10, 160, 30});
+    onTop.label(3, "Region", {10, 10, 80, 26}, 65);
+    CHECK(onTop.only(Rule::coveredText));
 }
 
 void wholeWindows()
