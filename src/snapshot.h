@@ -43,7 +43,7 @@ struct Drawn {
     Rect ink;                   // box around the letters of the whole text, if nothing cut it
     std::uint32_t flags = 0;    // DT_* flags of the call
     bool placed = true;         // false when the call went to a bitmap whose position is unknown
-    std::string text;
+    std::string text;           // empty for an edit field, where only the height is known
 };
 
 struct Snapshot {

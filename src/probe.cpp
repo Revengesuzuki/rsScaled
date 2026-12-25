@@ -59,6 +59,10 @@ void writeWindow(FILE* f, HWND window, HWND parent)
     const auto context = GetWindowDpiAwarenessContext(window);
     std::fprintf(f, "\t%d\t%u\t%s\t%s\n", static_cast<int>(GetAwarenessFromDpiAwarenessContext(context)), GetDpiForWindow(window),
         escapeField(toUtf8(className)).c_str(), escapeField(toUtf8(textOf(window, className))).c_str());
+    std::wstring lower = className;
+    CharLowerW(lower.data());
+    if (lower == L"edit" || lower.starts_with(L"windowsforms10.edit."))
+        measureField(window);
     for (HWND child = GetWindow(window, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT))
         writeWindow(f, child, window);
 }
