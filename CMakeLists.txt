@@ -40,6 +40,7 @@ if(WIN32)
     FetchContent_MakeAvailable(minhook)
 
     add_library(rsscaled-probe SHARED src/probe.cpp src/draw_watch.cpp src/fake_scale.cpp)
+    target_include_directories(rsscaled-probe PRIVATE "${minhook_SOURCE_DIR}/src/hde")
     target_link_libraries(rsscaled-probe PRIVATE core minhook warnings windows_version gdi32 user32)
     set_target_properties(rsscaled-probe PROPERTIES PREFIX "" OUTPUT_NAME "rsscaled-probe${RSSCALED_32}")
     if(MINGW)

@@ -279,6 +279,22 @@ rules change four, and these are the wrong reports. The three programs ran again
 comes up once, the labels, the scroll bar and the button are gone. On Windows the picture of the new sample with
 `WS_EX_COMPOSITED` shows the order that decision 22 says.
 
+## Fourth sample: the rule
+
+Written on 26 December 2026 before any of these programs was run.
+
+1. The list, its order, the way to find the main program and the two groups are those of "Third sample: the rule",
+   points 1 to 3. The sample goes on at package 1,851, so none of its programs has been used to choose or correct a
+   rule. Again the first 20 of the group "GDI+" and the first 15 of the group "GDI".
+2. They run with what comes after version 0.6.0. The labels and buttons of the old controls are new in it, so a wrong
+   report about one of them counts like any other.
+3. The rest is as in points 4 to 6 there: real scale at 100%, 150% and 175%, the first window, and again after
+   pressing the first of "Settings", "Options", "Preferences", "About" that is a text in the program. Every problem is
+   looked at in its picture, and what the picture does not settle counts as wrong.
+4. The first ten programs in this order with five texts or more are then damaged by `tests/plant.cpp` at 150%, with
+   the seeds 601 to 610.
+5. A rule may only be changed after all reports of the first run have been counted.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
