@@ -7,6 +7,10 @@ on:
         description: Also run on Windows
         type: boolean
         default: true
+      action:
+        description: Also try the action on the samples
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -44,6 +48,30 @@ jobs:
             }
           }
           exit 0
+      - name: The action on the clean sample
+        id: clean
+        if: inputs.action
+        uses: ./
+        with:
+          program: build/bin/sample-clean.exe
+          press: |
+            More settings
+            Export
+          report: action-clean
+      - name: The action on the planted sample
+        id: planted
+        if: inputs.action
+        continue-on-error: true
+        uses: ./
+        with:
+          program: build/bin/sample-planted.exe
+          scales: 125,150
+          report: action-planted
+      - name: Only the planted sample may fail
+        if: inputs.action
+        run: |
+          'clean ${{ steps.clean.outputs.exit-code }}, planted ${{ steps.planted.outputs.exit-code }}'
+          if ('${{ steps.clean.outputs.exit-code }}' -ne '0' -or '${{ steps.planted.outputs.exit-code }}' -ne '1') { exit 1 }
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:
