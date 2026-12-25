@@ -1,5 +1,6 @@
 // compare geometry <a> <b>   how closely two dumps agree
 // compare uia <a> <b>        the same for what UI Automation reports
+// compare look <dump> <names>  numbers and picture of the named controls, separated by commas
 // compare findings <base> <scaled>   layout problems that the scaled run has and the base run does not
 #include <algorithm>
 #include <cstdio>
@@ -36,7 +37,8 @@ static int uia(const char*a,const char*b){auto x=loadUia(a),y=loadUia(b);int n=0
 // Prints a control as characters: enough to see whether its text is whole.
 static void show(const char*tsv,const W&w){std::ifstream f(std::string(tsv)+".bmp",std::ios::binary);std::string d((std::istreambuf_iterator<char>(f)),{});if(d.size()<54)return;int W0=*(int*)&d[18],H0=-*(int*)&d[22];auto lum=[&](int x,int y){auto*p=(unsigned char*)&d[54+(size_t)(y*W0+x)*4];return p[0]*11+p[1]*59+p[2]*30;};
   int x0=std::max(0,w.r[0]),x1=std::min({W0,w.r[2]+6,x0+150}),y0=std::max(0,w.r[1]),y1=std::min({H0,w.r[3],y0+40});if(x1<=x0||y1<=y0)return;int bg=lum(x0,y0);printf("      %s\n",tsv);for(int y=y0;y<y1;y++){std::string l;for(int x=x0;x<x1;x++)l+=x==w.r[2]?'|':abs(lum(x,y)-bg)>5000?'#':abs(lum(x,y)-bg)>2500?'+':' ';printf("      %s\n",l.c_str());}}
-int main(int c,char**v){if(c<4)return 2;if(std::string(v[1])=="uia")return uia(v[2],v[3]);D a=load(v[2]),b=load(v[3]);auto ka=keys(a),kb=keys(b);if(a.w.empty()||b.w.empty()){printf("  no data (%zu, %zu windows)\n",a.w.size(),b.w.size());return 2;}
+int main(int c,char**v){if(c<4)return 2;if(std::string(v[1])=="uia")return uia(v[2],v[3]);
+  if(std::string(v[1])=="look"){D d=load(v[2]);std::stringstream s(v[3]);std::string n;while(std::getline(s,n,','))for(auto&w:d.w)if(w.txt==n&&shown(d,w)){printf("  \"%s\" style %lx: one line %dx%d, wrapped %dx%d, has %dx%d\n",n.c_str(),w.st&0xffff,w.nw,w.nh,w.ww,w.wh,w.cw,w.ch);show(v[2],w);}return 0;}D a=load(v[2]),b=load(v[3]);auto ka=keys(a),kb=keys(b);if(a.w.empty()||b.w.empty()){printf("  no data (%zu, %zu windows)\n",a.w.size(),b.w.size());return 2;}
   if(std::string(v[1])=="geometry"){std::map<std::string,const W*>m;for(auto&w:b.w)m[kb[w.h]]=&w;int n=0,same=0,big=0,nt=0,ts=0,tb=0;std::vector<std::string>ex;
     for(auto&w:a.w){auto i=m.find(ka[w.h]);if(i==m.end()||!shown(a,w)||!shown(b,*i->second))continue;auto&x=*i->second;++n;int e=std::max(abs((w.r[2]-w.r[0])-(x.r[2]-x.r[0])),abs((w.r[3]-w.r[1])-(x.r[3]-x.r[1])));same+=e<=2;big=std::max(big,e);if(e>2&&ex.size()<4){char s[200];snprintf(s,sizeof s,"    %s#%d \"%.24s\" %dx%d vs %dx%d\n",w.cls.c_str(),w.id,w.txt.c_str(),w.r[2]-w.r[0],w.r[3]-w.r[1],x.r[2]-x.r[0],x.r[3]-x.r[1]);ex.push_back(s);}
       if(w.txt==x.txt&&!w.txt.empty()&&w.nw>=0){++nt;int q=std::max(abs(w.nw-x.nw),abs(w.nh-x.nh));ts+=q<=2;tb=std::max(tb,q);}}
