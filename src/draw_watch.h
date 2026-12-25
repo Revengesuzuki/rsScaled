@@ -8,8 +8,7 @@
 
 struct DrawnText {
     HWND window;
-    RECT room, ink;     // client coordinates
-    int line;
+    RECT room, ink;     // client coordinates; ink is the box around the letters
     UINT flags;
     bool placed;
     std::wstring text;

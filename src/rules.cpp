@@ -133,34 +133,35 @@ private:
         if (room.empty())
             return;     // drawn out of sight on purpose, or in a control that is folded away
 
-        // One pixel is rounding. Vertically the last pixels of a line are empty in most fonts.
-        const int spareX = 1, spareY = std::max(1, d.line / 8);
+        constexpr int spare = 1;    // rounding
         const std::string key = keys_.at(w.handle) + ' ' + d.text;
         const Rect where = d.placed ? d.ink.moved(w.client.left, w.client.top) : w.frame;
         const int right = d.ink.right - room.right, left = room.left - d.ink.left;
         const int down = d.ink.bottom - room.bottom, up = room.top - d.ink.top;
-        if (std::max(left, right) > spareX || std::max(up, down) > spareY) {
+        const int worst = std::max({left, right, up, down});
+        if (worst > spare) {
+            const char* side = worst == right ? "right" : worst == down ? "bottom" : worst == left ? "left" : "top";
             const bool soft = d.flags & dtEllipsis;
             add(soft ? Rule::shortened : Rule::cutText, w, key, d.text, soft || !d.placed ? w.frame : where,
-                format("needs %dx%d, has %dx%d", d.ink.width(), d.ink.height(), room.width(), room.height()));
+                format("%d px do not fit at the %s, the text is %dx%d and has %dx%d", worst, side, d.ink.width(), d.ink.height(), room.width(), room.height()));
             return;
         }
         if (!d.placed)
             return;
-        if (outOfContainers(where, w, spareX, spareY, key, d.text))
+        if (outOfContainers(where, w, spare, key, d.text))
             return;
-        covered(where, w, spareY, key, d.text);
+        covered(where, w, key, d.text);
     }
 
-    bool outOfContainers(const Rect& where, const Window& w, int spareX, int spareY, const std::string& key, const std::string& text)
+    bool outOfContainers(const Rect& where, const Window& w, int spare, const std::string& key, const std::string& text)
     {
         for (const Window* p = s_.parentOf(w); p; p = s_.parentOf(*p)) {
             if (scrolls(*p))
                 return false;
             const int x = std::max(where.right - p->client.right, p->client.left - where.left);
             const int y = std::max(where.bottom - p->client.bottom, p->client.top - where.top);
-            if (x > spareX || y > spareY) {
-                add(Rule::cutText, w, key, text, where, format("%d px of it is past the edge of its container", std::max(x > spareX ? x : 0, y > spareY ? y : 0)));
+            if (std::max(x, y) > spare) {
+                add(Rule::cutText, w, key, text, where, format("%d px of it is past the edge of its container", std::max(x, y)));
                 return true;
             }
         }
@@ -168,7 +169,7 @@ private:
     }
 
     // Looks at everything that lies above the control or above one of its containers.
-    void covered(const Rect& where, const Window& w, int spareY, const std::string& key, const std::string& text)
+    void covered(const Rect& where, const Window& w, const std::string& key, const std::string& text)
     {
         for (const Window* level = &w; level->parent; level = s_.parentOf(*level)) {
             const Window* parent = s_.parentOf(*level);
@@ -178,7 +179,7 @@ private:
                 if (other.parent != level->parent || !s_.shown(other) || isGroupBox(other) || other.exStyle & wsExTransparent)
                     continue;
                 const Rect hidden = intersect(intersect(where, other.frame), parent->client);
-                if (hidden.width() > 2 && hidden.height() > std::max(2, spareY)) {
+                if (hidden.width() > 2 && hidden.height() > 2) {
                     add(Rule::coveredText, w, key + " under " + keys_.at(other.handle), text, where,
                         format("%dx%d of it is under %s", hidden.width(), hidden.height(), describe(other).c_str()));
                     return;

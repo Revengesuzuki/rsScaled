@@ -39,8 +39,7 @@ struct Window {
 struct Drawn {
     std::uint64_t handle = 0;
     Rect room;                  // the rectangle the program passed
-    Rect ink;                   // where the whole text would be, at the size Windows asks for
-    int line = 0;               // height of one line
+    Rect ink;                   // box around the letters of the whole text, if nothing cut it
     std::uint32_t flags = 0;    // DT_* flags of the call
     bool placed = true;         // false when the call went to a bitmap whose position is unknown
     std::string text;

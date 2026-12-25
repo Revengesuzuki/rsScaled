@@ -165,7 +165,6 @@ bool readSnapshot(std::istream& in, Snapshot& out, std::string& error)
             d.handle = f.number<std::uint64_t>();
             d.room = f.rect();
             d.ink = f.rect();
-            d.line = f.number<int>();
             d.flags = f.number<std::uint32_t>();
             d.placed = f.number<int>() != 0;
             d.text = unescapeField(f.text());

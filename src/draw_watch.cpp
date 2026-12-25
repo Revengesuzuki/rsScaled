@@ -3,6 +3,7 @@
 #include "hook.h"
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <numeric>
 #include <type_traits>
@@ -47,6 +48,45 @@ RECT inkOf(const RECT& room, SIZE need, UINT flags)
             OffsetRect(&ink, 0, room.bottom - room.top - need.cy);
     }
     return ink;
+}
+
+// A line box has empty space above the letters, and below them when there is no g or y.
+// Cutting that away hides nothing, so the box is made as small as the letters of this text.
+void shrinkToLetters(HDC dc, const std::wstring& text, const TEXTMETRICW& metrics, RECT& ink)
+{
+    const std::size_t last = text.find_last_not_of(L" \t\r\n");
+    if (last == std::wstring::npos)
+        return;
+    SIZE spaces{};
+    if (const int n = static_cast<int>(text.size() - last - 1); n > 0 && GetTextExtentPoint32W(dc, text.c_str() + last + 1, n, &spaces))
+        ink.right = std::max(ink.left, ink.right - spaces.cx);
+
+    std::wstring letters = text.substr(0, last + 1);
+    std::sort(letters.begin(), letters.end());
+    letters.erase(std::unique(letters.begin(), letters.end()), letters.end());
+    LONG above = LONG_MIN, below = LONG_MIN;
+    for (const wchar_t c : letters) {
+        if (c <= L' ')
+            continue;
+        GLYPHMETRICS glyph{};
+        const MAT2 same{{0, 1}, {0, 0}, {0, 0}, {0, 1}};
+        if (GetGlyphOutlineW(dc, c, GGO_METRICS, &glyph, 0, nullptr, &same) == GDI_ERROR) {
+            // Bitmap fonts have no outlines. The space for accents is all that can be told about them.
+            above = metrics.tmAscent - metrics.tmInternalLeading;
+            below = metrics.tmDescent;
+            break;
+        }
+        above = std::max(above, glyph.gmptGlyphOrigin.y);
+        below = std::max(below, static_cast<LONG>(glyph.gmBlackBoxY) - glyph.gmptGlyphOrigin.y);
+    }
+    if (above == LONG_MIN)
+        return;
+    const LONG top = std::clamp(metrics.tmAscent - above, 0L, metrics.tmHeight / 2);
+    const LONG bottom = std::clamp(metrics.tmDescent - below, 0L, metrics.tmHeight / 2);
+    if (ink.top + top < ink.bottom - bottom) {
+        ink.top += top;
+        ink.bottom -= bottom;
+    }
 }
 
 // Turns the coordinates of the call into client coordinates. False when that is not possible.
@@ -112,7 +152,8 @@ void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const 
 
     TEXTMETRICW metrics{};
     GetTextMetricsW(dc, &metrics);
-    DrawnText d{window, *room, inkOf(*room, {size.right - size.left, size.bottom - size.top}, flags), metrics.tmHeight, flags, false, text};
+    DrawnText d{window, *room, inkOf(*room, {size.right - size.left, size.bottom - size.top}, flags), flags, false, text};
+    shrinkToLetters(dc, text, metrics, d.ink);
     d.placed = place(dc, window, d.room, d.ink);
     keep(std::move(d));
 }
@@ -146,9 +187,10 @@ void noteLine(HDC dc, int x, int y, UINT options, const RECT* clip, const std::w
         at.y -= metrics.tmAscent;
     else if (align & TA_BOTTOM)
         at.y -= size.cy;
-    const RECT ink{at.x, at.y, at.x + size.cx, at.y + size.cy};
+    RECT ink{at.x, at.y, at.x + size.cx, at.y + size.cy};
+    shrinkToLetters(dc, text, metrics, ink);
     const bool clipped = clip && (options & ETO_CLIPPED);
-    DrawnText d{window, clipped ? *clip : ink, ink, metrics.tmHeight, static_cast<UINT>(clipped ? DT_SINGLELINE : DT_SINGLELINE | DT_NOCLIP), false, text};
+    DrawnText d{window, clipped ? *clip : ink, ink, static_cast<UINT>(clipped ? DT_SINGLELINE : DT_SINGLELINE | DT_NOCLIP), false, text};
     d.placed = place(dc, window, d.room, d.ink);
     keep(std::move(d));
 }
@@ -232,18 +274,20 @@ void notePlus(void* graphics, const wchar_t* s, int n, const void* font, const R
     if (flags & rightToLeft && align != 1)
         align = 2 - align;
     // The measured width has a margin of a sixth of the font size on both sides, where nothing is drawn.
+    // Above and below the letters there is some space too, unless whole lines are left out.
     const float margin = std::min(line / 8, need.width / 4);
+    const float above = flags & lineLimit ? 0 : line * 0.15f, below = flags & lineLimit ? 0 : line * 0.05f;
     const auto shift = [](int a, float room, float size) { return a == 1 ? (room - size) / 2 : a == 2 ? room - size : 0; };
     const float x = layout->x + shift(align, wide ? 0 : layout->width, need.width), y = layout->y + shift(lineAlign, high ? 0 : layout->height, need.height);
     PointF p[] = {{layout->x, layout->y}, {wide ? x + need.width : layout->x + layout->width, high ? y + need.height : layout->y + layout->height},
-        {x + margin, y}, {x + need.width - margin, y + need.height}, {0, 0}, {1000, 0}};
+        {x + margin, y + above}, {x + need.width - margin, y + need.height - below}, {0, 0}, {1000, 0}};
     constexpr int world = 0, device = 2;
     if (g_plus.transform(graphics, device, world, p, 6) != 0 || std::abs(p[5].y - p[4].y) > 1 || p[5].x <= p[4].x)
         return;     // turned text
     const auto rect = [](PointF a, PointF b) {
         return RECT{std::lround(a.x), std::lround(a.y), std::lround(b.x), std::lround(b.y)};
     };
-    DrawnText d{t_painting.back(), rect(p[0], p[1]), rect(p[2], p[3]), static_cast<int>(line * (p[5].x - p[4].x) / 1000), 0, true, text};
+    DrawnText d{t_painting.back(), rect(p[0], p[1]), rect(p[2], p[3]), 0, true, text};
     if (trimming >= 3)
         d.flags |= DT_END_ELLIPSIS;
     if (flags & noClip || (wide && high))
