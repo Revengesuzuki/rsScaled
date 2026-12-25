@@ -228,6 +228,21 @@ void wholeWindows()
     CHECK(stretched.only(Rule::tooBig));
     stretched.s.fake = false;
     CHECK(stretched.clean());
+
+    // The taskbar of 48 px would be 72 px high at 150%.
+    Scene taskbar;
+    taskbar.s.scale = 150;
+    taskbar.s.windows[0].frame = {0, 0, 1500, 1030};
+    CHECK(taskbar.clean());
+    taskbar.s.fake = true;
+    CHECK(taskbar.only(Rule::tooBig));
+
+    Scene other;
+    other.s.windows[0].className = "Avalonia-0f1e";
+    other.s.windows[0].frame = {0, 0, 1500, 1110};
+    CHECK(other.only(Rule::tooBig));
+    other.s.fake = true;
+    CHECK(other.clean() && coverage(other.s).notChecked.size() == 1);
 }
 
 void comparing()
@@ -248,6 +263,24 @@ void comparing()
     const Verdict v = compare(base.problems(), scaled.problems());
     CHECK(v.problems.size() == 1 && v.problems[0].text == "New");
     CHECK(v.before.size() == 1 && v.before[0].text == "Old");
+}
+
+void unscaled()
+{
+    Scene base, scaled;
+    base.label(2, "&File", {10, 10, 60, 26}, 30);
+    base.label(3, "Name", {10, 40, 60, 56}, 40);
+    base.add(4, "Panel", "", {10, 60, 110, 90});
+    scaled.s.scale = 150;
+    scaled.s.fake = true;
+    scaled.label(2, "&File", {10, 10, 25, 26}, 31);
+    scaled.label(3, "Name", {10, 40, 60, 64}, 61, 24);
+    scaled.add(4, "Panel", "", {10, 90, 160, 120});
+    CHECK((dropUnscaled(base.s, scaled.s) == std::vector<std::string>{"&File"}));
+    CHECK(scaled.only(Rule::cutText) && scaled.problems()[0].text == "Name");
+    CHECK(scaled.s.find(3)->followed == false && scaled.s.find(4)->followed == false);
+    scaled.add(5, "Button", "Go", {0, 20, 60, 60}, 4);
+    CHECK(scaled.only(Rule::cutText));      // the panel kept its height, so nothing is said about the button
 }
 
 void keys()
@@ -372,6 +405,7 @@ int main()
     neighbours();
     wholeWindows();
     comparing();
+    unscaled();
     keys();
     reading();
     results();
