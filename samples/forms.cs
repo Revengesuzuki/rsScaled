@@ -40,6 +40,9 @@ class SampleForm : Form
         TabPage first = new TabPage("Files"), second = new TabPage("Schedule");
         tabs.TabPages.Add(first);
         tabs.TabPages.Add(second);
+        // bug: a size in pixels that is right for two lines at 100% only
+        if (Planted)
+            tabs.SelectedIndexChanged += delegate { idle.Size = new Size(270, 40); };
         Put(first, new Label(), "Everything is copied.", 10, 14, 200, 20);
         idle = Put(second, new Label(), "Starts when the computer has been idle for ten minutes", 10, 14, 270, 40);
 
@@ -50,9 +53,6 @@ class SampleForm : Form
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
-        // bug: 40 pixels are enough for two lines at 100% only
-        if (Planted)
-            idle.Height = 40;
         // bug: a control that is added after the form was scaled has to be scaled by hand
         float f = Planted ? 1f : CurrentAutoScaleDimensions.Width / 96f;
         Put(this, new Button(), "Back up now", (int)(340 * CurrentAutoScaleDimensions.Width / 96f), (int)(14 * f), (int)(84 * f), (int)(26 * f));
