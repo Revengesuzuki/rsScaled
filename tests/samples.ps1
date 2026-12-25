@@ -23,6 +23,8 @@ foreach ($name in $expected.Keys | Sort-Object) {
     if (Test-Path "$folder/report.json") {
         $report = Get-Content "$folder/report.json" -Raw -Encoding utf8 | ConvertFrom-Json
         $found = @($report.scales.states.problems | Where-Object { $_ } | ForEach-Object { "$($_.rule): $($_.text)" })
+        # A fake run has to reach every text of these programs.
+        $found += @($report.scales.states.notScaled | Where-Object { $_ } | ForEach-Object { "not scaled: $_" })
     }
     $want = $expected[$name]
     $wantCode = if ($want.Count) { 1 } else { 0 }
