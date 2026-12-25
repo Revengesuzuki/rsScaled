@@ -165,6 +165,22 @@ void containers()
     CHECK(button.only(Rule::cutText));  // reported once, by its text
 }
 
+void fields()
+{
+    // Only the height of an edit field counts, and its text is unknown.
+    Scene s;
+    s.add(2, "Edit", "", {10, 10, 110, 28});
+    s.draw(2, "", {0, 0, 100, 18}, {0, 3, 100, 17});
+    CHECK(s.clean());
+    s.s.drawn.back().ink.bottom = 22;
+    CHECK(s.only(Rule::cutText));
+
+    Scene typed;                                        // a longer text scrolls
+    typed.add(2, "Edit", "", {10, 10, 110, 28});
+    typed.draw(2, "much more than there is room for", {0, 0, 100, 18}, {0, 3, 300, 17});
+    CHECK(typed.clean());
+}
+
 void neighbours()
 {
     Scene s;
@@ -410,6 +426,7 @@ int main()
     cutText();
     parentText();
     containers();
+    fields();
     neighbours();
     wholeWindows();
     comparing();

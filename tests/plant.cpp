@@ -356,8 +356,10 @@ private:
             return;
         }
         const Rect screen = intersect(seen.moved(-origin_.left, -origin_.top), {0, 0, now_.width, now_.height});
-        p.lost = std::max(0, p.ink.count - inkIn(now_, intersect(textArea(p.window, p.after), screen), p.background).count);
-        p.lost = std::min(p.lost, bestMatch(p, screen));
+        p.lost = bestMatch(p, screen);
+        // A text that breaks in another place and still fits is not where it was, but nothing of it is gone.
+        if (p.kind == narrow)
+            p.lost = std::min(p.lost, std::max(0, p.ink.count - inkIn(now_, intersect(textArea(p.window, p.after), screen), p.background).count));
     }
 
     // Looks for the text as it was, wherever it has moved to, and returns how many of its pixels are not there.
