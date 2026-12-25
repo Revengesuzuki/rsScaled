@@ -187,7 +187,12 @@ private:
             return;
         if (outOfContainers(where, w, spare, key, d.text))
             return;
-        covered(where, w, key, d.text);
+        std::vector<Rect> boxes;
+        for (const Rect& line : d.lines)
+            boxes.push_back(line.moved(w.client.left, w.client.top));
+        if (boxes.empty())
+            boxes.push_back(where);
+        covered(boxes, where, w, key, d.text);
     }
 
     bool outOfContainers(const Rect& where, const Window& w, int spare, const std::string& key, const std::string& text)
@@ -208,7 +213,7 @@ private:
 
     // Looks at everything that is painted over the control or over one of its containers. Windows paints the topmost
     // sibling first. A lower one paints over it, unless its style tells it to leave out its siblings.
-    void covered(const Rect& where, const Window& w, const std::string& key, const std::string& text)
+    void covered(const std::vector<Rect>& boxes, const Rect& where, const Window& w, const std::string& key, const std::string& text)
     {
         for (const Window* level = &w; level->parent; level = s_.parentOf(*level)) {
             const Window* parent = s_.parentOf(*level);
@@ -222,11 +227,13 @@ private:
                     continue;
                 if (above ? !(level->style & wsClipSiblings) : (other.style & wsClipSiblings) != 0)
                     continue;
-                const Rect hidden = intersect(intersect(where, other.frame), parent->client);
-                if (hidden.width() > 1 && hidden.height() > 1) {
-                    add(Rule::coveredText, w, key + " under " + keys_.at(other.handle), text, where,
-                        format("%dx%d of it is under %s", hidden.width(), hidden.height(), describe(other).c_str()));
-                    return;
+                for (const Rect& box : boxes) {
+                    const Rect hidden = intersect(intersect(box, other.frame), parent->client);
+                    if (hidden.width() > 1 && hidden.height() > 1) {
+                        add(Rule::coveredText, w, key + " under " + keys_.at(other.handle), text, where,
+                            format("%dx%d of it is under %s", hidden.width(), hidden.height(), describe(other).c_str()));
+                        return;
+                    }
                 }
             }
         }

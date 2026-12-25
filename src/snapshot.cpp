@@ -120,6 +120,7 @@ public:
     }
 
     bool ok() const { return ok_; }
+    bool more() const { return ok_ && at_ <= line_.size(); }
 
 private:
     const std::string& line_;
@@ -168,6 +169,8 @@ bool readSnapshot(std::istream& in, Snapshot& out, std::string& error)
             d.flags = f.number<std::uint32_t>();
             d.placed = f.number<int>() != 0;
             d.text = unescapeField(f.text());
+            while (f.more())
+                d.lines.push_back(f.rect());
             out.drawn.push_back(std::move(d));
         } else if (kind == "end") {
             ended = true;

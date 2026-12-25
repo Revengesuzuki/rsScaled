@@ -12,6 +12,7 @@ struct DrawnText {
     UINT flags;
     bool placed;
     std::wstring text;
+    std::vector<RECT> lines = {};   // only when there are several
 };
 
 void watchDrawing();
