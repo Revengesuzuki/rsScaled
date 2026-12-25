@@ -255,8 +255,8 @@ void keys()
     s.add(2, "WindowsForms10.STATIC.app.0.1", "a", {0, 0, 10, 10}).id = 77;
     s.add(3, "WindowsForms10.STATIC.app.0.1", "b", {0, 0, 10, 10}).id = 78;
     const auto k = stableKeys(s.s);
-    CHECK(k.at(2) == "/main.0/windowsforms10.static.0");
-    CHECK(k.at(3) == "/main.0/windowsforms10.static.1");
+    CHECK(k.at(2) == "/main(Main window).0/windowsforms10.static.0");
+    CHECK(k.at(3) == "/main(Main window).0/windowsforms10.static.1");
 }
 
 void reading()
