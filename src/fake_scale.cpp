@@ -65,11 +65,38 @@ int WINAPI fakeGetSystemMetrics(int index)
     }
 }
 
+// Programs built for older versions of Windows, and System.Drawing of .NET Framework, pass a shorter structure.
+// SystemParametersInfo takes it, SystemParametersInfoForDpi does not, so it gets the full one.
+template <class T>
+bool readForDpi(UINT action, void* value)
+{
+    UINT size;
+    std::memcpy(&size, value, sizeof size);
+    T full{};
+    full.cbSize = sizeof full;
+    if (size > sizeof full || !SystemParametersInfoForDpi(action, sizeof full, &full, 0, g_dpi))
+        return false;
+    full.cbSize = size;
+    std::memcpy(value, &full, size);
+    return true;
+}
+
 BOOL WINAPI fakeSystemParametersInfoW(UINT action, UINT param, PVOID value, UINT flags)
 {
-    if (aware() && (action == SPI_GETNONCLIENTMETRICS || action == SPI_GETICONTITLELOGFONT || action == SPI_GETICONMETRICS))
-        return SystemParametersInfoForDpi(action, param, value, flags, g_dpi);
-    return realSystemParametersInfoW(action, param, value, flags);
+    // The real call comes first: it decides about wrong arguments, and its answer stays if the other one fails.
+    const BOOL result = realSystemParametersInfoW(action, param, value, flags);
+    if (!result || !value || !aware())
+        return result;
+    if (action == SPI_GETNONCLIENTMETRICS)
+        readForDpi<NONCLIENTMETRICSW>(action, value);
+    else if (action == SPI_GETICONMETRICS)
+        readForDpi<ICONMETRICSW>(action, value);
+    else if (action == SPI_GETICONTITLELOGFONT) {
+        LOGFONTW font{};
+        if (SystemParametersInfoForDpi(action, sizeof font, &font, 0, g_dpi))
+            std::memcpy(value, &font, sizeof font);
+    }
+    return result;
 }
 
 HGDIOBJ WINAPI fakeGetStockObject(int index)
