@@ -18,7 +18,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -57,6 +57,13 @@ jobs:
             Write-Output "=== $name"
             & build/bin/rsscaled.exe @options -- $program @($arguments -split ' ' | Where-Object { $_ })
             Write-Output "=== $name exit $LASTEXITCODE"
+            $report = Get-Content "out/$name/report.json" -Raw | ConvertFrom-Json
+            if ("$($report.error) $($report.scales.error)" -match 'ended by itself') {
+              # Does it also end without the probe?
+              $plain = Start-Process $program -PassThru
+              Start-Sleep 10
+              if ($plain.HasExited) { "    without rsScaled: exit code $($plain.ExitCode)" } else { '    without rsScaled: runs'; $plain.Kill() }
+            }
           }
           exit 0
       - uses: actions/upload-artifact@v4
