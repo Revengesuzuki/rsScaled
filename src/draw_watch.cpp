@@ -315,6 +315,14 @@ void forgetBelow(const Painting& p)
 {
     RECT client{};
     GetClientRect(p.window, &client);
+    // The region never has what sticks out of a container.
+    RECT visible = client;
+    for (HWND w = p.window; GetWindowLongW(w, GWL_STYLE) & WS_CHILD && (w = GetParent(w)) != nullptr;) {
+        RECT around{};
+        GetClientRect(w, &around);
+        MapWindowPoints(w, p.window, reinterpret_cast<POINT*>(&around), 2);
+        IntersectRect(&visible, &visible, &around);
+    }
     AcquireSRWLockExclusive(&g_lock);
     std::erase_if(g_drawn, [&](const DrawnText& x) {
         if (x.window != p.window || x.order > p.since || x.text.empty())
@@ -322,9 +330,11 @@ void forgetBelow(const Painting& p)
         // Nothing of it is in the window when that was larger before.
         RECT r = x.ink;
         if (!x.placed)
-            r = client;
+            r = visible;
         else if (!IntersectRect(&r, &x.ink, &client))
             return true;
+        else
+            IntersectRect(&r, &r, &visible);
         InflateRect(&r, -1, -1);
         return r.right > r.left && r.bottom > r.top && PtInRegion(p.region, r.left, r.top) && PtInRegion(p.region, r.right - 1, r.top)
             && PtInRegion(p.region, r.left, r.bottom - 1) && PtInRegion(p.region, r.right - 1, r.bottom - 1);
