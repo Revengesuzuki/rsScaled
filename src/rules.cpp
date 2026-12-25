@@ -164,16 +164,17 @@ private:
         if (room.empty())
             return;     // drawn out of sight on purpose, or in a control that is folded away
 
-        constexpr int spare = 1;    // rounding
+        // A width may be off by one through rounding. The height comes from the outlines of the letters and is exact.
+        constexpr int spare = 1;
         const std::string key = keys_.at(w.handle) + ' ' + d.text;
         const Rect where = d.placed ? d.ink.moved(w.client.left, w.client.top) : w.frame;
         const int right = d.ink.right - room.right, left = room.left - d.ink.left;
         const int down = d.ink.bottom - room.bottom, up = room.top - d.ink.top;
         const int worst = std::max({left, right, up, down});
-        if (worst > spare) {
-            const bool across = worst == left || worst == right;
+        if (worst > spare || std::max(up, down) > 0) {
+            const bool across = worst > spare && (worst == left || worst == right);
             const char* side = across ? (std::min(left, right) > spare ? "left and right" : worst == right ? "right" : "left")
-                                      : (std::min(up, down) > spare ? "top and bottom" : worst == down ? "bottom" : "top");
+                                      : (std::min(up, down) > 0 ? "top and bottom" : down > up ? "bottom" : "top");
             const int lost = across ? std::max(left, 0) + std::max(right, 0) : std::max(up, 0) + std::max(down, 0);
             const int size = across ? d.ink.width() : d.ink.height();
             // The "..." stands for letters at the end or for further lines, never for the lower half of a line.
@@ -196,7 +197,7 @@ private:
                 return false;
             const int x = std::max(where.right - p->client.right, p->client.left - where.left);
             const int y = std::max(where.bottom - p->client.bottom, p->client.top - where.top);
-            if (std::max(x, y) > spare) {
+            if (x > spare || y > 0) {
                 add(Rule::cutText, w, key, text, where, format("%d of %d px are past the edge of its container", x > y ? std::min(x, where.width()) : std::min(y, where.height()),
                         x > y ? where.width() : where.height()));
                 return true;
@@ -222,7 +223,7 @@ private:
                 if (above ? !(level->style & wsClipSiblings) : (other.style & wsClipSiblings) != 0)
                     continue;
                 const Rect hidden = intersect(intersect(where, other.frame), parent->client);
-                if (hidden.width() > 2 && hidden.height() > 2) {
+                if (hidden.width() > 1 && hidden.height() > 1) {
                     add(Rule::coveredText, w, key + " under " + keys_.at(other.handle), text, where,
                         format("%dx%d of it is under %s", hidden.width(), hidden.height(), describe(other).c_str()));
                     return;
@@ -347,7 +348,10 @@ std::vector<std::string> dropUnscaled(const Snapshot& base, Snapshot& scaled)
         const auto same = std::find_if(base.drawn.begin(), base.drawn.end(), [&](const Drawn& x) { return x.handle == old->handle && x.text == d.text; });
         if (same == base.drawn.end() || grew(same->ink.width(), d.ink.width()) || grew(same->ink.height(), d.ink.height()))
             return false;
-        if (!d.text.empty())
+        // Windows draws menus itself and makes room for them, so there is nothing to miss.
+        const Window& now = *scaled.find(d.handle);
+        const bool menu = plainClass(now.className) == "#32768" || (!now.parent && d.placed && d.room.bottom <= 0);
+        if (!d.text.empty() && !menu)
             dropped.push_back(d.text);
         return true;
     });
