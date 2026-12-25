@@ -106,9 +106,50 @@ void shrinkToLetters(HDC dc, const std::wstring& text, const TEXTMETRICW& metric
     }
 }
 
+// The text without the "&" that DrawText turns into an underline.
+std::wstring withoutMarks(const std::wstring& text, UINT flags)
+{
+    if (flags & DT_NOPREFIX)
+        return text;
+    std::wstring out;
+    for (std::size_t i = 0; i < text.size(); ++i)
+        if (text[i] != L'&' || (++i < text.size()))
+            out += text[i];
+    return out;
+}
+
+// A box around each letter of one line that starts at this point. Nothing when the places of the letters are not
+// certain: scripts that join letters or turn them around, bitmap fonts, tabs, or a width that does not add up.
+std::vector<RECT> lettersOf(HDC dc, const std::wstring& line, POINT at, LONG width, const TEXTMETRICW& metrics, const INT* advance = nullptr)
+{
+    const int n = static_cast<int>(line.size());
+    if (n == 0 || n > 400 || std::any_of(line.begin(), line.end(), [](wchar_t c) { return c < L' ' || (c >= 0x590 && c < 0x2000) || c > 0x2BFF; }))
+        return {};
+    std::vector<INT> ends(line.size());
+    SIZE size{};
+    if (advance)
+        std::partial_sum(advance, advance + n, ends.begin());
+    else if (!GetTextExtentExPointW(dc, line.c_str(), n, 0, nullptr, ends.data(), &size))
+        return {};
+    if (std::abs(ends.back() - width) > 1)
+        return {};
+    const MAT2 same{{0, 1}, {0, 0}, {0, 0}, {0, 1}};
+    std::vector<RECT> letters;
+    for (int i = 0; i < n; ++i) {
+        GLYPHMETRICS glyph{};
+        if (line[i] == L' ' || line[i] == 0xA0)
+            continue;
+        if (GetGlyphOutlineW(dc, line[i], GGO_METRICS, &glyph, 0, nullptr, &same) == GDI_ERROR)
+            return {};
+        const LONG x = at.x + (i ? ends[i - 1] : 0) + glyph.gmptGlyphOrigin.x, y = at.y + metrics.tmAscent - glyph.gmptGlyphOrigin.y;
+        letters.push_back({x, y, x + static_cast<LONG>(glyph.gmBlackBoxX), y + static_cast<LONG>(glyph.gmBlackBoxY)});
+    }
+    return letters;
+}
+
 // Finds out where DrawText starts new lines, by asking for the height of longer and longer parts of the text.
-// The boxes are relative to the place where the first line starts.
-std::vector<RECT> linesOf(HDC dc, const std::wstring& text, int width, UINT flags, DRAWTEXTPARAMS& params, const TEXTMETRICW& metrics)
+// Gives a box for each letter, or for a whole line where that is not possible.
+std::vector<RECT> linesOf(HDC dc, const std::wstring& text, const RECT& room, UINT flags, UINT align, DRAWTEXTPARAMS& params, const TEXTMETRICW& metrics)
 {
     const LONG step = metrics.tmHeight + (flags & DT_EXTERNALLEADING ? metrics.tmExternalLeading : 0);
     struct Start {
@@ -120,7 +161,7 @@ std::vector<RECT> linesOf(HDC dc, const std::wstring& text, int width, UINT flag
         const std::size_t end = std::min(text.find_first_of(L" \n", word + 1), text.size());
         std::wstring part = text.substr(0, end);
         part.resize(end + 8);
-        RECT r{0, 0, width, 0};
+        RECT r{0, 0, room.right - room.left, 0};
         if (!realDrawTextExW(dc, part.data(), static_cast<int>(end), &r, flags, &params))
             return {};
         const LONG row = (r.bottom + step / 2) / step - 1;
@@ -129,7 +170,7 @@ std::vector<RECT> linesOf(HDC dc, const std::wstring& text, int width, UINT flag
             starts.push_back({at, row});
         word = end;
     }
-    std::vector<RECT> lines;
+    std::vector<RECT> boxes;
     for (std::size_t i = 0; i < starts.size(); ++i) {
         const auto [at, row] = starts[i];
         std::wstring line = text.substr(at, i + 1 < starts.size() ? starts[i + 1].at - at : std::wstring::npos);
@@ -137,30 +178,43 @@ std::vector<RECT> linesOf(HDC dc, const std::wstring& text, int width, UINT flag
         const int n = static_cast<int>(line.size());
         line.resize(n + 8);
         RECT r{};
-        if (n && realDrawTextExW(dc, line.data(), n, &r, (flags & ~DT_WORDBREAK) | DT_SINGLELINE, &params))
-            lines.push_back({0, row * step, r.right, row * step + metrics.tmHeight});
+        if (!n || !realDrawTextExW(dc, line.data(), n, &r, (flags & ~DT_WORDBREAK) | DT_SINGLELINE, &params))
+            continue;
+        line.resize(n);
+        RECT box = inkOf(room, {r.right, metrics.tmHeight}, align & (DT_CENTER | DT_RIGHT));
+        OffsetRect(&box, 0, row * step);
+        const auto letters = lettersOf(dc, withoutMarks(line, flags), {box.left, box.top}, r.right, metrics);
+        boxes.insert(boxes.end(), letters.begin(), letters.end());
+        if (letters.empty()) {
+            shrinkToLetters(dc, line, metrics, box);
+            boxes.push_back(box);
+        }
     }
-    return lines;
+    return boxes;
 }
 
-// Turns the coordinates of the call into client coordinates. False when that is not possible.
-bool place(HDC dc, HWND window, RECT& room, RECT& ink)
+// Turns the coordinates of the call into client coordinates, and says whether that was possible.
+void place(HDC dc, DrawnText& d)
 {
     if (WindowFromDC(dc)) {
         POINT origin{}, client{};
-        LPtoDP(dc, reinterpret_cast<POINT*>(&room), 2);
-        LPtoDP(dc, reinterpret_cast<POINT*>(&ink), 2);
         GetDCOrgEx(dc, &origin);
-        ClientToScreen(window, &client);
-        OffsetRect(&room, origin.x - client.x, origin.y - client.y);
-        OffsetRect(&ink, origin.x - client.x, origin.y - client.y);
-        return true;
+        ClientToScreen(d.window, &client);
+        const auto move = [&](RECT& r) {
+            LPtoDP(dc, reinterpret_cast<POINT*>(&r), 2);
+            OffsetRect(&r, origin.x - client.x, origin.y - client.y);
+        };
+        move(d.room);
+        move(d.ink);
+        std::for_each(d.boxes.begin(), d.boxes.end(), move);
+        d.placed = true;
+        return;
     }
     // A back buffer as large as the client area uses the same coordinates. A smaller one could belong anywhere.
     BITMAP b{};
     RECT client{};
-    GetClientRect(window, &client);
-    return GetObjectW(GetCurrentObject(dc, OBJ_BITMAP), sizeof b, &b) && b.bmWidth >= client.right && b.bmHeight >= client.bottom;
+    GetClientRect(d.window, &client);
+    d.placed = GetObjectW(GetCurrentObject(dc, OBJ_BITMAP), sizeof b, &b) && b.bmWidth >= client.right && b.bmHeight >= client.bottom;
 }
 
 HWND windowOf(HDC dc)
@@ -207,20 +261,14 @@ void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const 
     TEXTMETRICW metrics{};
     GetTextMetricsW(dc, &metrics);
     DrawnText d{window, *room, inkOf(*room, {size.right - size.left, size.bottom - size.top}, flags), flags, false, text};
-    if (size.bottom - size.top < metrics.tmHeight * 3 / 2)
+    if (size.bottom - size.top < metrics.tmHeight * 3 / 2) {
         d.flags |= DT_SINGLELINE;   // also when the call would have allowed more
-    else if (text.size() < 1000)
-        d.lines = linesOf(dc, text, room->right - room->left, (flags & ~leaveOut) | DT_CALCRECT, p, metrics);
-    for (RECT& line : d.lines) {
-        const LONG free = room->right - room->left - line.right;
-        OffsetRect(&line, room->left + (flags & DT_CENTER ? free / 2 : flags & DT_RIGHT ? free : 0), room->top);
+        d.boxes = lettersOf(dc, withoutMarks(text, flags), {d.ink.left, d.ink.top}, d.ink.right - d.ink.left, metrics);
+    } else if (text.size() < 1000) {
+        d.boxes = linesOf(dc, text, *room, (flags & ~leaveOut) | DT_CALCRECT, flags, p, metrics);
     }
     shrinkToLetters(dc, text, metrics, d.ink);
-    d.placed = place(dc, window, d.room, d.ink);
-    if (d.room.right - d.room.left != room->right - room->left)
-        d.lines.clear();            // the call used other units than pixels
-    for (RECT& line : d.lines)
-        OffsetRect(&line, d.room.left - room->left, d.room.top - room->top);
+    place(dc, d);
     keep(std::move(d));
 }
 
@@ -254,10 +302,11 @@ void noteLine(HDC dc, int x, int y, UINT options, const RECT* clip, const std::w
     else if (align & TA_BOTTOM)
         at.y -= size.cy;
     RECT ink{at.x, at.y, at.x + size.cx, at.y + size.cy};
+    const auto letters = lettersOf(dc, text, at, size.cx, metrics, advance);
     shrinkToLetters(dc, text, metrics, ink);
     const bool clipped = clip && (options & ETO_CLIPPED);
-    DrawnText d{window, clipped ? *clip : ink, ink, static_cast<UINT>(clipped ? DT_SINGLELINE : DT_SINGLELINE | DT_NOCLIP), false, text};
-    d.placed = place(dc, window, d.room, d.ink);
+    DrawnText d{window, clipped ? *clip : ink, ink, static_cast<UINT>(clipped ? DT_SINGLELINE : DT_SINGLELINE | DT_NOCLIP), false, text, letters};
+    place(dc, d);
     keep(std::move(d));
 }
 

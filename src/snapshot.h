@@ -44,7 +44,7 @@ struct Drawn {
     std::uint32_t flags = 0;    // DT_* flags of the call, and DT_SINGLELINE when it is one line
     bool placed = true;         // false when the call went to a bitmap whose position is unknown
     std::string text;           // empty for an edit field, where only the height is known
-    std::vector<Rect> lines = {};   // a box around each line when there are several, because their ends may be blank
+    std::vector<Rect> boxes = {};   // around each letter, or each line where the letters are not known; empty when only ink is
 };
 
 struct Snapshot {

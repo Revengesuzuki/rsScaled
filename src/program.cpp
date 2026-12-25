@@ -1,5 +1,6 @@
 #include "program.h"
 
+#include "load.h"
 #include "names.h"
 #include "utf8.h"
 
@@ -113,29 +114,41 @@ std::string Program::start(const std::string& program, const std::vector<std::st
         TerminateProcess(process_.get(), 0);
         return "the program could not be put into a job: " + systemError(GetLastError());
     }
-    BOOL is32 = FALSE;
-    if (IsWow64Process(process_.get(), &is32) && is32)
-        return "32-bit programs are not supported";
-
     go_ = own(CreateEventW(nullptr, FALSE, FALSE, eventName(L"go", id_).c_str()));
     done_ = own(CreateEventW(nullptr, FALSE, FALSE, eventName(L"done", id_).c_str()));
     ready_ = own(CreateEventW(nullptr, FALSE, FALSE, eventName(L"ready", id_).c_str()));
-    return inject();
+    return inject(info.dwThreadId);
 }
 
-// The first thread loads the probe itself, after Windows has set up the process and before the program runs.
-// Loading it from another thread would make that one the first, and some runtimes do not survive this.
-std::string Program::inject()
+std::string Program::inject(unsigned long threadId)
 {
-    const std::wstring probe = (ownFolder() / L"rsscaled-probe.dll").wstring();
-    if (GetFileAttributesW(probe.c_str()) == INVALID_FILE_ATTRIBUTES)
-        return "rsscaled-probe.dll is missing, it belongs next to rsscaled.exe";
-    const std::size_t size = (probe.size() + 1) * sizeof(wchar_t);
-    void* remote = VirtualAllocEx(process_.get(), nullptr, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    const auto load = reinterpret_cast<PAPCFUNC>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32"), "LoadLibraryW")));
-    if (!remote || !WriteProcessMemory(process_.get(), remote, probe.c_str(), size, nullptr)
-        || !QueueUserAPC(load, thread_.get(), reinterpret_cast<ULONG_PTR>(remote)))
-        return "the probe could not be loaded: " + systemError(GetLastError());
+    BOOL is32 = FALSE;
+    IsWow64Process(process_.get(), &is32);
+    const std::filesystem::path probe = ownFolder() / (is32 ? L"rsscaled-probe32.dll" : L"rsscaled-probe.dll");
+    const std::filesystem::path loader = ownFolder() / L"rsscaled-load32.exe";
+    for (const auto& file : {probe, is32 ? loader : probe})
+        if (GetFileAttributesW(file.c_str()) == INVALID_FILE_ATTRIBUTES)
+            return toUtf8(file.filename().wstring()) + " is missing, it belongs next to rsscaled.exe";
+    DWORD error = 0;
+    if (is32) {
+        std::wstring command = quote(loader.wstring()) + L' ' + std::to_wstring(id_) + L' ' + std::to_wstring(threadId) + L' ' + quote(probe.wstring());
+        STARTUPINFOW startup{};
+        startup.cb = sizeof startup;
+        PROCESS_INFORMATION info{};
+        if (!CreateProcessW(loader.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &info))
+            return "rsscaled-load32.exe did not start: " + systemError(GetLastError());
+        const Handle process = own(info.hProcess), thread = own(info.hThread);
+        if (WaitForSingleObject(process.get(), 20000) != WAIT_OBJECT_0) {
+            TerminateProcess(process.get(), 0);
+            error = ERROR_TIMEOUT;
+        } else {
+            GetExitCodeProcess(process.get(), &error);
+        }
+    } else {
+        error = queueLibrary(process_.get(), thread_.get(), probe.wstring());
+    }
+    if (error)
+        return "the probe could not be loaded: " + systemError(error);
     ResumeThread(thread_.get());
     const HANDLE either[] = {ready_.get(), process_.get()};
     const DWORD result = WaitForMultipleObjects(2, either, FALSE, 20000);

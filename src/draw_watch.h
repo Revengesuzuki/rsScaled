@@ -12,7 +12,7 @@ struct DrawnText {
     UINT flags;
     bool placed;
     std::wstring text;
-    std::vector<RECT> lines = {};   // only when there are several
+    std::vector<RECT> boxes = {};   // one for each letter, or for each line where the letters are not known
 };
 
 void watchDrawing();

@@ -26,7 +26,7 @@ public:
     int windowsOfOthers() const;
 
 private:
-    std::string inject();
+    std::string inject(unsigned long threadId);
     std::string ended() const;
 
     Handle job_, process_, thread_, go_, done_, ready_;
