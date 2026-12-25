@@ -1,0 +1,72 @@
+# Checks the idea on real Windows: does a faked display scale lay a window out like a real one?
+# Manual only, because the repository is private and Windows minutes are limited.
+name: experiment
+on:
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: "tag|url|exe name|second arguments, separated by ;"
+        required: true
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          git clone -q https://github.com/TsudaKageyu/minhook mh
+          git -C mh checkout -q c3fcafdc10146beb5919319d0683e44e3c30d537
+          mkdir o | Out-Null
+          foreach ($f in 'buffer','hook','trampoline','hde/hde64') { gcc -O2 -c "mh/src/$f.c" -Imh/include -o "o/$(Split-Path $f -Leaf).o" }
+          $f = '-std=c++20','-O2','-static','-w','-D_WIN32_WINNT=0x0A00','-DWINVER=0x0A00','-DNTDDI_VERSION=0x0A000006'
+          g++ @f -shared -municode -DUNICODE experiment/probe.cpp o/buffer.o o/hook.o o/trampoline.o o/hde64.o -Imh/include -lgdi32 -luser32 -o o/probe.dll
+          g++ @f -municode experiment/run.cpp -lole32 -loleaut32 -luuid -o o/run.exe
+          g++ @f experiment/display.cpp -o o/display.exe
+          g++ @f experiment/compare.cpp -o o/compare.exe
+      - name: Compare
+        env:
+          CASES: ${{ inputs.cases }}
+        run: |
+          $o = "$PWD\o"
+          & $o\display.exe
+          & $o\display.exe 1920 1080
+          $list = @()
+          foreach ($c in $env:CASES -split ';') {
+            $t, $url, $exe, $second = $c.Trim() -split '\|'
+            Write-Output "::add-mask::$url"
+            $d = "$PWD\t\$t"; mkdir $d | Out-Null
+            $file = "$d\$(Split-Path $url -Leaf)"
+            Invoke-WebRequest $url -OutFile $file
+            if ($file -like '*.zip') { Expand-Archive $file $d }
+            $p = (Get-ChildItem $d -Recurse -Filter $exe | Select-Object -First 1).FullName
+            $list += ,@($t, $p, $second)
+          }
+          function Dump($tag, $p, $second, $kind, $dpi, $tpl) {
+            $env:RSS_DPI = $dpi; $env:RSS_TPL = $tpl; $env:RSS_OUT = "$o\$tag-$kind.tsv"
+            $s = if ($second) { "`"$p`" $second" } else { '' }
+            Push-Location (Split-Path $p)
+            Write-Output "  ${kind}: $(& $o\run.exe 9000 "$o\probe.dll" "`"$p`"" $s)"
+            Pop-Location
+          }
+          foreach ($l in $list) {
+            Write-Output "== $($l[0])"
+            Dump $l[0] $l[1] $l[2] 'base' $null $null
+            Dump $l[0] $l[1] $l[2] 'fake150' '144' $null
+            Dump $l[0] $l[1] $l[2] 'fake150t' '144' '1'
+            Dump $l[0] $l[1] $l[2] 'fake200' '192' '1'
+          }
+          & $o\display.exe 150
+          foreach ($l in $list) {
+            $t = $l[0]
+            Write-Output "== $t"
+            Dump $t $l[1] $l[2] 'real150' $null $null
+            foreach ($k in 'fake150', 'fake150t') { "real150 / $k"; & $o\compare.exe geometry "$o\$t-real150.tsv" "$o\$t-$k.tsv" }
+            foreach ($k in 'real150', 'fake150', 'fake150t', 'fake200') { "findings base / $k"; & $o\compare.exe findings "$o\$t-base.tsv" "$o\$t-$k.tsv" }
+          }
+          exit 0
