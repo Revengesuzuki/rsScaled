@@ -25,6 +25,10 @@ foreach ($name in $expected.Keys | Sort-Object | ForEach-Object { $_, "${_}32" }
     if (Test-Path "$folder/report.json") {
         $report = Get-Content "$folder/report.json" -Raw -Encoding utf8 | ConvertFrom-Json
         $found = @($report.scales.states.problems | Where-Object { $_ } | ForEach-Object { "$($_.rule): $($_.text)" })
+        # What a clean sample has at 100% is wrong too.
+        if (-not $expected[$name -replace '32$']) {
+            $found += @($report.scales.states.alsoAt100 | Where-Object { $_ } | ForEach-Object { "at 100%, $($_.rule): $($_.text)" })
+        }
         # A fake run has to reach every text of these programs.
         $found += @($report.scales.states.notScaled | Where-Object { $_ } | ForEach-Object { "not scaled: $_" })
     }
