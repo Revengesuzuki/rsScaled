@@ -24,12 +24,16 @@ covered-text "Printing region": 30x17 of it is under Edit
 | --- | --- |
 | `cut-text` | The letters do not fit in the space the program draws them in, or stick out of the container. For an edit field only the height counts |
 | `covered-text` | Another control lies on top of the text |
-| `overlap` | Two buttons, fields or lists lie on each other |
+| `overlap` | Two buttons, fields or lists lie on each other by more than 2 px (at 100%) |
 | `outside-container` | A button, field or list sticks out of its container by more than 3 px (at 100%) |
 | `window-too-big` | The window is larger than the screen without the taskbar |
 
 Text that the program shortens with "..." itself is a note, not a problem. So is a window that would fit but opened
-partly outside the screen. Problems that are already there at 100% have their own list and only count with `--strict`.
+partly outside the screen.
+
+Only what is not there at 100% counts as a problem. Text that is cut at 100% too, and a window that is too big even
+then, have a list of their own and count with `--strict`. What the other rules find at 100% is left out, because
+controls often touch on purpose.
 
 ## At your desk
 
@@ -78,7 +82,7 @@ described in [action.yml](action.yml). So far the action has only run inside thi
 | --- | --- |
 | 0 | Nothing found |
 | 1 | At least one problem |
-| 2 | Could not check: the program did not start, ended early, or drew no text that rsScaled can see |
+| 2 | Could not check: the program did not start or ended early, a window has no text that rsScaled can see, or there is no element with a name given to `press` |
 
 `--json FILE` writes the report for other tools.
 
@@ -95,47 +99,54 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
 - Text in lists and trees, and the width of text in edit fields. They scroll, so text that is cut there is normal.
 - A picture that runs into the text of the same button.
 - A single column of pixels at the left or right end of a text. That much is allowed for rounding.
+- The line under a letter that marks a shortcut key. It may be cut off while the letter is whole.
 - Windows that need more than pressing a named element to open.
 
 A control that lies on the blank end of a line, or beside the lower part of a "p", hides nothing and is not reported.
-For text drawn with GDI+ the places of the letters are not known, so there it is.
+Where rsScaled cannot tell the places of the letters it still is: in text drawn with GDI+, in bitmap fonts, and in
+scripts that join their letters.
 
 ## How often it is wrong
 
 I ran it on real programs at the real scale, among them parts of Windows itself, and looked at every picture.
 
-| Scale | Programs | Problems reported | Of these wrong |
+| Programs | Scales | Problems reported | Of these wrong |
 | --- | --- | --- | --- |
-| 125% | 20 | 1 | 0 |
-| 150% | 31 | 5 | 1 |
-| 175% | 20 | 20 | 1 |
+| 31, while the rules were made | 125%, 150%, 175% | 26 | 2 |
+| 27 others | 150%, 175% | 5 | 0 |
+| 14 built for 32 bits | 150%, 175% | 3 | 0 |
+| 28 chosen by a rule | 150%, 175% | 23 | 2 |
 
-Most of them were cut letters, labels that lost their second word, and windows taller than the screen. The two wrong
-ones led to better rules. After that, 27 other programs gave five reports, and none was wrong. Last I tried 20 programs built for
-32 bits. All of them started, 14 drew text that can be checked, and of three reports none was wrong.
+For the last row I wrote down how to choose the programs and what counts as wrong before I ran any of them, see
+[PLAN.md](PLAN.md). Fifteen of the 28 draw text that rsScaled can check, five opened no window, three are not DPI
+aware, and of five it only saw the size of the window. Both wrong reports were about the same two buttons, which touch
+at 100% as well. All four wrong reports in the table led to better rules and are gone.
 
 ## How much it misses
 
 `tests/plant.cpp` breaks the layout of a running program on purpose. While rsScaled looks at the program at 150%, it
 makes controls smaller or moves them, by 3 px up to about half of their size. Then it compares the pixels, because a
-control can lose some space without losing a letter. This is the last run, with 18 programs, five of them 32-bit:
+control can lose some space without losing a letter. These are the last two runs, with 27 programs. Nine of them had
+not been used before.
 
 | What was done | Found |
 | --- | --- |
-| Control too narrow | 40 of 40 |
-| Control too low | 34 of 36 |
-| Edit field too low | 1 of 1 |
-| Neighbour moved over the text | 24 of 24 |
-| Text moved past the edge | 37 of 37 |
-| Field or button moved past the edge | 16 of 16 |
-| Field or button moved over another | 1 of 1 |
+| Control too narrow | 48 of 48 |
+| Control too low | 41 of 41 |
+| Edit field too low | 3 of 3 |
+| Neighbour moved over the text | 30 of 30 |
+| Text moved past the edge | 46 of 46 |
+| Field or button moved past the edge | 24 of 24 |
+| Field or button moved over another | 2 of 2 |
 
-The two misses are buttons whose text touches the frame. In 13 more cases no letter was hidden, and rsScaled reported
-none of them. I had used 13 of these programs before and corrected two wrong reports with them. Text that rsScaled
-cannot see is not counted here.
+In 40 more cases no letter was hidden, and rsScaled reported none of them. The test first counted three more buttons as
+missed, but in their pictures every letter is there. It had taken a frame, an arrow and the line under a shortcut
+letter for text. Earlier versions missed more, and what rsScaled cannot see is not counted here.
 
 I also gave it two programs whose authors had fixed cut text. It found the text in the versions before the fix, and
 no longer found it in the fixed ones.
+
+What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Building it
 

@@ -261,6 +261,18 @@ void neighbours()
     buttons.add(3, "Button", "Apply", {10, 10, 80, 30});
     CHECK(buttons.only(Rule::overlap));
 
+    Scene close;                                        // two pixels at 100% are as much as three at 150% and four at 175%
+    close.add(2, "Button", ">", {28, 10, 50, 30});
+    close.add(3, "Button", "<", {10, 10, 30, 30});
+    CHECK(close.clean());
+    for (const int scale : {150, 175}) {
+        close.s.scale = scale;
+        close.s.windows.back().frame.right += 1;
+        CHECK(close.clean());
+    }
+    close.s.windows.back().frame.right += 1;
+    CHECK(close.only(Rule::overlap));
+
     // The label is in a panel, and another panel lies above that one.
     Scene deep;
     deep.add(2, "Panel", "", {100, 0, 300, 100});

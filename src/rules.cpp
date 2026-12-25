@@ -248,13 +248,14 @@ private:
     {
         if (!s_.parentOf(w)->followed)
             return;
+        const int touching = 5 * s_.scale / 200;    // two pixels at 100%, and what rounding makes of them
         for (const Window& other : s_.windows) {
             if (other.handle == w.handle)
                 return;
             if (other.parent != w.parent || !s_.shown(other) || !takesInput(other))
                 continue;
             const Rect both = intersect(w.frame, other.frame);
-            if (both.width() > 2 && both.height() > 2)
+            if (both.width() > touching && both.height() > touching)
                 add(Rule::overlap, w, keys_.at(w.handle) + " with " + keys_.at(other.handle), w.text, both,
                     format("overlaps %s by %dx%d", describe(other).c_str(), both.width(), both.height()));
         }

@@ -55,7 +55,7 @@ jobs:
             }
             if (-not $mode) { $mode = $env:MODE }
             if (-not $scales) { $scales = $env:SCALES }
-            $options = @('--mode', $mode, '--scales', $scales, '--timeout', 12000, '--pictures', "out/$name", '--keep', "out/$name", '--json', "out/$name/report.json")
+            $options = @('--mode', $mode, '--scales', $scales, '--strict', '--timeout', 12000, '--pictures', "out/$name", '--keep', "out/$name", '--json', "out/$name/report.json")
             foreach ($p in $press -split '>' | Where-Object { $_ }) { $options += '--press', $p }
             Write-Output "=== $name"
             if ($seed) {

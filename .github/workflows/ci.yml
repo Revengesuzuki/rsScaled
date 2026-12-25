@@ -36,7 +36,7 @@ jobs:
       - name: Package
         run: |
           New-Item -ItemType Directory package | Out-Null
-          Copy-Item build/bin/rsscaled.exe, build/bin/rsscaled-probe.dll, build/bin/rsscaled-probe32.dll, build/bin/rsscaled-load32.exe, README.md, LICENSE, NOTICE, licenses/MinHook.txt package
+          Copy-Item build/bin/rsscaled.exe, build/bin/rsscaled-probe.dll, build/bin/rsscaled-probe32.dll, build/bin/rsscaled-load32.exe, README.md, CHANGELOG.md, LICENSE, NOTICE, licenses/MinHook.txt package
       - uses: actions/upload-artifact@v4
         with:
           name: rsscaled-windows-x64

@@ -7,6 +7,8 @@
 #include "handle.h"
 #include "utf8.h"
 
+#include <commctrl.h>
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -57,17 +59,17 @@ bool endsWith(const std::string& c, const char* name) { return c == name || c.en
 
 bool isPushButton(HWND w)
 {
-    const LONG type = GetWindowLongW(w, GWL_STYLE) & BS_TYPEMASK;
+    const LONG style = GetWindowLongW(w, GWL_STYLE), type = style & BS_TYPEMASK;
     const std::string c = classOf(w);
-    return endsWith(c, "button") && (c != "button" || type == BS_PUSHBUTTON || type == BS_DEFPUSHBUTTON);
+    return endsWith(c, "button") && (c != "button" || type == BS_PUSHBUTTON || type == BS_DEFPUSHBUTTON || style & BS_PUSHLIKE);
 }
 
 bool showsText(HWND w)
 {
     const LONG style = GetWindowLongW(w, GWL_STYLE), type = style & BS_TYPEMASK;
     const std::string c = classOf(w);
-    if (c == "button")
-        return type != BS_GROUPBOX && type != BS_OWNERDRAW && !(style & (BS_ICON | BS_BITMAP | BS_RIGHTBUTTON)) && !textOf(w).empty();
+    if (c == "button")      // a split button has a line and an arrow beside its text, which would count as letters
+        return type != BS_GROUPBOX && type != BS_OWNERDRAW && type != BS_SPLITBUTTON && type != BS_DEFSPLITBUTTON && !(style & (BS_ICON | BS_BITMAP | BS_RIGHTBUTTON)) && !textOf(w).empty();
     if (c == "static")
         return (style & SS_TYPEMASK) <= SS_RIGHT || (style & SS_TYPEMASK) == SS_SIMPLE || (style & SS_TYPEMASK) == SS_LEFTNOWORDWRAP;
     return (endsWith(c, "button") || endsWith(c, "static") || c == "syslink") && !textOf(w).empty();
@@ -144,9 +146,19 @@ struct Planted {
     std::string cls, text;
 };
 
+// The line under a letter that marks a shortcut key, and the dotted frame around the control with the focus, are no
+// letters. Windows leaves them out when it is told that nobody uses the keyboard.
+HWND withoutMarks(HWND top)
+{
+    SendMessageTimeoutW(top, WM_CHANGEUISTATE, MAKEWPARAM(UIS_SET, UISF_HIDEACCEL | UISF_HIDEFOCUS), 0, SMTO_ABORTIFHUNG, 500, nullptr);
+    RedrawWindow(top, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
+    Sleep(200);
+    return top;
+}
+
 class Planter {
 public:
-    Planter(HWND top, unsigned& random, const std::set<HWND>& handled) : top_(top), random_(random), handled_(handled), picture_(photograph(top))
+    Planter(HWND top, unsigned& random, const std::set<HWND>& handled) : top_(withoutMarks(top)), random_(random), handled_(handled), picture_(photograph(top))
     {
         origin_ = frameOf(top);
         unit_ = std::max(1, static_cast<int>(GetDpiForWindow(top)) / 48);

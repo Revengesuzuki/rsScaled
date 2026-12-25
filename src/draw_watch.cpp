@@ -106,6 +106,29 @@ void shrinkToLetters(HDC dc, const std::wstring& text, const TEXTMETRICW& metric
     }
 }
 
+// The blank space that a call asks for on both sides of the text, as Windows Forms does. DrawText counts it as width.
+struct Margins {
+    LONG left = 0, right = 0;
+};
+
+Margins marginsOf(HDC dc, const DRAWTEXTPARAMS& params)
+{
+    if (!params.iLeftMargin && !params.iRightMargin)
+        return {};
+    // Asked for one side at a time, because the unit of the two numbers depends on the call.
+    const auto width = [&](int left, int right) {
+        DRAWTEXTPARAMS p = params;
+        p.iLeftMargin = left;
+        p.iRightMargin = right;
+        wchar_t text[] = L"x";
+        RECT r{};
+        realDrawTextExW(dc, text, 1, &r, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX, &p);
+        return r.right;
+    };
+    const LONG bare = width(0, 0);
+    return {width(params.iLeftMargin, 0) - bare, width(0, params.iRightMargin) - bare};
+}
+
 // The text without the "&" that DrawText turns into an underline.
 std::wstring withoutMarks(const std::wstring& text, UINT flags)
 {
@@ -149,7 +172,7 @@ std::vector<RECT> lettersOf(HDC dc, const std::wstring& line, POINT at, LONG wid
 
 // Finds out where DrawText starts new lines, by asking for the height of longer and longer parts of the text.
 // Gives a box for each letter, or for a whole line where that is not possible.
-std::vector<RECT> linesOf(HDC dc, const std::wstring& text, const RECT& room, UINT flags, UINT align, DRAWTEXTPARAMS& params, const TEXTMETRICW& metrics)
+std::vector<RECT> linesOf(HDC dc, const std::wstring& text, const RECT& room, UINT flags, UINT align, DRAWTEXTPARAMS& params, const Margins& margins, const TEXTMETRICW& metrics)
 {
     const LONG step = metrics.tmHeight + (flags & DT_EXTERNALLEADING ? metrics.tmExternalLeading : 0);
     struct Start {
@@ -183,7 +206,9 @@ std::vector<RECT> linesOf(HDC dc, const std::wstring& text, const RECT& room, UI
         line.resize(n);
         RECT box = inkOf(room, {r.right, metrics.tmHeight}, align & (DT_CENTER | DT_RIGHT));
         OffsetRect(&box, 0, row * step);
-        const auto letters = lettersOf(dc, withoutMarks(line, flags), {box.left, box.top}, r.right, metrics);
+        box.left += margins.left;
+        box.right -= margins.right;
+        const auto letters = lettersOf(dc, withoutMarks(line, flags), {box.left, box.top}, box.right - box.left, metrics);
         boxes.insert(boxes.end(), letters.begin(), letters.end());
         if (letters.empty()) {
             shrinkToLetters(dc, line, metrics, box);
@@ -261,11 +286,14 @@ void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const 
     TEXTMETRICW metrics{};
     GetTextMetricsW(dc, &metrics);
     DrawnText d{window, *room, inkOf(*room, {size.right - size.left, size.bottom - size.top}, flags), flags, false, text};
+    const Margins margins = marginsOf(dc, p);
+    d.ink.left += margins.left;
+    d.ink.right -= margins.right;
     if (size.bottom - size.top < metrics.tmHeight * 3 / 2) {
         d.flags |= DT_SINGLELINE;   // also when the call would have allowed more
         d.boxes = lettersOf(dc, withoutMarks(text, flags), {d.ink.left, d.ink.top}, d.ink.right - d.ink.left, metrics);
     } else if (text.size() < 1000) {
-        d.boxes = linesOf(dc, text, *room, (flags & ~leaveOut) | DT_CALCRECT, flags, p, metrics);
+        d.boxes = linesOf(dc, text, *room, (flags & ~leaveOut) | DT_CALCRECT, flags, p, margins, metrics);
     }
     shrinkToLetters(dc, text, metrics, d.ink);
     place(dc, d);
