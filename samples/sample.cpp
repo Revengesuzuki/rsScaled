@@ -102,7 +102,10 @@ void openWide(HWND owner)
 {
     // bug: 150% of 740 is more than a 1080 pixel screen has
     const int w = scaled(planted ? 1000 : 900), h = scaled(planted ? 740 : 560);
-    const HWND window = CreateWindowExW(0, L"SampleWindow", L"More settings", WS_OVERLAPPEDWINDOW, 0, 0, w, h, owner, nullptr, g_instance, nullptr);
+    const HMENU menu = CreateMenu();
+    AppendMenuW(menu, MF_STRING, 1010, L"&Printer");
+    AppendMenuW(menu, MF_STRING, 1011, L"&Help");
+    const HWND window = CreateWindowExW(0, L"SampleWindow", L"More settings", WS_OVERLAPPEDWINDOW, 0, 0, w, h, owner, menu, g_instance, nullptr);
     child(window, L"STATIC", L"Nothing to set here yet.", 0, 0, scaled(16), scaled(56), scaled(300), scaled(20));
     // bug: the field is as high as its text at 100%
     child(window, L"EDIT", L"Second floor", WS_BORDER | WS_TABSTOP, 0, scaled(16), scaled(86), scaled(200), planted ? 18 : scaled(22));
