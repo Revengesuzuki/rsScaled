@@ -13,7 +13,7 @@ class SampleForm : Form
         return control;
     }
 
-    Label idle;
+    Label idle, size;
 
     SampleForm()
     {
@@ -36,6 +36,10 @@ class SampleForm : Form
         Label shortened = Put(this, new Label(), "D:\\Backup\\2026\\December\\a very long name for one single file.zip", 16, 112, 220, 20);
         shortened.AutoEllipsis = true;
 
+        // Drawn with GDI+. bug: anchored by a width in pixels, see OnLoad
+        size = Put(this, new Label(), "Free space: 212 GB", 340, 84, 130, 20);
+        size.UseCompatibleTextRendering = true;
+
         TabControl tabs = Put(this, new TabControl(), "", 16, 140, 300, 100);
         TabPage first = new TabPage("Files"), second = new TabPage("Schedule");
         tabs.TabPages.Add(first);
@@ -53,6 +57,8 @@ class SampleForm : Form
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
+        if (Planted)
+            size.Width = 126;
         // bug: a control that is added after the form was scaled has to be scaled by hand
         float f = Planted ? 1f : CurrentAutoScaleDimensions.Width / 96f;
         Put(this, new Button(), "Back up now", (int)(340 * CurrentAutoScaleDimensions.Width / 96f), (int)(14 * f), (int)(84 * f), (int)(26 * f));

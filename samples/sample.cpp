@@ -13,7 +13,7 @@ constexpr bool planted = true;
 constexpr bool planted = false;
 #endif
 
-enum Id { idDownload = 10, idStatus, idRegion, idRegionValue, idApply, idCancel, idPath, idOldCut, idList, idWide, idExport, idPanel, idReset, idKeep, idName, idNameValue };
+enum Id { idDownload = 10, idStatus, idRegion, idRegionValue, idApply, idCancel, idPath, idOldCut, idList, idWide, idExport, idPanel, idReset, idKeep, idName, idNameValue, idInk };
 
 UINT g_dpi = 96;
 HFONT g_font;
@@ -69,8 +69,26 @@ void fill(HWND w)
     const HWND panel = child(w, L"SamplePanel", L"", WS_CLIPCHILDREN, idPanel, s(16), s(200), s(454), planted ? 60 : s(60));
     child(panel, L"BUTTON", L"Reset everything", WS_TABSTOP, idReset, s(10), planted ? s(36) : s(16), s(140), s(24));
 
+    // bug: this control draws its text itself and keeps its width
+    child(w, L"SampleInk", L"Ink left: 40 percent", 0, idInk, s(330), s(150), planted ? 134 : s(140), s(20));
+
     child(w, L"BUTTON", L"More settings", WS_TABSTOP, idWide, s(330), s(350), s(140), s(28));
     child(w, L"BUTTON", L"Export", WS_TABSTOP, idExport, s(214), s(350), s(100), s(28));
+}
+
+LRESULT CALLBACK inkProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    if (message != WM_PAINT)
+        return DefWindowProcW(w, message, wParam, lParam);
+    PAINTSTRUCT p;
+    const HDC dc = BeginPaint(w, &p);
+    wchar_t text[64];
+    const int n = GetWindowTextW(w, text, 64);
+    SelectObject(dc, g_font);
+    SetBkMode(dc, TRANSPARENT);
+    TextOutW(dc, 0, scaled(2), text, n);
+    EndPaint(w, &p);
+    return 0;
 }
 
 INT_PTR CALLBACK exportDialog(HWND dialog, UINT message, WPARAM wParam, LPARAM)
@@ -122,6 +140,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     cls.lpfnWndProc = DefWindowProcW;
     cls.lpszClassName = L"SamplePanel";
     cls.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNSHADOW + 1);
+    RegisterClassW(&cls);
+    cls.lpfnWndProc = inkProc;
+    cls.lpszClassName = L"SampleInk";
+    cls.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     RegisterClassW(&cls);
 
     RECT r{0, 0, scaled(486), scaled(394)};
