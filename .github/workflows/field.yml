@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       cases:
-        description: "name|program or file name in the folder t|arguments|names to press separated by >, cases separated by ;"
+        description: "name|program or file name in the folder t|arguments|names to press separated by >|mode, cases separated by ;"
         required: true
       setup:
         description: PowerShell that fetches or builds the programs, run in the folder t
@@ -47,12 +47,13 @@ jobs:
         run: |
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
           foreach ($case in $env:CASES -split ';' | Where-Object { $_.Trim() }) {
-            $name, $program, $arguments, $press = $case.Trim() -split '\|'
+            $name, $program, $arguments, $press, $mode = $case.Trim() -split '\|'
             if (-not (Test-Path $program)) {
               $found = Get-ChildItem "t/$(Split-Path $program)" -Recurse -Filter (Split-Path $program -Leaf) -ErrorAction Ignore | Select-Object -First 1
               if ($found) { $program = $found.FullName }
             }
-            $options = @('--mode', $env:MODE, '--scales', $env:SCALES, '--pictures', "out/$name", '--keep', "out/$name", '--json', "out/$name/report.json")
+            if (-not $mode) { $mode = $env:MODE }
+            $options = @('--mode', $mode, '--scales', $env:SCALES, '--pictures', "out/$name", '--keep', "out/$name", '--json', "out/$name/report.json")
             foreach ($p in $press -split '>' | Where-Object { $_ }) { $options += '--press', $p }
             Write-Output "=== $name"
             & build/bin/rsscaled.exe @options -- $program @($arguments -split ' ' | Where-Object { $_ })
