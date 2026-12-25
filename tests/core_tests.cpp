@@ -211,6 +211,15 @@ void neighbours()
     field.style |= clipSiblings;
     CHECK(below.clean());
 
+    Scene lines;                                        // the end of the second line is blank
+    lines.label(3, "Region of\nprint", {10, 10, 90, 42}, 75, 32);
+    lines.s.drawn.back().lines = {{0, 0, 75, 16}, {0, 16, 30, 32}};
+    lines.add(4, "Edit", "", {60, 27, 160, 47});
+    CHECK(lines.clean());
+    lines.s.windows.back().frame.left -= 25;
+    CHECK(lines.only(Rule::coveredText));
+    CHECK(lines.problems()[0].message == "5x15 of it is under Edit");
+
     Scene edge;                                         // two pixels of the last letter
     edge.label(3, "Region", {10, 10, 80, 26}, 65);
     edge.add(4, "Edit", "", {73, 10, 160, 30});
