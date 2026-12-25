@@ -371,7 +371,8 @@ void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const 
 }
 
 // TextOut and ExtTextOut draw one line at a point. Only a clip rectangle or the window itself cuts it.
-void noteLine(HDC dc, int x, int y, UINT options, const RECT* clip, const std::wstring& text, const INT* advance)
+// The caption is the text as the program gave it, when that has marks for a shortcut letter.
+void noteLine(HDC dc, int x, int y, UINT options, const RECT* clip, const std::wstring& text, const INT* advance, const std::wstring& caption = {})
 {
     if (t_inside || (options & (ETO_GLYPH_INDEX | ETO_PDY)) || text.size() > 4000
         || std::all_of(text.begin(), text.end(), [](wchar_t c) { return c == L' '; }))
@@ -403,7 +404,8 @@ void noteLine(HDC dc, int x, int y, UINT options, const RECT* clip, const std::w
     const auto letters = lettersOf(dc, text, at, size.cx, metrics, advance);
     shrinkToLetters(dc, text, metrics, ink);
     const bool clipped = clip && (options & ETO_CLIPPED);
-    DrawnText d{window, clipped ? *clip : ink, ink, static_cast<UINT>(clipped ? DT_SINGLELINE : DT_SINGLELINE | DT_NOCLIP), false, text, letters};
+    DrawnText d{window, clipped ? *clip : ink, ink, static_cast<UINT>(clipped ? DT_SINGLELINE : DT_SINGLELINE | DT_NOCLIP), false,
+        caption.empty() ? text : caption, letters};
     place(dc, d);
     keep(std::move(d));
 }
@@ -634,7 +636,7 @@ BOOL WINAPI watchDrawStateW(HDC dc, HBRUSH brush, DRAWSTATEPROC draw, LPARAM dat
     const UINT type = flags & 0xF;
     if (type == DST_TEXT || type == DST_PREFIXTEXT) {
         const std::wstring text = wide(reinterpret_cast<const wchar_t*>(data), size ? static_cast<int>(size) : -1);
-        noteLine(dc, x, y, 0, nullptr, withoutMarks(text, type == DST_TEXT ? DT_NOPREFIX : 0), nullptr);
+        noteLine(dc, x, y, 0, nullptr, withoutMarks(text, type == DST_TEXT ? DT_NOPREFIX : 0), nullptr, text);
         const Inside inside;
         return realDrawStateW(dc, brush, draw, data, size, x, y, cx, cy, flags);
     }
