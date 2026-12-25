@@ -1,0 +1,70 @@
+// The Windows Forms counterpart of sample.cpp. Written for the C# 5 compiler that comes with Windows.
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+
+class SampleForm : Form
+{
+    static T Put<T>(Control parent, T control, string text, int x, int y, int w, int h) where T : Control
+    {
+        control.Text = text;
+        control.SetBounds(x, y, w, h);
+        parent.Controls.Add(control);
+        return control;
+    }
+
+    SampleForm()
+    {
+        SuspendLayout();
+        Text = "Backup settings";
+        Font = new Font("Segoe UI", 9f);
+        AutoScaleDimensions = new SizeF(96f, 96f);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        ClientSize = new Size(480, 260);
+
+        Put(this, new Label(), "Folder", 16, 18, 90, 20);
+        Put(this, new TextBox(), "D:\\Backup", 116, 14, 200, 24);
+        Put(this, new CheckBox(), "Run every evening", 16, 50, 200, 24);
+
+        // Correct in both: a see-through label repaints the form behind it.
+        Label clear = Put(this, new Label(), "Last run: yesterday", 16, 84, 200, 20);
+        clear.BackColor = Color.Transparent;
+
+        // Correct in both: the text may end with "...".
+        Label shortened = Put(this, new Label(), "D:\\Backup\\2026\\December\\a very long name for one single file.zip", 16, 112, 220, 20);
+        shortened.AutoEllipsis = true;
+
+        TabControl tabs = Put(this, new TabControl(), "", 16, 140, 300, 100);
+        TabPage first = new TabPage("Files"), second = new TabPage("Schedule");
+        tabs.TabPages.Add(first);
+        tabs.TabPages.Add(second);
+        Put(first, new Label(), "Everything is copied.", 10, 14, 200, 20);
+        // bug: the row is one line high, the text needs two
+        Put(second, new Label(), "Starts when the computer has been idle for ten minutes", 10, 14, Planted ? 190 : 270, Planted ? 34 : 50);
+
+        ResumeLayout(false);
+        PerformLayout();
+    }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        // bug: a control that is added after the form was scaled has to be scaled by hand
+        float f = Planted ? 1f : CurrentAutoScaleDimensions.Width / 96f;
+        Put(this, new Button(), "Back up now", (int)(340 * CurrentAutoScaleDimensions.Width / 96f), (int)(14 * f), (int)(84 * f), (int)(26 * f));
+    }
+
+#if PLANTED
+    const bool Planted = true;
+#else
+    const bool Planted = false;
+#endif
+
+    [STAThread]
+    static void Main()
+    {
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        Application.Run(new SampleForm());
+    }
+}

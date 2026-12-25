@@ -1,0 +1,140 @@
+// A small settings window. With PLANTED it has the usual mistakes, each marked "bug".
+// Without it the same window is laid out correctly, and nothing may be reported.
+#include <windows.h>
+#include <commctrl.h>
+
+#include <initializer_list>
+
+namespace {
+
+#ifdef PLANTED
+constexpr bool planted = true;
+#else
+constexpr bool planted = false;
+#endif
+
+enum Id { idDownload = 10, idStatus, idRegion, idRegionValue, idApply, idCancel, idPath, idOldCut, idList, idWide, idExport, idPanel, idReset, idKeep, idName, idNameValue };
+
+UINT g_dpi = 96;
+HFONT g_font;
+HINSTANCE g_instance;
+
+int scaled(int pixels) { return MulDiv(pixels, static_cast<int>(g_dpi), 96); }
+
+HWND child(HWND parent, const wchar_t* cls, const wchar_t* text, DWORD style, int id, int x, int y, int w, int h, DWORD exStyle = 0)
+{
+    const HWND c = CreateWindowExW(exStyle, cls, text, WS_CHILD | WS_VISIBLE | style, x, y, w, h, parent,
+        reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), g_instance, nullptr);
+    SendMessageW(c, WM_SETFONT, reinterpret_cast<WPARAM>(g_font), TRUE);
+    return c;
+}
+
+void fill(HWND w)
+{
+    const auto s = scaled;
+    // Later controls are below earlier ones, as in every window.
+    child(w, L"STATIC", L"Name:", 0, idName, s(16), s(16), s(80), s(20));
+    child(w, L"EDIT", L"Office printer", WS_BORDER | WS_TABSTOP, idNameValue, s(110), s(14), s(200), s(24));
+
+    // bug: the button keeps its size in pixels while its text grows
+    child(w, L"BUTTON", L"Download && restart", WS_TABSTOP, idDownload, s(330), s(12), planted ? 140 : s(140), s(28));
+
+    // bug: the row is as high as one line at 100%
+    child(w, L"STATIC", L"Last check: today at 14:32", 0, idStatus, s(16), s(52), s(290), planted ? 16 : s(20));
+
+    // bug: the field stays where it was at 100% and covers the longer label
+    child(w, L"EDIT", L"Northern Europe", WS_BORDER | WS_TABSTOP, idRegionValue, planted ? 110 : s(110), s(80), s(200), s(24));
+    child(w, L"STATIC", L"Printing region", WS_CLIPSIBLINGS, idRegion, s(16), s(84), s(90), s(20));
+
+    child(w, L"BUTTON", L"Keep a copy of the old settings", BS_AUTOCHECKBOX | WS_TABSTOP, idKeep, s(16), s(114), s(260), s(22));
+
+    // bug: the second button does not move away from the first
+    child(w, L"BUTTON", L"Cancel", WS_TABSTOP | WS_CLIPSIBLINGS, idCancel, planted ? 114 : s(114), s(350), s(90), s(28));
+    child(w, L"BUTTON", L"Apply", WS_TABSTOP | WS_CLIPSIBLINGS, idApply, s(16), s(350), s(90), s(28));
+
+    // Correct in both: the program asks for "..." itself.
+    child(w, L"STATIC", L"C:\\Users\\Public\\Documents\\Printers\\Archive\\2026\\settings for the office printer.ini", SS_PATHELLIPSIS, idPath,
+        s(16), s(144), s(294), s(20));
+
+    // bug, but already there at 100%
+    if (planted)
+        child(w, L"STATIC", L"This line is cut at every scale", SS_LEFTNOWORDWRAP, idOldCut, s(16), s(172), s(110), s(20));
+
+    // Correct in both: a list may show less than it holds.
+    const HWND list = child(w, L"LISTBOX", L"", WS_BORDER | WS_VSCROLL | WS_TABSTOP | LBS_NOINTEGRALHEIGHT, idList, s(330), s(52), s(140), s(90));
+    for (const wchar_t* item : {L"A4, both sides, black and white", L"A4, one side", L"A3", L"Letter", L"Legal", L"Envelope", L"Label"})
+        SendMessageW(list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(item));
+
+    // bug: the container keeps its height and the button in it does not fit any more
+    const HWND panel = child(w, L"SamplePanel", L"", WS_CLIPCHILDREN, idPanel, s(16), s(200), s(454), planted ? 60 : s(60));
+    child(panel, L"BUTTON", L"Reset everything", WS_TABSTOP, idReset, s(10), planted ? s(36) : s(16), s(140), s(24));
+
+    child(w, L"BUTTON", L"More settings", WS_TABSTOP, idWide, s(330), s(350), s(140), s(28));
+    child(w, L"BUTTON", L"Export", WS_TABSTOP, idExport, s(214), s(350), s(100), s(28));
+}
+
+INT_PTR CALLBACK exportDialog(HWND dialog, UINT message, WPARAM wParam, LPARAM)
+{
+    if (message == WM_COMMAND && LOWORD(wParam) == IDCANCEL)
+        DestroyWindow(dialog);
+    return message == WM_INITDIALOG;
+}
+
+void openWide(HWND owner)
+{
+    // bug: 150% of 740 is more than a 1080 pixel screen has
+    const int w = scaled(planted ? 1000 : 900), h = scaled(planted ? 740 : 560);
+    const HWND window = CreateWindowExW(0, L"SampleWindow", L"More settings", WS_OVERLAPPEDWINDOW, 0, 0, w, h, owner, nullptr, g_instance, nullptr);
+    child(window, L"STATIC", L"Nothing to set here yet.", 0, 0, scaled(16), scaled(16), scaled(300), scaled(20));
+    ShowWindow(window, SW_SHOW);
+}
+
+LRESULT CALLBACK windowProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    if (message == WM_COMMAND && LOWORD(wParam) == idWide)
+        openWide(w);
+    if (message == WM_COMMAND && LOWORD(wParam) == idExport)
+        ShowWindow(CreateDialogParamW(g_instance, MAKEINTRESOURCEW(100), w, exportDialog, 0), SW_SHOW);
+    if (message == WM_DESTROY && !GetWindow(w, GW_OWNER))
+        PostQuitMessage(0);
+    return DefWindowProcW(w, message, wParam, lParam);
+}
+
+} // namespace
+
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
+{
+    g_instance = instance;
+    InitCommonControls();
+    g_dpi = GetDpiForSystem();
+    NONCLIENTMETRICSW metrics{};
+    metrics.cbSize = sizeof metrics;
+    SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof metrics, &metrics, 0, g_dpi);
+    g_font = CreateFontIndirectW(&metrics.lfMessageFont);
+
+    WNDCLASSW cls{};
+    cls.lpfnWndProc = windowProc;
+    cls.hInstance = instance;
+    cls.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    cls.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
+    cls.lpszClassName = L"SampleWindow";
+    RegisterClassW(&cls);
+    cls.lpfnWndProc = DefWindowProcW;
+    cls.lpszClassName = L"SamplePanel";
+    cls.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNSHADOW + 1);
+    RegisterClassW(&cls);
+
+    RECT r{0, 0, scaled(486), scaled(394)};
+    AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, g_dpi);
+    const HWND window = CreateWindowExW(0, L"SampleWindow", L"Printer settings", WS_OVERLAPPEDWINDOW, 40, 40, r.right - r.left, r.bottom - r.top,
+        nullptr, nullptr, instance, nullptr);
+    fill(window);
+    ShowWindow(window, SW_SHOW);
+
+    MSG message;
+    while (GetMessageW(&message, nullptr, 0, 0) > 0) {
+        TranslateMessage(&message);
+        DispatchMessageW(&message);
+    }
+    return 0;
+}

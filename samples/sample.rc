@@ -1,0 +1,16 @@
+#include <windows.h>
+
+1 24 "sample.manifest"
+
+100 DIALOGEX 0, 0, 220, 96
+STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Export"
+FONT 9, "Segoe UI", 400, 0, 0
+BEGIN
+    LTEXT           "Format:", 101, 8, 10, 50, 9
+    LTEXT           "Comma separated values", 102, 62, 10, 120, 9
+    AUTOCHECKBOX    "Write the column names first", 103, 8, 28, 160, 10
+    AUTOCHECKBOX    "Open the folder afterwards", 104, 8, 42, 160, 10
+    DEFPUSHBUTTON   "Export now", 105, 104, 74, 52, 14
+    PUSHBUTTON      "Close", 2, 160, 74, 52, 14
+END
