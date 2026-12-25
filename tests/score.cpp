@@ -89,7 +89,7 @@ int main(int argc, char** argv)
                 others.insert(std::string(ruleName(f.rule)) + " \"" + f.text + "\" " + f.control + ": " + f.message);
     }
     for (const Planted& p : planted) {
-        const bool real = p.kind == "overlap" || p.kind == "outside-control" ? p.lost > 2 : p.lost > 2 && p.lost * 200 > p.ink;
+        const bool real = p.lost > 2;
         std::string rules;
         for (const std::string& r : p.rules)
             rules += (rules.empty() ? "" : ",") + r;
