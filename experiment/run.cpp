@@ -7,16 +7,18 @@
 #include <cstdio>
 #include <string>
 #include <map>
-static int g_n,g_named,g_off; static std::map<int,int> g_types;
-static void walk(IUIAutomationTreeWalker*w,IUIAutomationElement*e,int depth){
-  if(depth>25||g_n>3000)return; ++g_n; BSTR b=nullptr; if(SUCCEEDED(e->get_CurrentName(&b))&&b){if(SysStringLen(b))++g_named;SysFreeString(b);}
-  CONTROLTYPEID t=0;e->get_CurrentControlType(&t);g_types[t]++; BOOL o=0;e->get_CurrentIsOffscreen(&o);g_off+=!!o;
+static FILE*g_out; static int g_n,g_named,g_off; static std::map<int,int> g_types;
+static void walk(IUIAutomationTreeWalker*w,IUIAutomationElement*e,int depth,std::string path){
+  if(depth>25||g_n>3000)return; ++g_n; BSTR b=nullptr; if(SUCCEEDED(e->get_CurrentName(&b))&&b){if(SysStringLen(b))++g_named;}
+  CONTROLTYPEID t=0;e->get_CurrentControlType(&t);g_types[t]++; BOOL o=0;e->get_CurrentIsOffscreen(&o);g_off+=!!o; RECT r{};e->get_CurrentBoundingRectangle(&r);
+  if(g_out){std::string n;for(UINT i=0;b&&i<SysStringLen(b)&&i<60;i++)n+=b[i]<32||b[i]>126?'?':(char)b[i];fprintf(g_out,"%s\t%d\t%d\t%ld\t%ld\t%ld\t%ld\t%s\n",path.c_str(),(int)t,!!o,r.left,r.top,r.right,r.bottom,n.empty()?"-":n.c_str());} SysFreeString(b); int kid=0;
   IUIAutomationElement*k=nullptr; w->GetFirstChildElement(e,&k);
-  while(k){walk(w,k,depth+1);IUIAutomationElement*n=nullptr;w->GetNextSiblingElement(k,&n);k->Release();k=n;}}
+  while(k){walk(w,k,depth+1,path+"/"+std::to_string(kid++));IUIAutomationElement*n=nullptr;w->GetNextSiblingElement(k,&n);k->Release();k=n;}}
 static DWORD WINAPI uia(void*arg){ DWORD pid=(DWORD)(UINT_PTR)arg; CoInitializeEx(0,COINIT_MULTITHREADED);IUIAutomation*a=nullptr;CoCreateInstance(__uuidof(CUIAutomation),0,CLSCTX_INPROC_SERVER,__uuidof(IUIAutomation),(void**)&a);if(!a)return 1;
- IUIAutomationTreeWalker*w=nullptr;a->get_ControlViewWalker(&w);struct A{DWORD p;IUIAutomation*a;IUIAutomationTreeWalker*w;}q{pid,a,w};
- EnumWindows([](HWND h,LPARAM l)->BOOL{auto q=(A*)l;DWORD p;GetWindowThreadProcessId(h,&p);if(p==q->p&&IsWindowVisible(h)){IUIAutomationElement*r=nullptr;if(SUCCEEDED(q->a->ElementFromHandle(h,&r))&&r){walk(q->w,r,0);r->Release();}}return TRUE;},(LPARAM)&q);
- return 0;}
+ IUIAutomationTreeWalker*w=nullptr;a->get_ControlViewWalker(&w);struct A{DWORD p;IUIAutomation*a;IUIAutomationTreeWalker*w;int i;}q{pid,a,w,0};
+ wchar_t out[MAX_PATH+8]=L"";GetEnvironmentVariableW(L"RSS_OUT",out,MAX_PATH);wcscat(out,L".uia");g_out=_wfopen(out,L"wb");
+ EnumWindows([](HWND h,LPARAM l)->BOOL{auto q=(A*)l;DWORD p;GetWindowThreadProcessId(h,&p);if(p==q->p&&IsWindowVisible(h)){IUIAutomationElement*r=nullptr;if(SUCCEEDED(q->a->ElementFromHandle(h,&r))&&r){walk(q->w,r,0,std::to_string(q->i++));r->Release();}}return TRUE;},(LPARAM)&q);
+ if(g_out)fclose(g_out);return 0;}
 int wmain(int c,wchar_t**v){ if(c<3)return 2; SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
  // A stuck accessibility provider must not hold up the whole job.
  CloseHandle(CreateThread(0,0,[](void*w)->DWORD{Sleep((DWORD)(UINT_PTR)w+45000);TerminateProcess(GetCurrentProcess(),3);return 0;},(void*)(UINT_PTR)_wtoi(v[1]),0,0));

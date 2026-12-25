@@ -1,4 +1,5 @@
 // compare geometry <a> <b>   how closely two dumps agree
+// compare uia <a> <b>        the same for what UI Automation reports
 // compare findings <base> <scaled>   layout problems that the scaled run has and the base run does not
 #include <algorithm>
 #include <cstdio>
@@ -28,7 +29,11 @@ static std::vector<F> rules(const D&d){auto k=keys(d);std::vector<F>f;char b[256
     if(p&&w.cls!="tooltips_class32"&&!(st&&w.txt.empty())&&!(p->st&0x300000)&&!in(p->cls,{"combobox","comboboxex32","rebarwindow32","toolbarwindow32","syspager","mdiclient","syslistview32"})){int o=std::max({p->r[0]-w.r[0],p->r[1]-w.r[1],w.r[2]-p->r[2],w.r[3]-p->r[3]});if(o>2){snprintf(b,sizeof b,"%dpx outside its parent",o);f.push_back({"outside",k[w.h],&w,b});}}
     if(!p&&!(w.st&0x01000000)){int o=std::max(w.r[2]-d.work[2],w.r[3]-d.work[3]);if(o>8){snprintf(b,sizeof b,"window %dx%d runs %dpx past the %dx%d work area",w.r[2]-w.r[0],w.r[3]-w.r[1],o,d.work[2],d.work[3]);f.push_back({"offscreen",k[w.h],&w,b});}}}
   return f;}
-int main(int c,char**v){if(c<4)return 2;D a=load(v[2]),b=load(v[3]);auto ka=keys(a),kb=keys(b);if(a.w.empty()||b.w.empty()){printf("  no data (%zu, %zu windows)\n",a.w.size(),b.w.size());return 2;}
+struct U{int type,off,r[4];std::string name;};
+static std::map<std::string,U> loadUia(const char*p){std::map<std::string,U>m;std::ifstream f(p);std::string l;while(std::getline(f,l)){std::stringstream s(l);std::string k,n;U u{};std::getline(s,k,'\t');s>>u.type>>u.off>>u.r[0]>>u.r[1]>>u.r[2]>>u.r[3];s.ignore();std::getline(s,u.name);m[k]=u;}return m;}
+static int uia(const char*a,const char*b){auto x=loadUia(a),y=loadUia(b);int n=0,same=0,big=0,grew=0;std::vector<std::string>ex;for(auto&[k,u]:x){auto i=y.find(k);if(i==y.end()||i->second.type!=u.type)continue;auto&w=i->second;int uw=u.r[2]-u.r[0],uh=u.r[3]-u.r[1],ww=w.r[2]-w.r[0],wh=w.r[3]-w.r[1];if(uw<1||ww<1)continue;++n;int e=std::max(abs(uw-ww),abs(uh-wh));same+=e<=2;big=std::max(big,e);grew+=wh>uh;if(e>2&&ex.size()<6){char s[200];snprintf(s,sizeof s,"    type %d \"%.30s\" %dx%d vs %dx%d\n",u.type,u.name.c_str(),uw,uh,ww,wh);ex.push_back(s);}}
+  printf("  %zu vs %zu elements, size within 2px: %d/%d (max %d), taller in the second: %d\n",x.size(),y.size(),same,n,big,grew);for(auto&s:ex)printf("%s",s.c_str());if(x.size()<12)for(auto&[k,u]:x)printf("    %s\n",u.name.c_str());return 0;}
+int main(int c,char**v){if(c<4)return 2;if(std::string(v[1])=="uia")return uia(v[2],v[3]);D a=load(v[2]),b=load(v[3]);auto ka=keys(a),kb=keys(b);if(a.w.empty()||b.w.empty()){printf("  no data (%zu, %zu windows)\n",a.w.size(),b.w.size());return 2;}
   if(std::string(v[1])=="geometry"){std::map<std::string,const W*>m;for(auto&w:b.w)m[kb[w.h]]=&w;int n=0,same=0,big=0,nt=0,ts=0,tb=0;std::vector<std::string>ex;
     for(auto&w:a.w){auto i=m.find(ka[w.h]);if(i==m.end()||!shown(a,w)||!shown(b,*i->second))continue;auto&x=*i->second;++n;int e=std::max(abs((w.r[2]-w.r[0])-(x.r[2]-x.r[0])),abs((w.r[3]-w.r[1])-(x.r[3]-x.r[1])));same+=e<=2;big=std::max(big,e);if(e>2&&ex.size()<4){char s[200];snprintf(s,sizeof s,"    %s#%d \"%.24s\" %dx%d vs %dx%d\n",w.cls.c_str(),w.id,w.txt.c_str(),w.r[2]-w.r[0],w.r[3]-w.r[1],x.r[2]-x.r[0],x.r[3]-x.r[1]);ex.push_back(s);}
       if(w.txt==x.txt&&!w.txt.empty()&&w.nw>=0){++nt;int q=std::max(abs(w.nw-x.nw),abs(w.nh-x.nh));ts+=q<=2;tb=std::max(tb,q);}}
