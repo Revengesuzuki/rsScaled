@@ -2,6 +2,12 @@
 
 #include "hook.h"
 
+#ifdef _WIN64
+#include "hde64.h"
+#else
+#include "hde32.h"
+#endif
+
 #include <algorithm>
 #include <climits>
 #include <cmath>
@@ -23,6 +29,12 @@ struct Painting {
     long since;     // texts with a lower number are from before
 };
 thread_local std::vector<Painting> t_painting;
+// DrawState that calls back for the drawing, sometimes with a bitmap that it copies to the window later
+struct DrawingState {
+    HWND window;
+    POINT origin;   // client coordinates of the place that is 0,0 for the callback
+};
+thread_local DrawingState t_state{};
 thread_local int t_inside = 0;              // DrawText calls itself through other exports
 
 decltype(&BeginPaint) realBeginPaint;
@@ -35,6 +47,11 @@ decltype(&ExtTextOutW) realExtTextOutW;
 decltype(&ExtTextOutA) realExtTextOutA;
 decltype(&TextOutW) realTextOutW;
 decltype(&TextOutA) realTextOutA;
+decltype(&DrawStateW) realDrawStateW;
+
+// What the DrawText functions of Windows have in common. The labels and buttons of user32 call it without them.
+using DrawTextCall = int __fastcall(HDC, LPCWSTR, int, LPRECT, UINT, LPDRAWTEXTPARAMS, UINT);
+DrawTextCall* realDrawTextCall;
 
 struct Inside {
     Inside() { ++t_inside; }
@@ -243,6 +260,14 @@ void place(HDC dc, DrawnText& d)
         d.placed = true;
         return;
     }
+    if (t_state.window) {
+        const auto move = [](RECT& r) { OffsetRect(&r, t_state.origin.x, t_state.origin.y); };
+        move(d.room);
+        move(d.ink);
+        std::for_each(d.boxes.begin(), d.boxes.end(), move);
+        d.placed = true;
+        return;
+    }
     // A back buffer as large as the client area uses the same coordinates. A smaller one could belong anywhere.
     BITMAP b{};
     RECT client{};
@@ -252,8 +277,9 @@ void place(HDC dc, DrawnText& d)
 
 HWND windowOf(HDC dc)
 {
-    const HWND window = WindowFromDC(dc);
-    return window || t_painting.empty() ? window : t_painting.back().window;
+    if (const HWND window = WindowFromDC(dc))
+        return window;
+    return t_state.window ? t_state.window : t_painting.empty() ? nullptr : t_painting.back().window;
 }
 
 // Two texts that lie on each other in the same rectangle cannot be read, so the later one has taken the place of the other.
@@ -596,10 +622,71 @@ BOOL WINAPI watchTextOutA(HDC dc, int x, int y, LPCSTR s, int n)
     return realTextOutA(dc, x, y, s, n);
 }
 
+int __fastcall watchDrawTextCall(HDC dc, LPCWSTR s, int n, LPRECT r, UINT f, LPDRAWTEXTPARAMS p, UINT charset)
+{
+    note(dc, wide(s, n), r, f, p);
+    const Inside inside;
+    return realDrawTextCall(dc, s, n, r, f, p, charset);
+}
+
+BOOL WINAPI watchDrawStateW(HDC dc, HBRUSH brush, DRAWSTATEPROC draw, LPARAM data, WPARAM size, int x, int y, int cx, int cy, UINT flags)
+{
+    const UINT type = flags & 0xF;
+    if (type == DST_TEXT || type == DST_PREFIXTEXT) {
+        const std::wstring text = wide(reinterpret_cast<const wchar_t*>(data), size ? static_cast<int>(size) : -1);
+        noteLine(dc, x, y, 0, nullptr, withoutMarks(text, type == DST_TEXT ? DT_NOPREFIX : 0), nullptr);
+        const Inside inside;
+        return realDrawStateW(dc, brush, draw, data, size, x, y, cx, cy, flags);
+    }
+    const DrawingState before = t_state;
+    if (const HWND window = WindowFromDC(dc)) {
+        POINT at{x, y}, origin{};
+        LPtoDP(dc, &at, 1);
+        GetDCOrgEx(dc, &origin);
+        t_state = {window, {origin.x + at.x, origin.y + at.y}};
+        ScreenToClient(window, &t_state.origin);
+    }
+    const BOOL done = realDrawStateW(dc, brush, draw, data, size, x, y, cx, cy, flags);
+    t_state = before;
+    return done;
+}
+
+// The functions that this one calls directly, in the order of the code. Nothing when the code has an unknown form.
+std::vector<void*> callsOf(void* function)
+{
+    std::vector<void*> calls;
+    auto* at = static_cast<unsigned char*>(function);
+    for (const auto* end = at + 400; at && at < end;) {
+#ifdef _WIN64
+        hde64s code;
+        hde64_disasm(at, &code);
+#else
+        hde32s code;
+        hde32_disasm(at, &code);
+#endif
+        if (code.flags & F_ERROR)
+            return {};
+        at += code.len;
+        if (code.opcode == 0xE8)
+            calls.push_back(at + static_cast<int>(code.imm.imm32));
+        if (code.opcode == 0xC2 || code.opcode == 0xC3)
+            break;
+    }
+    return calls;
+}
+
+// DrawTextExW does nothing but call the function that all of them share, and DrawTextW calls it too.
+void* drawTextCall()
+{
+    const auto one = callsOf(exported(L"user32", "DrawTextExW")), other = callsOf(exported(L"user32", "DrawTextW"));
+    return one.size() == 1 && std::find(other.begin(), other.end(), one[0]) != other.end() ? one[0] : nullptr;
+}
+
 } // namespace
 
 void watchDrawing()
 {
+    void* const shared = drawTextCall();    // read before the hooks change the code
     hook(L"user32", "BeginPaint", &watchBeginPaint, realBeginPaint);
     hook(L"user32", "EndPaint", &watchEndPaint, realEndPaint);
     // The others measure with this one, so it has to be there first.
@@ -612,6 +699,8 @@ void watchDrawing()
     hook(L"gdi32", "ExtTextOutA", &watchExtTextOutA, realExtTextOutA);
     hook(L"gdi32", "TextOutW", &watchTextOutW, realTextOutW);
     hook(L"gdi32", "TextOutA", &watchTextOutA, realTextOutA);
+    hook(L"user32", "DrawStateW", &watchDrawStateW, realDrawStateW);
+    hookAt(shared, &watchDrawTextCall, realDrawTextCall);
 }
 
 void watchGdiPlus()

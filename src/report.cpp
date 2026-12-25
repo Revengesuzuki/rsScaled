@@ -152,6 +152,7 @@ std::string textReport(const Report& r)
                 out << "    text not checked in " << brief(w, 160) << '\n';
             writeNames(out, "not checked, the fake scale did not reach them: ", state.coverage.unscaled);
             writeNames(out, "not checked, nobody saw them being drawn: ", state.coverage.unseen);
+            writeNames(out, "not checked, outside the visible part of their container: ", state.coverage.hidden);
         }
     }
     out << "\nresult: " << resultName(exitCode(r)) << '\n';
@@ -183,6 +184,8 @@ std::string jsonReport(const Report& r)
             writeJson(out, state.coverage.unscaled);
             out << ",\n          \"notSeen\": ";
             writeJson(out, state.coverage.unseen);
+            out << ",\n          \"notInView\": ";
+            writeJson(out, state.coverage.hidden);
             out << "\n        }";
             comma = ",\n";
         }
