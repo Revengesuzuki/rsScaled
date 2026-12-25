@@ -1,4 +1,4 @@
-# Runs the four sample programs, each built for 64 and for 32 bits, and compares the result with the bugs that are planted in them.
+# Runs the sample programs, each built for 64 and for 32 bits, and compares the result with the bugs that are planted in them.
 # samples.ps1 -Bin build\bin -Mode real -Out out
 param([string]$Bin, [string]$Mode = 'fake', [int]$Scale = 150, [string]$Out = 'out')
 
@@ -12,6 +12,9 @@ $expected = @{
     'forms-clean'    = @()
     'forms-planted'  = @('cut-text: Back up now', 'cut-text: Free space: 212 GB', 'cut-text: Starts when the computer has been idle for ten minutes')
 }
+# The same program with the controls that Windows had before the visual styles
+$expected['sample-old-clean'] = $expected['sample-clean']
+$expected['sample-old-planted'] = $expected['sample-planted']
 $press = @{ sample = @('More settings', 'Export'); forms = @('Schedule') }
 $bad = 0
 foreach ($name in $expected.Keys | Sort-Object | ForEach-Object { $_, "${_}32" }) {
@@ -31,6 +34,8 @@ foreach ($name in $expected.Keys | Sort-Object | ForEach-Object { $_, "${_}32" }
         }
         # A fake run has to reach every text of these programs.
         $found += @($report.scales.states.notScaled | Where-Object { $_ } | ForEach-Object { "not scaled: $_" })
+        # Every label and button of these programs can be seen being drawn.
+        $found += @($report.scales.states.notSeen | Where-Object { $_ } | ForEach-Object { "not seen: $_" })
     }
     $want = $expected[$name -replace '32$']
     $wantCode = if ($want.Count) { 1 } else { 0 }

@@ -501,6 +501,14 @@ void seen()
     const Coverage c = coverage(s.s);
     CHECK(c.texts == 1 && c.notChecked.empty());
     CHECK(c.unseen.size() == 1 && c.unseen[0] == "Painted some other way");
+
+    // Nobody can see what is scrolled out of a panel, so it was not painted some other way.
+    s.add(4, "Panel", "", {10, 100, 210, 200}, 1, scrollBar);
+    s.add(5, "Static", "Further down", {0, 120, 100, 136}, 4);
+    s.add(6, "Static", "Half in view", {0, 92, 100, 108}, 4);
+    const Coverage scrolled = coverage(s.s);
+    CHECK(scrolled.unseen.size() == 2 && scrolled.unseen[1] == "Half in view");
+    CHECK(scrolled.hidden.size() == 1 && scrolled.hidden[0] == "Further down");
 }
 
 void commandLine()
