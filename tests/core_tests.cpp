@@ -111,6 +111,8 @@ void cutText()
     dots.add(2, "Static", "a long path", {10, 10, 110, 26});
     dots.draw(2, "a long path", {0, 0, 100, 16}, {0, 0, 200, 16}, singleLine | endEllipsis);
     CHECK(dots.only(Rule::shortened));
+    dots.s.drawn.back().ink = {0, 0, 90, 20};           // the dots do not bring the lower part back
+    CHECK(dots.only(Rule::cutText));
 
     // The rectangle of the call is small, but the program asked Windows not to cut at it.
     Scene unclipped;
@@ -161,6 +163,9 @@ void containers()
     button.add(2, "Panel", "", {10, 10, 210, 60});
     button.add(3, "Button", "Go", {10, 45, 110, 75}, 2);
     CHECK(button.only(Rule::outside));
+    button.s.windows.back().frame.bottom -= 22;         // now it is 3 px too low
+    CHECK(button.clean());
+    button.s.windows.back().frame.bottom += 22;
     button.draw(3, "Go", {0, 0, 100, 30}, {40, 7, 60, 23});
     CHECK(button.only(Rule::cutText));  // reported once, by its text
 }

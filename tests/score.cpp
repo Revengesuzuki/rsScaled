@@ -76,7 +76,7 @@ int main(int argc, char** argv)
             if (f.left != p.after.left || f.top != p.after.top || f.right != p.after.right || f.bottom != p.after.bottom)
                 continue;       // the program put it back
             p.seen = true;
-            const std::string key = keys.at(p.window), partner = p.partner ? keys.at(p.partner) : std::string();
+            const std::string key = keys.at(p.window), partner = keys.contains(p.partner) ? keys.at(p.partner) : std::string();
             known.insert(key);
             known.insert(partner);
             for (const auto* list : {&v.problems, &v.before, &v.notes})
