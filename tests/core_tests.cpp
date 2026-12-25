@@ -1,0 +1,377 @@
+// Tests for everything that does not need Windows. No framework: a failed check prints its line.
+#include "options.h"
+#include "report.h"
+#include "rules.h"
+#include "snapshot.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <sstream>
+
+namespace {
+
+int failures = 0;
+
+void check(bool good, const char* what, int line)
+{
+    if (good)
+        return;
+    std::printf("line %d: %s\n", line, what);
+    ++failures;
+}
+
+#define CHECK(condition) check(condition, #condition, __LINE__)
+
+constexpr std::uint32_t child = 0x40000000, scrollBar = 0x00200000, groupBox = 7;
+constexpr std::uint32_t singleLine = 0x20, noClip = 0x100, endEllipsis = 0x8000;
+
+// Builds snapshots by hand. The main window is 600x400 at 100,100 and its client area starts at 108,130.
+class Scene {
+public:
+    Scene()
+    {
+        s.work = {0, 0, 1920, 1032};
+        s.screen = {0, 0, 1920, 1080};
+        Window w;
+        w.handle = 1;
+        w.visible = true;
+        w.frame = {100, 100, 700, 500};
+        w.client = {108, 130, 692, 492};
+        w.awareness = Awareness::perMonitor;
+        w.className = "Main";
+        w.text = "Main window";
+        s.windows.push_back(w);
+        s.index();
+    }
+
+    Window& add(std::uint64_t handle, const char* cls, const char* text, Rect r, std::uint64_t parent = 1, std::uint32_t style = 0)
+    {
+        const Window p = *s.find(parent);
+        Window w;
+        w.handle = handle;
+        w.parent = parent;
+        w.id = static_cast<int>(handle);
+        w.style = child | style;
+        w.visible = true;
+        w.frame = w.client = r.moved(p.client.left, p.client.top);
+        w.awareness = p.awareness;
+        w.className = cls;
+        w.text = text;
+        s.windows.push_back(w);
+        s.index();
+        return s.windows.back();
+    }
+
+    void draw(std::uint64_t handle, const char* text, Rect room, Rect ink, std::uint32_t flags = singleLine)
+    {
+        s.drawn.push_back({handle, room, ink, 16, flags, true, text});
+    }
+
+    // A label whose text is drawn into its whole client area.
+    void label(std::uint64_t handle, const char* text, Rect r, int needWidth, int needHeight = 16, std::uint64_t parent = 1)
+    {
+        add(handle, "Static", text, r, parent);
+        draw(handle, text, {0, 0, r.width(), r.height()}, {0, 0, needWidth, needHeight});
+    }
+
+    std::vector<Finding> problems() const { return findProblems(s); }
+    bool clean() const { return problems().empty(); }
+    bool only(Rule rule) const
+    {
+        const auto f = problems();
+        return f.size() == 1 && f[0].rule == rule;
+    }
+
+    Snapshot s;
+};
+
+void cutText()
+{
+    Scene fits;
+    fits.label(2, "Name", {10, 10, 110, 26}, 101);      // one pixel is rounding
+    CHECK(fits.clean());
+
+    Scene wide;
+    wide.label(2, "Name", {10, 10, 110, 26}, 120);
+    CHECK(wide.only(Rule::cutText));
+    CHECK(wide.problems()[0].message == "needs 120x16, has 100x16");
+    CHECK(wide.problems()[0].window == "Main window");
+
+    Scene high;
+    high.label(2, "Name", {10, 10, 110, 22}, 50);       // 12 of 16 pixels
+    CHECK(high.only(Rule::cutText));
+
+    Scene centred;
+    centred.add(2, "Button", "OK", {10, 10, 60, 30});
+    centred.draw(2, "OK", {0, 0, 50, 20}, {-5, 2, 55, 18});
+    CHECK(centred.only(Rule::cutText));
+
+    Scene dots;
+    dots.add(2, "Static", "a long path", {10, 10, 110, 26});
+    dots.draw(2, "a long path", {0, 0, 100, 16}, {0, 0, 200, 16}, singleLine | endEllipsis);
+    CHECK(dots.only(Rule::shortened));
+
+    // The rectangle of the call is small, but the program asked Windows not to cut at it.
+    Scene unclipped;
+    unclipped.add(2, "Custom", "", {10, 10, 210, 30});
+    unclipped.draw(2, "text", {0, 0, 10, 10}, {0, 0, 80, 16}, singleLine | noClip);
+    CHECK(unclipped.clean());
+
+    Scene list;
+    list.add(2, "ListBox", "", {10, 10, 110, 60}, 1, scrollBar);
+    list.draw(2, "a long item", {0, 45, 100, 61}, {0, 45, 180, 61});
+    CHECK(list.clean());
+
+    Scene hidden;
+    hidden.label(2, "Name", {10, 10, 110, 26}, 120);
+    hidden.s.windows.back().visible = false;
+    CHECK(hidden.clean());
+
+    Scene stretched;
+    stretched.label(2, "Name", {10, 10, 110, 26}, 120);
+    stretched.s.windows[0].awareness = Awareness::unaware;
+    CHECK(stretched.clean());
+    CHECK(coverage(stretched.s).notChecked.size() == 1);
+}
+
+void parentText()
+{
+    // A see-through label draws the text of the form again behind itself.
+    Scene s;
+    s.draw(1, "Heading of the form", {0, 0, 400, 20}, {0, 0, 150, 16});
+    s.label(2, "Name", {10, 40, 110, 56}, 50);
+    s.draw(2, "Heading of the form", {-10, -40, 390, -20}, {-10, -40, 500, -24});
+    s.draw(2, "Heading of the form", {0, 0, 50, 16}, {0, 0, 150, 16});
+    CHECK(s.clean());
+}
+
+void containers()
+{
+    Scene s;
+    s.add(2, "Panel", "", {10, 10, 210, 60});
+    s.label(3, "Name", {10, 40, 110, 56}, 50, 16, 2);
+    CHECK(s.only(Rule::cutText));       // 6 px are below the edge of the panel
+    CHECK(s.problems()[0].message == "6 px of it is past the edge of its container");
+
+    s.s.windows[1].style |= scrollBar;
+    CHECK(s.clean());
+
+    Scene button;
+    button.add(2, "Panel", "", {10, 10, 210, 60});
+    button.add(3, "Button", "Go", {10, 45, 110, 75}, 2);
+    CHECK(button.only(Rule::outside));
+    button.draw(3, "Go", {0, 0, 100, 30}, {40, 7, 60, 23});
+    CHECK(button.only(Rule::cutText));  // reported once, by its text
+}
+
+void neighbours()
+{
+    Scene s;
+    s.add(2, "Edit", "", {60, 10, 160, 30});            // earlier in the list is on top
+    s.label(3, "Region", {10, 10, 80, 26}, 65);
+    CHECK(s.only(Rule::coveredText));
+
+    Scene below;
+    below.label(3, "Region", {10, 10, 80, 26}, 65);
+    below.add(4, "Edit", "", {60, 10, 160, 30});
+    CHECK(below.clean());
+
+    Scene blank;                                        // only the empty end of the label is covered
+    blank.add(2, "Edit", "", {60, 10, 160, 30});
+    blank.label(3, "Region", {10, 10, 80, 26}, 45);
+    CHECK(blank.clean());
+
+    Scene group;
+    group.add(2, "Button", "Options", {5, 5, 200, 100}, 1, groupBox);
+    group.label(3, "Region", {10, 20, 80, 36}, 65);
+    group.add(4, "Button", "Go", {100, 20, 150, 40});
+    CHECK(group.clean());
+
+    Scene buttons;
+    buttons.add(2, "Button", "Cancel", {60, 10, 160, 30});
+    buttons.add(3, "Button", "Apply", {10, 10, 80, 30});
+    CHECK(buttons.only(Rule::overlap));
+
+    // The label is in a panel, and another panel lies above that one.
+    Scene deep;
+    deep.add(2, "Panel", "", {100, 0, 300, 100});
+    deep.add(3, "Panel", "", {0, 0, 150, 100});
+    deep.label(4, "Region", {80, 10, 140, 26}, 55, 16, 3);
+    CHECK(deep.only(Rule::coveredText));
+}
+
+void wholeWindows()
+{
+    Scene s;
+    s.s.scale = 150;
+    s.s.windows[0].frame = {0, 0, 1500, 1110};
+    CHECK(s.only(Rule::tooBig));
+
+    s.s.windows[0].frame = {900, 100, 2000, 900};
+    CHECK(s.only(Rule::offScreen));
+
+    s.s.windows[0].frame = {-8, -8, 1928, 1040};
+    s.s.windows[0].style = 0x01000000;                  // maximized
+    CHECK(s.clean());
+
+    // A fake run cannot see what Windows would stretch.
+    Scene stretched;
+    stretched.s.scale = 150;
+    stretched.s.fake = true;
+    stretched.s.windows[0].awareness = Awareness::unaware;
+    stretched.s.windows[0].frame = {0, 0, 900, 750};
+    CHECK(stretched.only(Rule::tooBig));
+    stretched.s.fake = false;
+    CHECK(stretched.clean());
+}
+
+void comparing()
+{
+    Scene base, scaled;
+    base.label(2, "Old", {10, 10, 60, 26}, 70);
+    base.label(3, "New", {10, 40, 60, 56}, 40);
+    scaled.label(2, "Old", {10, 10, 85, 34}, 105, 24);
+    scaled.label(3, "New", {10, 60, 60, 84}, 60, 24);
+    // Handles are different in every run.
+    for (Window& w : scaled.s.windows) {
+        w.handle += 100;
+        w.parent += w.parent ? 100 : 0;
+    }
+    for (Drawn& d : scaled.s.drawn)
+        d.handle += 100;
+    scaled.s.index();
+    const Verdict v = compare(base.problems(), scaled.problems());
+    CHECK(v.problems.size() == 1 && v.problems[0].text == "New");
+    CHECK(v.before.size() == 1 && v.before[0].text == "Old");
+}
+
+void keys()
+{
+    CHECK(plainClass("WindowsForms10.BUTTON.app.0.141b42a_r6_ad1") == "windowsforms10.button");
+    CHECK(plainClass("Afx:00400000:b:00010003") == "afx");
+    CHECK(plainClass("Button") == "button");
+
+    Scene s;
+    s.add(2, "WindowsForms10.STATIC.app.0.1", "a", {0, 0, 10, 10}).id = 77;
+    s.add(3, "WindowsForms10.STATIC.app.0.1", "b", {0, 0, 10, 10}).id = 78;
+    const auto k = stableKeys(s.s);
+    CHECK(k.at(2) == "/main.0/windowsforms10.static.0");
+    CHECK(k.at(3) == "/main.0/windowsforms10.static.1");
+}
+
+void reading()
+{
+    const std::string good = "rsscaled 1\nwork\t0\t0\t1920\t1032\nscreen\t0\t0\t1920\t1080\n"
+                             "window\t18446744073709551615\t0\t0\t349110272\t256\t1\t1\t2\t3\t4\t5\t6\t7\t8\t2\t144\tMain\tTab\\there\\\\\n"
+                             "drawn\t18446744073709551615\t0\t0\t10\t10\t-1\t0\t12\t10\t9\t37\t1\tline\\nbreak\nend\n";
+    Snapshot s;
+    std::string error;
+    std::istringstream in(good);
+    CHECK(readSnapshot(in, s, error));
+    CHECK(s.windows.size() == 1 && s.windows[0].text == "Tab\there\\" && s.windows[0].dpi == 144);
+    CHECK(s.windows[0].client.right == 7 && s.windows[0].awareness == Awareness::perMonitor);
+    CHECK(s.drawn.size() == 1 && s.drawn[0].text == "line\nbreak" && s.drawn[0].ink.left == -1);
+    CHECK(escapeField("Tab\there\\") == "Tab\\there\\\\");
+
+    const auto fails = [](const std::string& text) {
+        Snapshot x;
+        std::string e;
+        std::istringstream i(text);
+        return !readSnapshot(i, x, e) && !e.empty();
+    };
+    CHECK(fails(""));
+    CHECK(fails("something else\n"));
+    CHECK(fails(good.substr(0, good.size() - 4)));      // cut off before the end
+    CHECK(fails("rsscaled 1\nwork\t0\t0\tx\t1\nend\n"));
+    CHECK(fails("rsscaled 1\nwindow\t1\t2\nend\n"));
+}
+
+Report reportWith(const Verdict& v, const Coverage& c)
+{
+    Report r;
+    r.version = "test";
+    r.program = "C:\\a \"b\".exe";
+    r.mode = "fake";
+    r.scales.push_back({150, "", {{"start", 1, v, c}}});
+    return r;
+}
+
+void results()
+{
+    CHECK(exitCode(reportWith({}, {})) == nothingFound);
+    CHECK(exitCode(Report{}) == couldNotCheck);
+
+    Coverage gap;
+    gap.notChecked.push_back("Main window: no text drawn with a watched function was seen");
+    CHECK(exitCode(reportWith({}, gap)) == couldNotCheck);
+    CHECK(textReport(reportWith({}, gap)).find("could not check") != std::string::npos);
+
+    Finding f;
+    f.rule = Rule::cutText;
+    f.text = "Save\nnow";
+    Verdict v;
+    v.problems.push_back(f);
+    CHECK(exitCode(reportWith(v, gap)) == problemFound);    // a gap does not hide a problem
+    CHECK(jsonReport(reportWith(v, {})).find("\"program\": \"C:\\\\a \\\"b\\\".exe\"") != std::string::npos);
+    CHECK(jsonReport(reportWith(v, {})).find("Save\\u000anow") != std::string::npos);
+
+    Verdict old;
+    old.before.push_back(f);
+    Report r = reportWith(old, {});
+    CHECK(exitCode(r) == nothingFound);
+    r.strict = true;
+    CHECK(exitCode(r) == problemFound);
+
+    Report failed = reportWith({}, {});
+    failed.scales.push_back({175, "the program ended", {}});
+    CHECK(exitCode(failed) == couldNotCheck);
+}
+
+void seen()
+{
+    Scene s;
+    CHECK(coverage(s.s).notChecked.size() == 1);        // nothing drawn at all
+    s.label(2, "Name", {10, 10, 110, 26}, 50);
+    s.add(3, "Button", "Painted some other way", {10, 40, 110, 60});
+    const Coverage c = coverage(s.s);
+    CHECK(c.texts == 1 && c.notChecked.empty());
+    CHECK(c.unseen.size() == 1 && c.unseen[0] == "Painted some other way");
+}
+
+void commandLine()
+{
+    Options o;
+    CHECK(parseOptions({"--scales", "125,150%,125", "--press", "A", "--press", "B", "--strict", "a.exe", "--mode", "x"}, o).empty());
+    CHECK((o.scales == std::vector<int>{125, 150}));
+    CHECK(o.press.size() == 2 && o.strict && o.program == "a.exe");
+    CHECK(o.arguments.size() == 2);                     // options after the program are the program's
+    CHECK(parseOptions({"--mode", "real", "--screen", "1280x720", "a.exe"}, o).empty());
+    CHECK(o.mode == Mode::real && o.screenWidth == 1280 && o.screenHeight == 720);
+    CHECK(parseOptions({"--", "--odd.exe"}, o).empty() && o.program == "--odd.exe");
+    CHECK(!parseOptions({}, o).empty());
+    CHECK(!parseOptions({"--scales", "100", "a.exe"}, o).empty());
+    CHECK(!parseOptions({"--scales", "", "a.exe"}, o).empty());
+    CHECK(!parseOptions({"--mode", "other", "a.exe"}, o).empty());
+    CHECK(!parseOptions({"--unknown", "a.exe"}, o).empty());
+    CHECK(!parseOptions({"--json"}, o).empty());
+    CHECK(parseOptions({"--help"}, o).empty() && o.help);
+}
+
+} // namespace
+
+int main()
+{
+    cutText();
+    parentText();
+    containers();
+    neighbours();
+    wholeWindows();
+    comparing();
+    keys();
+    reading();
+    results();
+    seen();
+    commandLine();
+    std::puts(failures ? "failed" : "all good");
+    return failures ? 1 : 0;
+}

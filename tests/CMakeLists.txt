@@ -1,0 +1,12 @@
+add_executable(core-tests core_tests.cpp)
+target_link_libraries(core-tests PRIVATE core warnings)
+if(MINGW)
+    target_link_options(core-tests PRIVATE -static)
+endif()
+add_test(NAME core COMMAND core-tests)
+
+add_executable(agree agree.cpp)
+target_link_libraries(agree PRIVATE core warnings)
+if(MINGW)
+    target_link_options(agree PRIVATE -static)
+endif()
