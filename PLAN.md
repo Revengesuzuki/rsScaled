@@ -87,6 +87,16 @@ Known gaps:
 24. A list that sticks out by its own scroll bar and by nothing else was put there on purpose, by programs that draw
     another scroll bar beside it.
 25. A panel with only a vertical scroll bar cannot show what is too wide for it.
+26. The labels and buttons in the old look belong to `user32`, and they do not call the exported `DrawText`. A run with
+    the debugger showed the way: a label calls `DrawStateW`, which calls back, and the callback calls an inner function
+    that all exported `DrawText` functions share. The probe finds this function in the code of `DrawTextExW`, which
+    does nothing but call it, and hooks it only if `DrawTextW` calls the same one. A button with one line gives its text
+    to `DrawStateW`. That one is exported, so an ordinary hook is enough. On a Windows where the inner function is not
+    found, such labels are listed as not checked, as before.
+27. A label that is scrolled out of its panel is not painted at all. The report has its own line for these, because
+    "nobody saw them being drawn" sounded like a gap in the tool.
+28. What sticks out of a container is never in the region that Windows asks to paint. So decision 23 looks only at the
+    part of a text that lies inside all containers. Before, a label that was too long for its window kept its old texts.
 
 ## Schedule
 
@@ -101,6 +111,7 @@ Known gaps:
 | 20 January | Letter boxes for covered text, 32-bit programs, a shorter README | Done on 25 December |
 | 20 January | Wrong reports in a sample chosen by a rule, the last two misses, a CHANGELOG | Done on 25 December |
 | 20 January | A sample from another list, the damage of the sixth run repeated | Done on 26 December |
+| 20 January | The labels of the old controls, a sample for version 0.7.0 | Done on 26 December |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -279,13 +290,60 @@ rules change four, and these are the wrong reports. The three programs ran again
 comes up once, the labels, the scroll bar and the button are gone. On Windows the picture of the new sample with
 `WS_EX_COMPOSITED` shows the order that decision 22 says.
 
+## Fourth sample: the rule
+
+Written on 26 December 2026 before any of these programs was run.
+
+1. The list, its order, the way to find the main program and the two groups are those of "Third sample: the rule",
+   points 1 to 3. The sample goes on at package 1,851, so none of its programs has been used to choose or correct a
+   rule. Again the first 20 of the group "GDI+" and the first 15 of the group "GDI".
+2. They run with what comes after version 0.6.0. The labels and buttons of the old controls are new in it, so a wrong
+   report about one of them counts like any other.
+3. The rest is as in points 4 to 6 there: real scale at 100%, 150% and 175%, the first window, and again after
+   pressing the first of "Settings", "Options", "Preferences", "About" that is a text in the program. Every problem is
+   looked at in its picture, and what the picture does not settle counts as wrong.
+4. The first ten programs in this order with five texts or more are then damaged by `tests/plant.cpp` at 150%, with
+   the seeds 601 to 610.
+5. A rule may only be changed after all reports of the first run have been counted.
+
+### The result
+
+2,598 packages were read until both groups were full: 1,391 had no program with windows, 515 were installers that
+innoextract cannot open, 112 were too big and 49 could not be downloaded. 35 programs, 13 of them 32-bit.
+
+- 21 drew text that can be checked, 512 texts at both scales together. Nine opened no window at 100% or at the higher
+  scales, two ended by themselves, and three showed a window without text that can be seen. None had an element with the
+  name to press that could be pressed.
+- 24 reports, 22 of them not there at 100%. Three are wrong:
+  - A label that shows the results of a ping came up twice at 150%, once with the results from before (decision 28). A
+    second run gives it once.
+  - One program opened its main window at 198 px of width at 150%, although it had 1,440 at 100%, and that is as small as
+    Windows allows. Its search field does not fit. The picture is empty, so both reports count as wrong, one for each
+    scale. They came again in a second run. I left it: a rule for such windows would also hide programs that get their
+    size wrong at a higher scale.
+- The other 21 are real. Six of them are texts of old controls, which version 0.6.0 would not have seen.
+
+An eighth run damaged the first ten programs with five texts or more. One had nothing that could be damaged, one put all
+of its controls back. In the other eight 56 of 59 were found, and there was no wrong report in twelve harmless cases. The
+three others lost no letter through the damage: an icon was cut, a program put "..." at the end, and a label got another
+text while the pictures were taken.
+
+## What the old controls showed
+
+Seven programs from earlier runs have labels or buttons in the old look, and nobody saw them. Four of these programs are
+not DPI aware, so their text is not checked anyway. The other three ran again: 61, 12 and 2 texts are checked now, and
+nothing is left that was not seen. The program with 61 texts has two new reports, both real. With the seed of the seventh
+run its labels count too: all nine damages of a label that hid a letter are found. One more report is a label that lost
+two pixels, the colon at its end. `score.cpp` calls that a wrong report, because it asks for three.
+
+Another program, whose labels were listed as not seen in the third sample, had scrolled them out of sight (decision 27).
+Four more programs have one label or button each that nobody saw. I have not looked into these.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
    the action after a change in the settings, and that is for the owner to decide.
 2. A box for each letter of GDI+ text, if a wrong report shows up in a real program (decision 20).
-3. Find out how the labels of two programs without the newer controls are drawn. Nobody saw them, and the report says so.
-4. Another sample with version 0.6.0. The last one had more wrong reports than all before it together.
 
 ## Limits to state in the README
 

@@ -98,8 +98,9 @@ void fill(HWND w)
     child(turned, L"STATIC", L"", 0, 0, 0, 0, s(240), s(40));
 
     // Correct in both: the first text is too long, but another one takes its place before anybody has read it.
-    child(w, L"SampleSearch", L"", 0, idSearch, s(230), s(318), s(100), s(20));
-    child(w, L"STATIC", L"", SS_LEFTNOWORDWRAP, idFound, s(340), s(318), s(100), s(20));
+    // The control is longer than its container, so Windows never has the end of it painted.
+    child(w, L"SampleSearch", L"", 0, idSearch, s(400), s(318), s(100), s(20));
+    child(w, L"STATIC", L"", SS_LEFTNOWORDWRAP, idFound, s(230), s(318), s(100), s(20));
 
     child(w, L"BUTTON", L"More settings", WS_TABSTOP, idWide, s(330), s(350), s(140), s(28));
     child(w, L"BUTTON", L"Export", WS_TABSTOP, idExport, s(214), s(350), s(100), s(28));
@@ -158,6 +159,8 @@ LRESULT CALLBACK searchProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
     GetClientRect(w, &r);
     SelectObject(dc, g_font);
     SetBkMode(dc, TRANSPARENT);
+    if (!found)
+        r.right = scaled(200);
     DrawTextW(dc, found ? L"3 printers" : L"Looking for printers everywhere", -1, &r, DT_SINGLELINE | DT_VCENTER);
     EndPaint(w, &p);
     if (!found) {

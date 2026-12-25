@@ -52,6 +52,7 @@ struct Coverage {
     int texts = 0;                          // texts that were checked
     std::vector<std::string> unscaled;      // texts that a fake scale did not reach
     std::vector<std::string> unseen;        // controls with a caption that nobody saw being drawn
+    std::vector<std::string> hidden;        // controls with a caption that lie outside the visible part of their container
     std::vector<std::string> notChecked;    // whole windows, each with the reason
 };
 

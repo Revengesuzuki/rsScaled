@@ -450,8 +450,13 @@ Coverage coverage(const Snapshot& s)
         }
         const std::string cls = plainClass(w.className);
         const bool caption = cls == "button" || cls == "static" || cls.ends_with(".button") || cls.ends_with(".static");
-        if (caption && !w.text.empty() && !drew.contains(w.handle) && topsThatDrew.contains(top.handle) && top.awareness != Awareness::unaware)
-            c.unseen.push_back(w.text);
+        if (!caption || w.text.empty() || drew.contains(w.handle) || !topsThatDrew.contains(top.handle) || top.awareness == Awareness::unaware)
+            continue;
+        // Windows does not paint what is scrolled out of its container.
+        Rect visible = w.client;
+        for (const Window* p = s.parentOf(w); p; p = s.parentOf(*p))
+            visible = intersect(visible, p->client);
+        (visible.empty() ? c.hidden : c.unseen).push_back(w.text);
     }
     return c;
 }
