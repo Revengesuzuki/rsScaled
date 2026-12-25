@@ -1,6 +1,10 @@
 #include <windows.h>
 
+#ifdef OLD_LOOK
+1 24 "old.manifest"
+#else
 1 24 "sample.manifest"
+#endif
 
 100 DIALOGEX 0, 0, 220, 96
 STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU

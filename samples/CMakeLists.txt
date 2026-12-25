@@ -1,13 +1,16 @@
-# The same two programs twice: once with planted layout bugs, once without.
+# The same program with planted layout bugs and without, each with the newer controls and with the old ones.
 enable_language(RC)
 
-foreach(kind planted clean)
+foreach(kind planted clean old-planted old-clean)
     add_executable(sample-${kind} WIN32 sample.cpp sample.rc)
     set_target_properties(sample-${kind} PROPERTIES OUTPUT_NAME "sample-${kind}${RSSCALED_32}")
     target_include_directories(sample-${kind} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(sample-${kind} PRIVATE warnings windows_version gdi32 user32 comctl32)
-    if(kind STREQUAL "planted")
+    if(kind MATCHES "planted")
         target_compile_definitions(sample-${kind} PRIVATE PLANTED)
+    endif()
+    if(kind MATCHES "old")
+        target_compile_definitions(sample-${kind} PRIVATE OLD_LOOK)
     endif()
     if(MSVC)
         target_link_options(sample-${kind} PRIVATE /MANIFEST:NO)
