@@ -69,6 +69,16 @@ Known gaps:
 17. 32-bit programs get their own probe and a small program that loads it, because only a 32-bit program knows where
     `LoadLibraryW` is in another one. `rsscaled.exe` stays 64-bit. CMake builds this part as a second project, on its
     own with Visual Studio and by hand with MinGW.
+18. Two controls overlap when more than two pixels at 100% lie on each other, and the limit grows with the scale: three
+    pixels at 125% and 150%, four at 175%. With a fixed limit, buttons that touch by two pixels at 100% were a new
+    problem at 150%.
+19. The margins of `DrawTextEx` are blank, and Windows Forms asks for them with most texts. They are measured and left
+    out. Before this, 136 of 228 texts in five programs had no letter boxes. Now it is 51, and 49 of those are in one
+    program without Windows Forms.
+20. No letter boxes for GDI+. The new sample had 16 programs that load it and no wrong report that the boxes would have
+    prevented.
+21. The line under a shortcut letter is not checked. Windows hides it until somebody presses Alt, and the letter is
+    whole without it.
 
 ## Schedule
 
@@ -81,6 +91,7 @@ Known gaps:
 | 20 January | Miss rate with planted bugs, common control fonts in a fake run, edit fields | Done on 25 December |
 | 20 January | Wrong reports in programs that were not used before, the bugs that were missed | Done on 25 December |
 | 20 January | Letter boxes for covered text, 32-bit programs, a shorter README | Done on 25 December |
+| 20 January | Wrong reports in a sample chosen by a rule, the last two misses, a CHANGELOG | Done on 25 December |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -134,6 +145,14 @@ A fifth run repeated 15 of the 16 cases of the fourth with the same seeds and ad
 ones gave 103 of 105, with the same two misses, the 32-bit ones 50 of 50, and there was no wrong report in 13 harmless
 cases. 648 older pairs of snapshots give the same reports with the new rule.
 
+The two misses were none. Pixel by pixel, one button had lost nothing: the tool had counted the line and the arrow of a
+split button as text. The other had lost only the line under its shortcut letter. `plant.cpp` now leaves split buttons
+alone and has the program hide the lines and the dotted frame before it looks. With the same seeds nothing is missed.
+
+A sixth run damaged ten programs of the new sample, see below: 41 of 42 found, no wrong report in 27 harmless cases. One
+of the ten had nothing that could be damaged. The one miss was no loss either. It was a check box that looks like a
+button, whose frame counted as text. That is corrected in `plant.cpp`, but the run was not repeated.
+
 ## What the other programs showed
 
 45 programs that were not used before, at 150% and 175%, version 0.2.0. 27 of them draw text that can be checked, 862
@@ -174,11 +193,26 @@ Written on 25 December 2026 before any of these programs was run.
 7. The first ten programs in this order with five texts or more are then damaged by `tests/plant.cpp` at 150%, with the
    seeds 401 to 410.
 
+### The result
+
+The list ended after 17 programs of the group "GDI+", so that group is smaller than planned. One of them was another
+edition of a program from an earlier run and was left out. That leaves 28 programs, 16 with GDI+ and 12 without.
+
+- 15 drew text that can be checked, 5 opened no window, 3 are not DPI aware, 5 drew nothing that can be seen.
+- Only three of them had an element with the name to press. The others were checked without it.
+- 19 reports were not there at 100%, 4 were. Two of the 19 are wrong, a single pair of buttons at 150% and at 175%.
+  They lie on each other by two pixels at 100% too, so "not there at 100%" was false (decision 18). The core test shows
+  it. Of 809 saved pairs of snapshots only these two reports change, and the damaged programs give the same score.
+- The other 21 are real. The smallest are status bars in which a "p" loses the last row of its tail.
+- While looking for the letters of Windows Forms text, a second mistake came up that no program of the sample shows:
+  the margins of a text counted as letters. The samples have this case now, and in Wine version 0.4.0
+  reports it wrongly (decision 19).
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
    the action after a change in the settings, and that is for the owner to decide.
-2. A box for each letter of GDI+ text, if a wrong report shows up in a real program.
+2. A box for each letter of GDI+ text, if a wrong report shows up in a real program (decision 20).
 
 ## Limits to state in the README
 

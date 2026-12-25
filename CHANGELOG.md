@@ -1,0 +1,39 @@
+# Changes
+
+## 0.5.0, 25 December 2026
+
+- Two buttons that touch by two pixels at 100% are no longer reported as a new overlap at 150% and 175%.
+- The blank margin that Windows Forms adds beside a text no longer counts as a part of the text. A control on that
+  margin, or on the blank space between its letters, is not reported.
+- With `--strict` the problems that are there at 100% get a picture too.
+- The README says which rules look at 100%, and has a measurement with programs chosen by a rule that was written first.
+
+## 0.4.0, 25 December 2026
+
+- 32-bit programs are checked. Before, they were refused.
+- A control is only reported as covering a text when it hides a part of a letter. Before, touching the empty space
+  beside the lower part of a "p" was enough. This does not apply to text drawn with GDI+.
+
+## 0.3.0, 25 December 2026
+
+- Reports a text that lost a single row of pixels, and one whose neighbour covers two columns of it.
+- Looks at every line of a text with several lines, so a control on the blank end of a line is no longer reported.
+- Menus are no longer listed as not checked at a fake scale. Windows makes room for them itself.
+
+## 0.2.0, 25 December 2026
+
+- Finds edit fields that are too low for their text.
+- Finds text that is covered by a control further down in the order, and no longer reports text that is painted over
+  the control above it.
+- Reports a button, field or list that sticks out of its container by a few pixels. Before, it took a quarter of its
+  size.
+- Reports a line that lost its lower part when the program allows "...".
+- At a fake scale, toolbars, status bars, lists and trees get the font of the higher scale.
+
+## 0.1.0, 25 December 2026
+
+- Finds cut and covered text, overlapping controls and windows that are too big for the screen, by comparing a program
+  at 100% with higher display scales.
+- Works for programs that draw text with GDI or GDI+: plain Win32, MFC, Windows Forms.
+- `real` mode for runners hosted by GitHub, `fake` mode for your own computer.
+- Text and JSON reports, a picture for every problem, and a GitHub Action.
