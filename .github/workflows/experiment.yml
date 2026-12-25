@@ -49,9 +49,10 @@ jobs:
           }
           function Dump($tag, $p, $second, $kind, $dpi, $tpl) {
             $env:RSS_DPI = $dpi; $env:RSS_TPL = $tpl; $env:RSS_OUT = "$o\$tag-$kind.tsv"
-            $s = if ($second) { "`"$p`" $second" } else { '' }
+            $env:RSS_EXE = $p; $env:RSS_SECOND = $second
             Push-Location (Split-Path $p)
-            Write-Output "  ${kind}: $(& $o\run.exe 9000 "$o\probe.dll" "`"$p`"" $s)"
+            $r = & $o\run.exe 9000 $o\probe.dll
+            Write-Output "  ${kind}: $r"
             Pop-Location
           }
           foreach ($l in $list) {
