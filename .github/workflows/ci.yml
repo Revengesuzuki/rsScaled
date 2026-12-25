@@ -41,6 +41,11 @@ jobs:
         with:
           name: rsscaled-windows-x64
           path: package
+      # The same files as in a release, away from the build folder.
+      - name: Try the package
+        run: |
+          Copy-Item package "$env:RUNNER_TEMP/some folder" -Recurse
+          & "$env:RUNNER_TEMP/some folder/rsscaled.exe" C:\Windows\System32\charmap.exe
       - name: Samples, real scale
         run: ./tests/samples.ps1 -Bin build/bin -Mode real -Out out
       - name: Samples, fake scale
