@@ -126,8 +126,9 @@ of the others opened no window, are not DPI aware, or draw in a way it does not 
 
 The 67 wrong reports come from three programs. In one, version 0.5.0 took 28 labels for covered, because it did not know
 a window style that turns the order of painting around. In another it reported a progress text again for every number
-that text had shown, 36 times. All wrong reports in the table led to changes, and none of them came back when I judged
-the same programs again with version 0.6.0. How often it is wrong in the next unknown programs has to be measured again.
+that text had shown, 36 times. Version 0.6.0 no longer gives the wrong reports in this table, with one exception: a text that
+its program draws below the edge of the window. No picture can show it, so I counted it as wrong. How often 0.6.0 is wrong
+in programs it has not seen has not been measured yet.
 
 ## How much it misses
 

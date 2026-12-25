@@ -172,7 +172,7 @@ A seventh run damaged the ten programs of the third sample, see below. Two of th
 the other eight 37 of 40 were found and there was no wrong report in two harmless cases. The three misses:
 
 - A field and a check box that stuck out at the side of a panel with a vertical scroll bar. Every panel that scrolls was
-  left out, in both directions (decision 25). With the new rule both are found in the saved snapshots.
+  left out, in both directions (decision 25). With the new rule both are found, in the saved snapshots and in another run.
 - A button that lost 21 px of its width. Its text moved over its own icon (decision 15).
 
 Eleven more were labels in a program that draws them in a way the probe does not see. The report had listed them as not
@@ -267,15 +267,17 @@ innoextract cannot open, 73 were too big and 52 could not be downloaded. 35 prog
 - 85 reports, 84 of them not there at 100%. 67 are wrong, all in three programs:
   - 28 labels lie on an empty background control in a composited window (decision 22).
   - A progress text came up 36 times, and by the time of the picture it was gone. The rule above calls that wrong. A
-    later run caught the same text in the picture, and it does lose the last row of its "g". One more text at 100% had
-    been painted over long ago (decision 23).
+    later run caught the same text in the picture, and it does lose the last row of its "g" (decision 23).
+  - Another text of that program is drawn below the lower edge of its window, at 100% too. The picture cannot show it,
+    so it counts as wrong. It is still reported.
   - The scroll bar of a tree was hidden on purpose (decision 24).
   - A label was scrolled out of its panel, and a button below the panel counted as covering it.
 - The other 18 are real.
 
 The core tests and the samples show each of these mistakes with the old rules. Of 955 saved pairs of snapshots the new
 rules change four, and these are the wrong reports. The three programs ran again with the new probe: the progress text
-comes up once, the labels and the button are gone.
+comes up once, the labels, the scroll bar and the button are gone. On Windows the picture of the new sample with
+`WS_EX_COMPOSITED` shows the order that decision 22 says.
 
 ## Next
 
