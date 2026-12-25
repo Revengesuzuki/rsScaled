@@ -61,7 +61,9 @@ rsscaled --scales 125,150 --pictures out settings.exe
 
 Your display settings stay as they are. Only the program under test is told that the scale is different. This is
 called a fake run, and the report says so. It is quicker than changing the scale, but it does not reach everything:
-menus keep their 100% size. Texts that did not grow are listed as not checked.
+the frames and menus of windows keep their 100% size. The inside of a window can be up to 27 px higher than it would
+really be at 150%, so something that just reaches the bottom edge may be missed. Other texts that did not grow are
+listed as not checked.
 
 I compared fake and real runs of 18 programs at 150%. Of the texts that grew in the fake run, all but one had the
 same size as in the real one. One finding came up only in the fake run. When a fake and a real run disagree, believe
@@ -89,7 +91,7 @@ the real one.
 - 32-bit programs and programs that ask for administrator rights.
 - Text in lists and trees, and the width of text in edit fields. They scroll, so text that is cut there is normal.
 - A picture that runs into the text of the same button.
-- A single pixel. That much is allowed for rounding.
+- A single column of pixels at the left or right end of a text. That much is allowed for rounding.
 - Windows that need more than pressing a named element to open.
 
 ## How often it is wrong
@@ -106,29 +108,34 @@ The real ones were cut letters, labels that lost their second word, and windows 
 ones were a separator line behind a caption and a colon with empty space after it. Both rules have been corrected, and
 the program with the colon passes that check now.
 
+Later I took 27 other programs with version 0.2.0, none of them used before. It reported one problem at 150% and four
+at 175%: three windows larger than the screen, one of them at both scales, and a cut word. None was wrong.
+
 ## How much it misses
 
 `tests/plant.cpp` breaks the layout of a running program on purpose. While rsScaled looks at the program at 150%, it
 makes controls smaller or moves them, by 3 px up to about half of their size. Then it compares the pixels, because a
-control can lose some space without losing a letter. I ran this 20 times on 16 programs.
+control can lose some space without losing a letter.
 
-| What was done | Something was lost | Found |
+| What was done | First set | Second set |
 | --- | --- | --- |
-| Control too narrow | 56 | 54 |
-| Control too low | 65 | 56 |
-| Edit field too low | 2 | 2 |
-| Neighbour moved over the text | 38 | 37 |
-| Text moved past the edge | 71 | 71 |
-| Field or button moved past the edge | 52 | 52 |
-| Field or button moved over another | 9 | 9 |
+| Control too narrow | 54 of 56 found | 27 of 27 found |
+| Control too low | 63 of 65 | 32 of 34 |
+| Edit field too low | 2 of 2 | |
+| Neighbour moved over the text | 38 of 38 | 14 of 14 |
+| Text moved past the edge | 71 of 71 | 35 of 35 |
+| Field or button moved past the edge | 52 of 52 | 9 of 9 |
+| Field or button moved over another | 9 of 9 | 1 of 1 |
 
-In 25 more cases no letter was hidden, and rsScaled reported no hidden text there. Eight of the twelve it missed had
-lost about one row of pixels. In two a picture ran into the text of its button, one lost 2 px under its neighbour, and
-one text had been shortened with "..." by the program, which is a note.
+The first set is 20 runs on 16 programs. I improved the rules with it, from 261 found to 289 of 293, so its numbers
+are better than they should be. The second set is 15 runs on 14 other programs, after that work was done.
 
-The numbers are for the rules as they are now. In this run they still let a control stick out by a quarter of its
-size, and found 33 of the 52. All of these programs draw their text with GDI or GDI+. What rsScaled cannot see is not
-counted here.
+In the first set two buttons with a picture that runs into their text were missed, and a text that the program had
+shortened with "..." is only a note. The other three misses in both sets are buttons whose text touches the frame.
+
+In 37 cases no letter was hidden. rsScaled was wrong about two of them, both in the second set: a control lay on the
+blank end of a text with several lines. It now looks at every line. All of these programs draw their text with GDI or
+GDI+. What rsScaled cannot see is not counted here.
 
 I also gave it two programs whose authors had fixed cut text. It found the text in the versions before the fix, and
 no longer found it in the fixed ones.

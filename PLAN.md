@@ -53,7 +53,15 @@ Known gaps:
     with. A hook would serve only the few programs that call Direct2D themselves.
 12. What covers what follows the paint order. Windows paints the topmost sibling first, and a lower one paints over it
     unless it has `WS_CLIPSIBLINGS`. The pixels of the planted bugs agree with this.
-13. One lost pixel is allowed. Without that, 256 saved pairs of snapshots gave eight more reports, each of 1 px.
+13. One lost column of pixels is allowed, one lost row is not. In 368 saved pairs of snapshots the strict rule for rows
+    gives six more reports, each of one row. For columns it gave eight more reports that are only rounding.
+14. Frames and menus keep their 100% size in a fake run. Windows draws and measures them in the kernel with the scale of
+    the display, and no function that could be hooked is asked. Measured at 150%: the title bar is 14 px lower than it
+    would be, the menu bar 10 px, the lower frame 3 px. Making the inside of the window smaller by hand would be right
+    for windows with a fixed outer size and wrong for dialogs, which Windows sizes from the inside. Text of menus is no
+    longer listed as not checked, because Windows makes room for it.
+15. A picture that runs into the text of its button is not found. The call that draws the picture gives a rectangle, but
+    not which part of it is see-through, and many programs put text on a picture on purpose.
 
 ## Schedule
 
@@ -64,6 +72,7 @@ Known gaps:
 | 10 January | `fake` mode for Win32, pictures, GitHub Action, exit codes | Done on 25 December. The action gives 1 on the planted sample and 0 on the clean one. |
 | 20 January | Text behind a neighbour, `ExtTextOut` and GDI+ text, "outside its parent", at least 20 real programs | Done on 25 December. Field test at 125%, 150% and 175%. |
 | 20 January | Miss rate with planted bugs, common control fonts in a fake run, edit fields | Done on 25 December |
+| 20 January | Wrong reports in programs that were not used before, the bugs that were missed | Done on 25 December |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -105,8 +114,16 @@ the README. The first two runs led to these changes, the third one had other see
 The third run also led to one change, so its number for this rule is not independent: a control that sticks out was
 reported from a quarter of its size, now from 3 px at 100%. 272 saved pairs give no further report with this.
 
-Not found, and left like this: a picture that runs into the text of its button, and text in the empty end of a covered
-box with several lines may be reported although nothing is hidden (seen once).
+Of the twelve bugs that the third run missed, seven had lost one row of pixels and one had lost two columns. These eight
+are found now (decision 13). A fourth run with programs that had never been damaged before found 118 of 120. It also gave two wrong
+reports, for a control on the blank end of a text with several lines. The probe now writes down a box for each line.
+
+## What the other programs showed
+
+45 programs that were not used before, at 150% and 175%, version 0.2.0. 27 of them draw text that can be checked, 862
+texts in all states and both scales together. Five reports, looked at one by one, none wrong. The rules that came later
+give the same five. Of the others, 5 are not DPI aware, 3 draw nothing that can be seen, 1 is 32-bit, and 9 did not start
+or ended by themselves.
 
 ## Next
 
