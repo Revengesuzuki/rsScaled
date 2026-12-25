@@ -431,6 +431,40 @@ void watchGdiPlus()
         hook(L"gdiplus.dll", "GdipDrawString", &watchGdipDrawString, realGdipDrawString);
 }
 
+void measureField(HWND field)
+{
+    const LONG style = GetWindowLongW(field, GWL_STYLE);
+    if (style & ES_MULTILINE || !IsWindowVisible(field))
+        return;
+    DWORD_PTR font = 0, length = 0;
+    RECT line{}, client{};
+    if (!SendMessageTimeoutW(field, WM_GETFONT, 0, 0, SMTO_ABORTIFHUNG, 500, &font)
+        || !SendMessageTimeoutW(field, EM_GETRECT, 0, reinterpret_cast<LPARAM>(&line), SMTO_ABORTIFHUNG, 500, nullptr))
+        return;
+    // A digit stands for what may be typed into an empty field, and for a password.
+    std::wstring text(256, L'\0');
+    if (style & ES_PASSWORD || !SendMessageTimeoutW(field, WM_GETTEXT, text.size(), reinterpret_cast<LPARAM>(text.data()), SMTO_ABORTIFHUNG, 500, &length))
+        length = 0;
+    text.resize(std::min<std::size_t>(length, text.size()));
+    if (text.find_first_not_of(L' ') == std::wstring::npos)
+        text = L"0";
+
+    const Inside inside;
+    GetClientRect(field, &client);
+    const HDC dc = GetDC(field);
+    const HGDIOBJ before = SelectObject(dc, font ? reinterpret_cast<HGDIOBJ>(font) : GetStockObject(SYSTEM_FONT));
+    TEXTMETRICW metrics{};
+    if (GetTextMetricsW(dc, &metrics)) {
+        RECT ink{client.left, line.top, client.right, line.top + metrics.tmHeight};
+        shrinkToLetters(dc, text, metrics, ink);
+        ink.left = client.left;     // it scrolls sideways
+        ink.right = client.right;
+        keep({field, client, ink, DT_SINGLELINE, true, {}});
+    }
+    SelectObject(dc, before);
+    ReleaseDC(field, dc);
+}
+
 void forgetDrawing()
 {
     AcquireSRWLockExclusive(&g_lock);

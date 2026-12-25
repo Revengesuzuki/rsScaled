@@ -103,7 +103,7 @@ public:
             const Window* w = s_.find(d.handle);
             if (!w || !s_.shown(*w) || skipped(s_.topOf(*w)) || s_.topOf(*w).awareness == Awareness::unaware)
                 continue;
-            if (!scrolls(*w) && !belongsToParent(d, *w))
+            if (d.text.empty() || (!scrolls(*w) && !belongsToParent(d, *w)))
                 text(d, *w);
         }
         for (const Window& w : s_.windows) {
@@ -180,7 +180,7 @@ private:
                 format("%d of %d px are cut off at the %s", std::min(lost, size), size, side));
             return;
         }
-        if (!d.placed)
+        if (!d.placed || d.text.empty())
             return;
         if (outOfContainers(where, w, spare, key, d.text))
             return;
@@ -345,7 +345,8 @@ std::vector<std::string> dropUnscaled(const Snapshot& base, Snapshot& scaled)
         const auto same = std::find_if(base.drawn.begin(), base.drawn.end(), [&](const Drawn& x) { return x.handle == old->handle && x.text == d.text; });
         if (same == base.drawn.end() || grew(same->ink.width(), d.ink.width()) || grew(same->ink.height(), d.ink.height()))
             return false;
-        dropped.push_back(d.text);
+        if (!d.text.empty())
+            dropped.push_back(d.text);
         return true;
     });
     std::sort(dropped.begin(), dropped.end());

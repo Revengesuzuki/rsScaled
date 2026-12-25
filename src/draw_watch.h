@@ -16,6 +16,10 @@ struct DrawnText {
 
 void watchDrawing();
 void watchGdiPlus();    // to be called again later, because programs load GDI+ when they need it
+// Notes how much height the text of a one-line edit field needs. The field draws glyph numbers instead of text,
+// so this asks for its font. The text itself is not kept.
+void measureField(HWND field);
+
 void forgetDrawing();
 std::vector<DrawnText> drawing();
 long drawingCount();    // goes up with every noted text
