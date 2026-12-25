@@ -3,6 +3,9 @@
 #include "hook.h"
 
 #include <algorithm>
+#include <cmath>
+#include <numeric>
+#include <type_traits>
 
 namespace {
 
@@ -19,6 +22,10 @@ decltype(&DrawTextW) realDrawTextW;
 decltype(&DrawTextA) realDrawTextA;
 decltype(&DrawTextExW) realDrawTextExW;
 decltype(&DrawTextExA) realDrawTextExA;
+decltype(&ExtTextOutW) realExtTextOutW;
+decltype(&ExtTextOutA) realExtTextOutA;
+decltype(&TextOutW) realTextOutW;
+decltype(&TextOutA) realTextOutA;
 
 struct Inside {
     Inside() { ++t_inside; }
@@ -62,13 +69,31 @@ bool place(HDC dc, HWND window, RECT& room, RECT& ink)
     return GetObjectW(GetCurrentObject(dc, OBJ_BITMAP), sizeof b, &b) && b.bmWidth >= client.right && b.bmHeight >= client.bottom;
 }
 
+HWND windowOf(HDC dc)
+{
+    const HWND window = WindowFromDC(dc);
+    return window || t_painting.empty() ? window : t_painting.back();
+}
+
+void keep(DrawnText&& d)
+{
+    AcquireSRWLockExclusive(&g_lock);
+    const auto same = std::find_if(g_drawn.begin(), g_drawn.end(), [&](const DrawnText& x) {
+        return x.window == d.window && x.text == d.text && x.room.left == d.room.left && x.room.top == d.room.top;
+    });
+    if (same != g_drawn.end())
+        *same = std::move(d);
+    else if (g_drawn.size() < 20000)
+        g_drawn.push_back(std::move(d));
+    ReleaseSRWLockExclusive(&g_lock);
+    InterlockedIncrement(&g_count);
+}
+
 void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const DRAWTEXTPARAMS* params)
 {
     if (t_inside || !room || (flags & DT_CALCRECT) || text.empty() || text.size() > 4000)
         return;
-    HWND window = WindowFromDC(dc);
-    if (!window && !t_painting.empty())
-        window = t_painting.back();
+    const HWND window = windowOf(dc);
     if (!window)
         return;
 
@@ -89,17 +114,148 @@ void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const 
     GetTextMetricsW(dc, &metrics);
     DrawnText d{window, *room, inkOf(*room, {size.right - size.left, size.bottom - size.top}, flags), metrics.tmHeight, flags, false, text};
     d.placed = place(dc, window, d.room, d.ink);
+    keep(std::move(d));
+}
 
-    AcquireSRWLockExclusive(&g_lock);
-    const auto same = std::find_if(g_drawn.begin(), g_drawn.end(), [&](const DrawnText& x) {
-        return x.window == window && x.text == text && x.room.left == d.room.left && x.room.top == d.room.top;
-    });
-    if (same != g_drawn.end())
-        *same = std::move(d);
-    else if (g_drawn.size() < 20000)
-        g_drawn.push_back(std::move(d));
-    ReleaseSRWLockExclusive(&g_lock);
-    InterlockedIncrement(&g_count);
+// TextOut and ExtTextOut draw one line at a point. Only a clip rectangle or the window itself cuts it.
+void noteLine(HDC dc, int x, int y, UINT options, const RECT* clip, const std::wstring& text, const INT* advance)
+{
+    if (t_inside || (options & (ETO_GLYPH_INDEX | ETO_PDY)) || text.size() > 4000
+        || std::all_of(text.begin(), text.end(), [](wchar_t c) { return c == L' '; }))
+        return;
+    const HWND window = windowOf(dc);
+    if (!window)
+        return;
+    const Inside inside;
+    SIZE size{};
+    if (!GetTextExtentPoint32W(dc, text.c_str(), static_cast<int>(text.size()), &size))
+        return;
+    if (advance)
+        size.cx = std::accumulate(advance, advance + text.size(), 0L);
+    TEXTMETRICW metrics{};
+    GetTextMetricsW(dc, &metrics);
+    const UINT align = GetTextAlign(dc);
+    POINT at{x, y};
+    if (align & TA_UPDATECP)
+        GetCurrentPositionEx(dc, &at);
+    if ((align & TA_CENTER) == TA_CENTER)
+        at.x -= size.cx / 2;
+    else if (align & TA_RIGHT)
+        at.x -= size.cx;
+    if ((align & TA_BASELINE) == TA_BASELINE)
+        at.y -= metrics.tmAscent;
+    else if (align & TA_BOTTOM)
+        at.y -= size.cy;
+    const RECT ink{at.x, at.y, at.x + size.cx, at.y + size.cy};
+    const bool clipped = clip && (options & ETO_CLIPPED);
+    DrawnText d{window, clipped ? *clip : ink, ink, metrics.tmHeight, static_cast<UINT>(clipped ? DT_SINGLELINE : DT_SINGLELINE | DT_NOCLIP), false, text};
+    d.placed = place(dc, window, d.room, d.ink);
+    keep(std::move(d));
+}
+
+// The few GDI+ functions that are needed, declared by hand. Every handle is an opaque pointer.
+struct RectF {
+    float x, y, width, height;
+};
+struct PointF {
+    float x, y;
+};
+using DrawStringCall = int WINAPI(void*, const wchar_t*, int, const void*, const RectF*, const void*, const void*);
+DrawStringCall* realGdipDrawString;
+
+struct GdiPlus {
+    int(WINAPI* measure)(void*, const wchar_t*, int, const void*, const RectF*, const void*, RectF*, int*, int*);
+    int(WINAPI* transform)(void*, int, int, PointF*, int);
+    int(WINAPI* fontHeight)(const void*, const void*, float*);
+    int(WINAPI* createFormat)(int, WORD, void**);
+    int(WINAPI* cloneFormat)(const void*, void**);
+    int(WINAPI* deleteFormat)(void*);
+    int(WINAPI* getFlags)(const void*, int*);
+    int(WINAPI* setFlags)(void*, int);
+    int(WINAPI* getAlign)(const void*, int*);
+    int(WINAPI* setAlign)(void*, int);
+    int(WINAPI* getLineAlign)(const void*, int*);
+    int(WINAPI* setLineAlign)(void*, int);
+    int(WINAPI* getTrimming)(const void*, int*);
+    int(WINAPI* setTrimming)(void*, int);
+
+    bool load(HMODULE m)
+    {
+        const auto get = [&](auto& f, const char* name) {
+            f = reinterpret_cast<std::remove_reference_t<decltype(f)>>(reinterpret_cast<void*>(GetProcAddress(m, name)));
+            return f != nullptr;
+        };
+        return get(measure, "GdipMeasureString") && get(transform, "GdipTransformPoints") && get(fontHeight, "GdipGetFontHeight")
+            && get(createFormat, "GdipCreateStringFormat") && get(cloneFormat, "GdipCloneStringFormat") && get(deleteFormat, "GdipDeleteStringFormat")
+            && get(getFlags, "GdipGetStringFormatFlags") && get(setFlags, "GdipSetStringFormatFlags") && get(getAlign, "GdipGetStringFormatAlign")
+            && get(setAlign, "GdipSetStringFormatAlign") && get(getLineAlign, "GdipGetStringFormatLineAlign")
+            && get(setLineAlign, "GdipSetStringFormatLineAlign") && get(getTrimming, "GdipGetStringFormatTrimming")
+            && get(setTrimming, "GdipSetStringFormatTrimming");
+    }
+} g_plus;
+
+void notePlus(void* graphics, const wchar_t* s, int n, const void* font, const RectF* layout, const void* format)
+{
+    constexpr int rightToLeft = 0x1, vertical = 0x2, noWrap = 0x1000, lineLimit = 0x2000, noClip = 0x4000;
+    // GDI+ does not tell which window it draws to, so this only works while a window is being painted.
+    if (t_inside || !s || !layout || t_painting.empty())
+        return;
+    const std::wstring text = n < 0 ? std::wstring(s) : std::wstring(s, n);
+    if (text.empty() || text.size() > 4000)
+        return;
+    const Inside inside;
+    void* plain = nullptr;
+    int flags = 0, align = 0, lineAlign = 0, trimming = 0;
+    if ((format ? g_plus.cloneFormat(format, &plain) : g_plus.createFormat(0, 0, &plain)) != 0)
+        return;
+    g_plus.getFlags(plain, &flags);
+    g_plus.getAlign(plain, &align);
+    g_plus.getLineAlign(plain, &lineAlign);
+    g_plus.getTrimming(plain, &trimming);
+    g_plus.setFlags(plain, flags & ~lineLimit);
+    g_plus.setAlign(plain, 0);
+    g_plus.setLineAlign(plain, 0);
+    g_plus.setTrimming(plain, 0);
+
+    // A width or height of 0 means that there is no limit in that direction.
+    const bool wide = layout->width <= 0, high = layout->height <= 0;
+    const RectF unlimited{0, 0, wide || flags & noWrap ? 0 : layout->width, 0};
+    RectF need{};
+    float line = 0;
+    int fitted = 0, lines = 0;
+    const bool measured = g_plus.measure(graphics, text.c_str(), static_cast<int>(text.size()), font, &unlimited, plain, &need, &fitted, &lines) == 0
+        && g_plus.fontHeight(font, graphics, &line) == 0;
+    g_plus.deleteFormat(plain);
+    if (!measured || flags & vertical)
+        return;
+
+    if (flags & rightToLeft && align != 1)
+        align = 2 - align;
+    // The measured width has a margin of a sixth of the font size on both sides, where nothing is drawn.
+    const float margin = std::min(line / 8, need.width / 4);
+    const auto shift = [](int a, float room, float size) { return a == 1 ? (room - size) / 2 : a == 2 ? room - size : 0; };
+    const float x = layout->x + shift(align, wide ? 0 : layout->width, need.width), y = layout->y + shift(lineAlign, high ? 0 : layout->height, need.height);
+    PointF p[] = {{layout->x, layout->y}, {wide ? x + need.width : layout->x + layout->width, high ? y + need.height : layout->y + layout->height},
+        {x + margin, y}, {x + need.width - margin, y + need.height}, {0, 0}, {1000, 0}};
+    constexpr int world = 0, device = 2;
+    if (g_plus.transform(graphics, device, world, p, 6) != 0 || std::abs(p[5].y - p[4].y) > 1 || p[5].x <= p[4].x)
+        return;     // turned text
+    const auto rect = [](PointF a, PointF b) {
+        return RECT{std::lround(a.x), std::lround(a.y), std::lround(b.x), std::lround(b.y)};
+    };
+    DrawnText d{t_painting.back(), rect(p[0], p[1]), rect(p[2], p[3]), static_cast<int>(line * (p[5].x - p[4].x) / 1000), 0, true, text};
+    if (trimming >= 3)
+        d.flags |= DT_END_ELLIPSIS;
+    if (flags & noClip || (wide && high))
+        d.flags |= DT_NOCLIP;
+    keep(std::move(d));
+}
+
+int WINAPI watchGdipDrawString(void* graphics, const wchar_t* s, int n, const void* font, const RectF* layout, const void* format, const void* brush)
+{
+    notePlus(graphics, s, n, font, layout, format);
+    const Inside inside;
+    return realGdipDrawString(graphics, s, n, font, layout, format, brush);
 }
 
 std::wstring wide(const char* s, int n)
@@ -157,6 +313,39 @@ int WINAPI watchDrawTextExA(HDC dc, LPSTR s, int n, LPRECT r, UINT f, LPDRAWTEXT
     return realDrawTextExA(dc, s, n, r, f, p);
 }
 
+BOOL WINAPI watchExtTextOutW(HDC dc, int x, int y, UINT options, const RECT* r, LPCWSTR s, UINT n, const INT* dx)
+{
+    if (!(options & ETO_GLYPH_INDEX) && n)
+        noteLine(dc, x, y, options, r, wide(s, static_cast<int>(n)), dx);
+    const Inside inside;
+    return realExtTextOutW(dc, x, y, options, r, s, n, dx);
+}
+
+BOOL WINAPI watchExtTextOutA(HDC dc, int x, int y, UINT options, const RECT* r, LPCSTR s, UINT n, const INT* dx)
+{
+    // With a multi-byte code page the advances belong to bytes, so they are left out.
+    if (!(options & ETO_GLYPH_INDEX) && n)
+        noteLine(dc, x, y, options, r, wide(s, static_cast<int>(n)), nullptr);
+    const Inside inside;
+    return realExtTextOutA(dc, x, y, options, r, s, n, dx);
+}
+
+BOOL WINAPI watchTextOutW(HDC dc, int x, int y, LPCWSTR s, int n)
+{
+    if (n > 0)
+        noteLine(dc, x, y, 0, nullptr, wide(s, n), nullptr);
+    const Inside inside;
+    return realTextOutW(dc, x, y, s, n);
+}
+
+BOOL WINAPI watchTextOutA(HDC dc, int x, int y, LPCSTR s, int n)
+{
+    if (n > 0)
+        noteLine(dc, x, y, 0, nullptr, wide(s, n), nullptr);
+    const Inside inside;
+    return realTextOutA(dc, x, y, s, n);
+}
+
 } // namespace
 
 void watchDrawing()
@@ -169,6 +358,17 @@ void watchDrawing()
     hook(L"user32", "DrawTextW", &watchDrawTextW, realDrawTextW);
     hook(L"user32", "DrawTextA", &watchDrawTextA, realDrawTextA);
     hook(L"user32", "DrawTextExA", &watchDrawTextExA, realDrawTextExA);
+    hook(L"gdi32", "ExtTextOutW", &watchExtTextOutW, realExtTextOutW);
+    hook(L"gdi32", "ExtTextOutA", &watchExtTextOutA, realExtTextOutA);
+    hook(L"gdi32", "TextOutW", &watchTextOutW, realTextOutW);
+    hook(L"gdi32", "TextOutA", &watchTextOutA, realTextOutA);
+}
+
+void watchGdiPlus()
+{
+    const HMODULE m = GetModuleHandleW(L"gdiplus.dll");
+    if (m && !realGdipDrawString && g_plus.load(m))
+        hook(L"gdiplus.dll", "GdipDrawString", &watchGdipDrawString, realGdipDrawString);
 }
 
 void forgetDrawing()

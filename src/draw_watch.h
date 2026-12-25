@@ -16,6 +16,7 @@ struct DrawnText {
 };
 
 void watchDrawing();
+void watchGdiPlus();    // to be called again later, because programs load GDI+ when they need it
 void forgetDrawing();
 std::vector<DrawnText> drawing();
 long drawingCount();    // goes up with every noted text

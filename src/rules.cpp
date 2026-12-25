@@ -299,8 +299,10 @@ Coverage coverage(const Snapshot& s)
         if (!w || !s.shown(*w))
             continue;
         drew.insert(d.handle);
+        if (scrolls(*w) || s.topOf(*w).awareness == Awareness::unaware)
+            continue;
         topsThatDrew.insert(s.topOf(*w).handle);
-        c.texts += !scrolls(*w) && s.topOf(*w).awareness != Awareness::unaware;
+        ++c.texts;
     }
     for (const Window& w : s.windows) {
         if (!s.shown(w) || isPassing(s.topOf(w)))
@@ -311,7 +313,7 @@ Coverage coverage(const Snapshot& s)
             if (w.awareness == Awareness::unaware)
                 c.notChecked.push_back(name + ": the program is not DPI aware, Windows stretches it as a picture");
             else if (!topsThatDrew.contains(w.handle))
-                c.notChecked.push_back(name + ": no text drawn with a watched function was seen");
+                c.notChecked.push_back(name + ": no text that could be checked was seen");
             continue;
         }
         const std::string cls = plainClass(w.className);

@@ -93,6 +93,7 @@ void redraw()
 
 bool writeSnapshot()
 {
+    watchGdiPlus();
     redraw();
     FILE* f = _wfopen(g_out.c_str(), L"wb");
     if (!f)
