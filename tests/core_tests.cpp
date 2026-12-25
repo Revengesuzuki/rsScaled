@@ -302,7 +302,7 @@ void results()
     CHECK(exitCode(Report{}) == couldNotCheck);
 
     Coverage gap;
-    gap.notChecked.push_back("Main window: no text drawn with a watched function was seen");
+    gap.notChecked.push_back("Main window: no text that could be checked was seen");
     CHECK(exitCode(reportWith({}, gap)) == couldNotCheck);
     CHECK(textReport(reportWith({}, gap)).find("could not check") != std::string::npos);
 
