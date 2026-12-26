@@ -1,5 +1,10 @@
 # Changes
 
+## 0.7.5, 26 December 2026
+
+- A text that is cut off a little at 100% and much more at the higher scale is reported as a problem, with both numbers.
+  Before, it was only in the list of what is there at 100% too, which does not count without `--strict`.
+
 ## 0.7.4, 26 December 2026
 
 - The letters of text drawn with GDI+ are measured. Before, their height was a guess, and a check mark drawn as a letter

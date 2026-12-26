@@ -129,6 +129,9 @@ Known gaps:
     Forms sets this flag for labels and buttons. So the line height counts there, not the letters.
 37. `DrawText` breaks Chinese and Japanese text between any two characters, and with `DT_EDITCONTROL` a long word too. The
     probe asks for the height of longer and shorter parts of the text until it has the first letter of each line.
+38. A text that is cut off at 100% too is a problem when the part it loses is more than twice as large, and larger by more
+    than a scale of 200% and two pixels explain. A row of pixels that is missing at 100% is easy to overlook, and a
+    text that is cut in half at 150% is not. This is only for `cut-text`. The other rules also find what is meant to be so.
 
 ## Schedule
 
@@ -148,6 +151,7 @@ Known gaps:
 | 20 January | A sample for version 0.7.1 from a list of Scoop buckets | Done on 26 December |
 | 20 January | Text of a window under its own controls | Done on 26 December |
 | 20 January | The rest of the list as a sample for version 0.7.3, the letters of GDI+ text | Done on 26 December |
+| 20 January | A sample of programs with an installer for version 0.7.4, texts that get worse | Done on 26 December |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -550,13 +554,41 @@ been tried on programs that rsScaled had seen before, and decision 34 has not gi
    the seeds 901 to 910.
 8. A rule may only be changed after all reports of the first run have been counted.
 
+### The result
+
+All 2,684 packages were read. 1,650 programs came with one of the toolkits that are left out, 372 packages were too
+big, 297 had no program with windows, 87 could not be downloaded, 5 had another hash and 2 could not be unpacked. Three
+programs had a name that was there before. That leaves 23 programs, 17 with GDI+ and 6 without, 9 of them 32-bit.
+
+- 21 drew text that can be checked, 583 texts in their first windows at both scales together. One opened no window at the
+  higher scales, and one showed a window without text that can be seen. Two had an element with the name to press.
+- 33 reports in ten programs, none of them there at 100%. All are real. The smallest is a label that loses the last row
+  of its letters, so an "e" is open at the bottom.
+- Seven come from decision 36, in three programs. In six of them the first line is cut as well.
+- None comes from decisions 34, 35 or 37. One program draws with GDI+, 94 texts at both scales together, and none of them
+  was reported. No reported text had a line that starts inside a word.
+
+An eleventh run damaged the first ten programs with five texts or more. One had nothing that could be damaged. In the
+others 21 of 24 were found. Five cases were harmless. `score.cpp` counts one of them as a wrong report, but this
+text is cut off without any damage, and the first run reported it too. The three misses:
+
+- A button loses one row of a "p" at 100%. The damage moved half of its text out of the window, and the report had it in
+  the list of what is there at 100% too (decision 38). With the new rule it is found, so the count is 22 of 24.
+- A label without text at the edge of the window became narrower. It only has a line around it.
+- A field in a rebar was moved past its end. What is in a rebar is not judged, because it may hide a part on purpose.
+
+The core test and the planted sample have a text for decision 38, and version 0.7.4 misses it. I compared both
+versions on 228 saved pairs of snapshots, among them all from earlier runs with a text that is cut off at 100%. Five
+differ. One is the damaged button. The other four are a single program from earlier runs, in which the last text of a
+status bar goes from 7 of 75 missing pixels to 60 of 114. The picture shows it.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
    the action after a change in the settings, and that is for the owner to decide.
-2. Decision 34 gave no report in the sixth sample, so it still has only seen the snapshots it was made with. Decisions
-   35 to 37 have been tried on 24 programs, but only one report comes from them. The list of the fifth sample is used up,
-   so the next sample needs another list or another seed.
+2. Decision 34 gave no report in the sixth and seventh sample, and decision 37 none in the seventh, so neither
+   has shown a problem in a program that was new to it. The lists of the third, fifth and seventh sample are used up. The
+   next one needs another list, and programs in Chinese or Japanese would be the best test for decision 37.
 
 ## Limits to state in the README
 
