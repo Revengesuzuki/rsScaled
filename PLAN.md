@@ -582,6 +582,34 @@ versions on 228 saved pairs of snapshots, among them all from earlier runs with 
 differ. One is the damaged button. The other four are a single program from earlier runs, in which the last text of a
 status bar goes from 7 of 75 missing pixels to 60 of 114. The picture shows it.
 
+## Eighth sample: the rule
+
+Written on 26 December 2026 before any of these programs was run. It is for version 0.7.5. Decision 37 is about Chinese and
+Japanese text, and almost no program in the earlier samples had any.
+
+1. The list comes from the search of GitHub on 26 December 2026: repositories with 20 stars or more that are not archived,
+   in C#, C++, Visual Basic .NET, Pascal or AutoHotkey, whose name, description or topics have one of these words: 工具,
+   软件, 窗口, 桌面, 助手, 軟體, ツール, ソフト. That gives 1,748. From the newest release I take the file for x64, or else
+   one that names no processor, or else one for x86: a zip or 7z archive before a program, and a program before an MSI
+   package.
+   Repositories used in an earlier run are left out, and so are those whose name or description says that they are for
+   attacking, cracking or cheating. That leaves 766. They are sorted by name and shuffled by Python's `random` with the
+   seed 20261230. A search gives another result every day, so the list cannot be made again. The saved one has the
+   SHA-256 hash a65de4ef2643d607caa60f4db93754c2581164ec81bd39f216529f6ac8cbce51.
+2. Nothing is run at this point. The main program is found as in "Seventh sample: the rule", point 2, and has to meet the
+   same conditions. In addition it has to contain at least three of ten words that menus use in Chinese or Japanese, such
+   as 设置 or キャンセル, in UTF-16 or UTF-8.
+3. The groups are those of "Third sample: the rule", point 3: the first 20 of "GDI+" and the first 15 of "GDI". If the
+   list ends before a group is full, the group stays smaller.
+4. NSIS and MSI packages are unpacked and not installed. Inno Setup installs without questions. The others run from
+   their folder. The region of the Windows user is set to China first, because some programs choose their language by it.
+   The language of Windows stays English.
+5. The rest is as in points 5, 7 and 8 of the seventh sample. The seeds for the damage are 1001 to 1010.
+6. The result also says which reports come from decisions 34 to 38. For 34 to 36 it works as in point 6 there. The probe
+   marks the texts for 35 and 37 in the saved snapshot, and does nothing else that version 0.7.5 does not do.
+   - 37: those about a text with a line that starts inside a word, or between two Chinese or Japanese letters.
+   - 38: those that give the number at 100% too.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
