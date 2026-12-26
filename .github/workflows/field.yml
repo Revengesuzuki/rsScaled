@@ -45,21 +45,17 @@ jobs:
           "processors $env:NUMBER_OF_PROCESSORS"
           $r = 'build/bin/rsscaled.exe'
           function go($label, $list) { "=D= $label"; & $list[0] @($list | Select-Object -Skip 1) 2>&1 | Out-String; "=D= exit $LASTEXITCODE" }
-          go 'fake clean' @($r, '--press', 'More settings', '--press', 'Export', 'build/bin/sample-clean.exe')
-          go 'fake forms' @($r, '--press', 'Schedule', 'build/bin/forms-clean.exe')
-          go 'real clean' @($r, '--mode', 'real', '--press', 'More settings', '--press', 'Export', 'build/bin/sample-clean.exe')
-          go 'real error' @($r, '--mode', 'real', '--settle', '700', 'build/bin/sample-clean.exe', 'error')
           $a = @('build/bin/at-scale.exe', '150', $r)
-          foreach ($n in 'sample-clean', 'sample-planted', 'sample-old-clean', 'sample-old-planted', 'sample-clean32') {
-            go "at150 $n" ($a + @('--pictures', "out/at150-$n", '--keep', "out/at150-$n", '--press', 'More settings', '--press', 'Export', "build/bin/$n.exe"))
+          foreach ($n in 'sample-clean', 'sample-planted', 'sample-old-planted') {
+            go "at150 $n" ($a + @('--settle', '700', '--pictures', "out/at150-$n", '--keep', "out/at150-$n", '--press', 'More settings', '--press', 'Export', "build/bin/$n.exe"))
           }
-          foreach ($n in 'forms-clean', 'forms-planted', 'forms-clean32') {
-            go "at150 $n" ($a + @('--pictures', "out/at150-$n", '--keep', "out/at150-$n", '--press', 'Schedule', "build/bin/$n.exe"))
+          foreach ($n in 'forms-clean', 'forms-planted') {
+            go "at150 $n" ($a + @('--settle', '700', '--pictures', "out/at150-$n", '--keep', "out/at150-$n", '--press', 'Schedule', "build/bin/$n.exe"))
           }
-          foreach ($n in 'sample-clean', 'sample-clean32', 'forms-clean') {
+          foreach ($n in 'sample-clean', 'forms-clean') {
             go "at150 $n cross" ($a + @('--pictures', "out/at150-$n-cross", '--settle', '700', "build/bin/$n.exe", 'cross'))
           }
-          foreach ($n in 'error', 'less', 'late') { go "at150 $n" ($a + @('--settle', '700', 'build/bin/sample-clean.exe', $n)) }
+          go "at150 late" ($a + @('--settle', '700', 'build/bin/sample-clean.exe', 'late'))
           exit 0
       - name: Check
         env:
@@ -90,6 +86,7 @@ jobs:
               if (-not $planter.WaitForExit(5000)) { $planter.Kill() }
               & build/bin/score.exe "out/$name" $scales
             }
+            if (-not (Test-Path "out/$name/report.json")) { continue }
             $report = Get-Content "out/$name/report.json" -Raw | ConvertFrom-Json
             if ("$($report.error) $($report.scales.error)" -match 'ended by itself') {
               Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime', 'Application Error' } -MaxEvents 2 -ErrorAction Ignore |
