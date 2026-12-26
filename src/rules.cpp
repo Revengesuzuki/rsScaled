@@ -29,6 +29,7 @@ constexpr std::uint32_t ssBitmap = 0x0000000E;
 constexpr std::uint32_t dtCenter = 0x00000001;
 constexpr std::uint32_t dtSingleLine = 0x00000020;
 constexpr std::uint32_t dtNoClip = 0x00000100;
+constexpr std::uint32_t dtEditControl = 0x00002000;
 constexpr std::uint32_t dtEllipsis = 0x0004C000;   // DT_PATH_ELLIPSIS | DT_END_ELLIPSIS | DT_WORD_ELLIPSIS
 
 bool contains(const std::string& s, std::string_view part) { return s.find(part) != std::string::npos; }
@@ -262,8 +263,10 @@ private:
             const int size = across ? d.ink.width() : d.ink.height();
             // The "..." stands for letters at the end or for further lines, never for the lower half of a line.
             const bool soft = d.flags & dtEllipsis && (across || !(d.flags & dtSingleLine));
+            const bool wholeLine = !across && d.ink.bottom > d.room.bottom && d.flags & dtEditControl && !(d.flags & dtSingleLine);
             add(soft ? Rule::shortened : Rule::cutText, w, key, d.text, soft || !d.placed ? w.frame : where,
-                format("%d of %d px are cut off at the %s", std::min(lost, size), size, side));
+                format("%d of %d px %s the %s%s", std::min(lost, size), size, wholeLine ? "do not fit at" : "are cut off at", side,
+                    wholeLine ? ", and Windows leaves out the whole line" : ""));
             return;
         }
         if (!d.placed || d.text.empty())

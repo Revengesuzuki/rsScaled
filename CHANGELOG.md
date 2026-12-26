@@ -1,5 +1,14 @@
 # Changes
 
+## 0.7.4, 26 December 2026
+
+- The letters of text drawn with GDI+ are measured. Before, their height was a guess, and a check mark drawn as a letter
+  was reported as cut off at the bottom.
+- A second or later line that a Windows Forms label or button has no room for is reported, also when only the blank space
+  under its letters does not fit. Windows leaves out the whole line then.
+- The places of the letters are right in text that is broken inside a word or between Chinese or Japanese characters.
+  Before, the whole text counted as part of its last line.
+
 ## 0.7.3, 26 December 2026
 
 - A text that a window or a group box writes itself is reported when one of its own controls lies on it at the higher

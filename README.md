@@ -103,13 +103,13 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
 - Text that is scrolled out of a panel. The report lists it as not checked.
 - Buttons on which the program draws a picture itself. Their caption is only a name for screen readers, but rsScaled
   cannot know that, so the report lists it as not checked. The same goes for a label that is used as a drawing area.
-- A single column of pixels at the left or right end of a text. That much is allowed for rounding.
+- A single column of pixels at the left or right end of a text. That much is allowed for rounding. In text drawn with GDI+
+  it can also miss one or two rows at the bottom.
 - The line under a letter that marks a shortcut key. It may be cut off while the letter is whole.
 - Windows that need more than pressing a named element to open.
 
 A control that lies on the blank end of a line, or beside the lower part of a "p", hides nothing and is not reported.
-Where rsScaled cannot tell the places of the letters it still is: in text drawn with GDI+, in bitmap fonts, and in
-scripts that join their letters.
+Where rsScaled cannot tell the places of the letters it still is: in bitmap fonts and in scripts that join their letters.
 
 ## How often it is wrong
 
@@ -124,9 +124,10 @@ I ran it on real programs at the real scale, among them parts of Windows itself,
 | 35 chosen by a rule from another list | 150%, 175% | 85 | 67 |
 | 35 others from that list, by the same rule | 150%, 175% | 24 | 3 |
 | 35 from a third list, by a similar rule | 150%, 175% | 81 | 4 |
+| 13, the rest of that list | 150%, 175% | 6 | 2 |
 
-For the last four rows I wrote down how to choose the programs and what counts as wrong before I ran any of them, see
-[PLAN.md](PLAN.md). In these samples 15, 20, 21 and 23 programs draw text that rsScaled can check. Most of the others opened
+For the last five rows I wrote down how to choose the programs and what counts as wrong before I ran any of them, see
+[PLAN.md](PLAN.md). In these samples 15, 20, 21, 23 and 8 programs draw text that rsScaled can check. Most of the others opened
 no window, are not DPI aware, or draw in a way it does not see.
 
 The 67 wrong reports come from three programs. In one, version 0.5.0 took 28 labels for covered, because it did not know
@@ -138,36 +139,37 @@ The three wrong reports in the first of these come from two programs. One was a 
 showed and for the one before. The other program opened with a window as small as Windows allows at the higher scales,
 where its search field does not fit.
 
-The four in the last row come from the status bars of two programs, which write spaces into their empty parts.
-Version 0.7.1 said that these spaces were cut off.
+The four in the row for the third list come from the status bars of two programs, which write spaces into their empty
+parts. Version 0.7.1 said that these spaces were cut off. The two in the last row are one check mark at two scales. It is
+drawn as a letter with GDI+, and version 0.7.3 only guessed how far down it reaches.
 
-Version 0.7.2 no longer gives the wrong reports in this table, with two exceptions: that search field, and a text that its
+Version 0.7.4 no longer gives the wrong reports in this table, with two exceptions: that search field, and a text that its
 program draws below the edge of the window.
 
 ## How much it misses
 
 `tests/plant.cpp` breaks the layout of a running program on purpose. While rsScaled looks at the program at 150%, it
 makes controls smaller or moves them, by 3 px up to about half of their size. Then it compares the pixels, because a
-control can lose some space without losing a letter. These are the last five runs, with 52 programs. For 31 of them it
+control can lose some space without losing a letter. These are the last six runs, with 57 programs. For 36 of them it
 was the first time.
 
 | What was done | Found |
 | --- | --- |
-| Control too narrow | 61 of 65 |
+| Control too narrow | 62 of 66 |
 | Control too low | 68 of 69 |
 | Edit field too low | 3 of 3 |
 | Neighbour moved over the text | 47 of 47 |
-| Text moved past the edge | 77 of 77 |
-| Field or button moved past the edge | 51 of 51 |
-| Field or button moved over another | 13 of 13 |
+| Text moved past the edge | 81 of 81 |
+| Field or button moved past the edge | 60 of 60 |
+| Field or button moved over another | 16 of 16 |
 
 Of the five it missed, one is a button whose text ran into its own icon. In another button only the icon lost pixels. A
 third text was shortened with "..." by its program, which is a note and not a problem, and the fourth was replaced by a
 shorter one while I looked. The fifth was a link that went to a second line, below the end of its control. Version 0.7.2
 reports it. Two of the others were found only after a rule had been corrected because of them.
 
-In 42 more cases the damage hid no letter. rsScaled reported two of these texts, and both had been cut off before the
-damage. What the report lists as not checked is not counted here, 18 cases in these runs.
+In 43 more cases the damage hid no letter. rsScaled reported two of these texts, and both had been cut off before the
+damage. What the report lists as not checked is not counted here, 19 cases in these runs.
 
 I also gave it two programs whose authors had fixed cut text. It found the text in the versions before the fix, and
 no longer found it in the fixed ones.

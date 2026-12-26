@@ -204,28 +204,47 @@ std::vector<RECT> lettersOf(HDC dc, const std::wstring& line, POINT at, LONG wid
     return letters;
 }
 
-// Finds out where DrawText starts new lines, by asking for the height of longer and longer parts of the text.
+// Scripts without spaces, which are broken between any two letters.
+bool breaksAnywhere(wchar_t c) { return c >= 0x2E80 && !(c >= 0xD800 && c < 0xE000); }
+
+// Finds out where DrawText starts new lines, by asking for the height of longer and shorter parts of the text.
 // Gives a box for each letter, or for a whole line where that is not possible.
 std::vector<RECT> linesOf(HDC dc, const std::wstring& text, const RECT& room, UINT flags, UINT align, DRAWTEXTPARAMS& params, const Margins& margins, const TEXTMETRICW& metrics)
 {
     const LONG step = metrics.tmHeight + (flags & DT_EXTERNALLEADING ? metrics.tmExternalLeading : 0);
+    // The line that the last of the first n letters is on
+    const auto rowOf = [&](std::size_t n) {
+        std::wstring part = text.substr(0, n);
+        part.resize(n + 8);
+        RECT r{0, 0, room.right - room.left, 0};
+        return realDrawTextExW(dc, part.data(), static_cast<int>(n), &r, flags, &params) ? (r.bottom + step / 2) / step - 1 : 0;
+    };
     struct Start {
         std::size_t at;
         LONG row;
     };
     std::vector<Start> starts = {{0, 0}};
-    for (std::size_t word = 0; word < text.size() && starts.size() < 100;) {
-        const std::size_t end = std::min(text.find_first_of(L" \n", word + 1), text.size());
-        std::wstring part = text.substr(0, end);
-        part.resize(end + 8);
-        RECT r{0, 0, room.right - room.left, 0};
-        if (!realDrawTextExW(dc, part.data(), static_cast<int>(end), &r, flags, &params))
-            return {};
-        const LONG row = (r.bottom + step / 2) / step - 1;
-        const std::size_t at = text.find_first_not_of(L" \r\n", word);
-        if (row > starts.back().row && at < end)
-            starts.push_back({at, row});
-        word = end;
+    const std::size_t size = text.find_last_not_of(L" \r\n") + 1;
+    for (const LONG last = rowOf(size); starts.back().row < last && starts.size() < 100;) {
+        std::size_t here = starts.back().at + 1, below = size;     // the first letter of the next line is the last of these
+        while (here < below) {
+            const std::size_t middle = (here + below) / 2;
+            if (rowOf(middle) > starts.back().row)
+                below = middle;
+            else
+                here = middle + 1;
+        }
+        const LONG row = rowOf(below);
+        std::size_t at = text.find_first_not_of(L" \r\n", below - 1);
+        // A word goes to the next line as a whole, unless it began this line.
+        std::size_t word = at;
+        while (word > starts.back().at && !breaksAnywhere(text[word]) && !breaksAnywhere(text[word - 1]) && !wcschr(L" \r\n", text[word - 1]))
+            --word;
+        if (word > starts.back().at)
+            at = word;
+        if (at <= starts.back().at || at >= size)
+            break;
+        starts.push_back({at, row});
     }
     std::vector<RECT> boxes;
     for (std::size_t i = 0; i < starts.size(); ++i) {
@@ -472,6 +491,14 @@ void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const 
         d.boxes = linesOf(dc, text, *room, (flags & ~leaveOut) | DT_CALCRECT, flags, p, margins, metrics);
     }
     shrinkToLetters(dc, text, metrics, d.ink);
+    // With this flag, which Windows Forms uses, a line below the first one is drawn only when there is room for all of it.
+    if (flags & DT_EDITCONTROL && !(d.flags & (DT_SINGLELINE | DT_NOCLIP)) && !d.boxes.empty()) {
+        const LONG lowest = std::max_element(d.boxes.begin(), d.boxes.end(), [](const RECT& a, const RECT& b) { return a.bottom < b.bottom; })->bottom;
+        const LONG step = metrics.tmHeight + (flags & DT_EXTERNALLEADING ? metrics.tmExternalLeading : 0);
+        const LONG end = room->top + (lowest - room->top - 1) / step * step + metrics.tmHeight;
+        if (end > room->bottom)
+            d.ink.bottom = std::max(d.ink.bottom, end);
+    }
     settle(dc, std::move(d));
 }
 
@@ -539,6 +566,18 @@ struct GdiPlus {
     int(WINAPI* setLineAlign)(void*, int);
     int(WINAPI* getTrimming)(const void*, int*);
     int(WINAPI* setTrimming)(void*, int);
+    int(WINAPI* getFamily)(const void*, void**);
+    int(WINAPI* deleteFamily)(void*);
+    int(WINAPI* getStyle)(const void*, int*);
+    int(WINAPI* emHeight)(const void*, int, UINT16*);
+    int(WINAPI* lineSpacing)(const void*, int, UINT16*);
+    int(WINAPI* createPath)(int, void**);
+    int(WINAPI* deletePath)(void*);
+    int(WINAPI* addString)(void*, const wchar_t*, int, const void*, int, float, const RectF*, const void*);
+    int(WINAPI* flatten)(void*, void*, float);
+    int(WINAPI* countPoints)(void*, int*);
+    int(WINAPI* getPoints)(void*, PointF*, int);
+    int(WINAPI* getTypes)(void*, BYTE*, int);
 
     bool load(HMODULE m)
     {
@@ -551,9 +590,53 @@ struct GdiPlus {
             && get(getFlags, "GdipGetStringFormatFlags") && get(setFlags, "GdipSetStringFormatFlags") && get(getAlign, "GdipGetStringFormatAlign")
             && get(setAlign, "GdipSetStringFormatAlign") && get(getLineAlign, "GdipGetStringFormatLineAlign")
             && get(setLineAlign, "GdipSetStringFormatLineAlign") && get(getTrimming, "GdipGetStringFormatTrimming")
-            && get(setTrimming, "GdipSetStringFormatTrimming");
+            && get(setTrimming, "GdipSetStringFormatTrimming") && get(getFamily, "GdipGetFamily") && get(deleteFamily, "GdipDeleteFontFamily")
+            && get(getStyle, "GdipGetFontStyle") && get(emHeight, "GdipGetEmHeight") && get(lineSpacing, "GdipGetLineSpacing")
+            && get(createPath, "GdipCreatePath") && get(deletePath, "GdipDeletePath") && get(addString, "GdipAddPathString")
+            && get(flatten, "GdipFlattenPath") && get(countPoints, "GdipGetPointCount") && get(getPoints, "GdipGetPathPoints")
+            && get(getTypes, "GdipGetPathTypes");
     }
 } g_plus;
+
+constexpr int worldUnits = 0, devicePixels = 2;     // of GDI+
+
+// A box around each closed line of the outlines that GDI+ would fill for this text, in pixels. A pixel that is only
+// partly inside does not count, because the outlines are not fitted to the pixels as the drawn letters are.
+std::vector<RECT> outlinesOf(void* graphics, const std::wstring& text, const void* font, float line, const RectF& room, const void* format)
+{
+    std::vector<RECT> boxes;
+    void *family = nullptr, *path = nullptr;
+    int style = 0, n = 0;
+    UINT16 em = 0, spacing = 0;
+    if (g_plus.getFamily(font, &family) == 0 && g_plus.getStyle(font, &style) == 0 && g_plus.emHeight(family, style, &em) == 0
+        && g_plus.lineSpacing(family, style, &spacing) == 0 && spacing && g_plus.createPath(0, &path) == 0
+        && g_plus.addString(path, text.c_str(), static_cast<int>(text.size()), family, style, line * em / spacing, &room, format) == 0
+        && g_plus.flatten(path, nullptr, 0.25f) == 0 && g_plus.countPoints(path, &n) == 0 && n > 0) {
+        std::vector<PointF> points(n);
+        std::vector<BYTE> types(n);
+        if (g_plus.getPoints(path, points.data(), n) == 0 && g_plus.getTypes(path, types.data(), n) == 0
+            && g_plus.transform(graphics, devicePixels, worldUnits, points.data(), n) == 0) {
+            for (int i = 0; i < n;) {
+                PointF low = points[i], high = low;
+                for (++i; i < n && (types[i] & 7) != 0; ++i) {
+                    low = {std::min(low.x, points[i].x), std::min(low.y, points[i].y)};
+                    high = {std::max(high.x, points[i].x), std::max(high.y, points[i].y)};
+                }
+                RECT box{std::lround(std::ceil(low.x)), std::lround(std::ceil(low.y)), std::lround(std::floor(high.x)), std::lround(std::floor(high.y))};
+                box.right = std::max(box.right, box.left + 1);
+                box.bottom = std::max(box.bottom, box.top + 1);
+                // The hole of an "o" lies in the box before it.
+                if (boxes.empty() || box.left < boxes.back().left || box.top < boxes.back().top || box.right > boxes.back().right || box.bottom > boxes.back().bottom)
+                    boxes.push_back(box);
+            }
+        }
+    }
+    if (path)
+        g_plus.deletePath(path);
+    if (family)
+        g_plus.deleteFamily(family);
+    return boxes;
+}
 
 void notePlus(void* graphics, const wchar_t* s, int n, const void* font, const RectF* layout, const void* format)
 {
@@ -586,10 +669,12 @@ void notePlus(void* graphics, const wchar_t* s, int n, const void* font, const R
     int fitted = 0, lines = 0;
     const bool measured = g_plus.measure(graphics, text.c_str(), static_cast<int>(text.size()), font, &unlimited, plain, &need, &fitted, &lines) == 0
         && g_plus.fontHeight(font, graphics, &line) == 0;
-    g_plus.deleteFormat(plain);
-    if (!measured || flags & vertical)
+    if (!measured || flags & vertical) {
+        g_plus.deleteFormat(plain);
         return;
+    }
 
+    const int asked = align;
     if (flags & rightToLeft && align != 1)
         align = 2 - align;
     // The measured width has a margin of a sixth of the font size on both sides, where nothing is drawn.
@@ -600,16 +685,35 @@ void notePlus(void* graphics, const wchar_t* s, int n, const void* font, const R
     const float x = layout->x + shift(align, wide ? 0 : layout->width, need.width), y = layout->y + shift(lineAlign, high ? 0 : layout->height, need.height);
     PointF p[] = {{layout->x, layout->y}, {wide ? x + need.width : layout->x + layout->width, high ? y + need.height : layout->y + layout->height},
         {x + margin, y + above}, {x + need.width - margin, y + need.height - below}, {0, 0}, {1000, 0}};
-    constexpr int world = 0, device = 2;
-    if (g_plus.transform(graphics, device, world, p, 6) != 0 || std::abs(p[5].y - p[4].y) > 1 || p[5].x <= p[4].x)
+    // Without a limit for the width, the text is placed at one point: its start, its middle or its end.
+    const bool atPoint = wide || flags & noWrap;
+    const RectF from{layout->x + (atPoint && !wide ? shift(align, layout->width, 0) : 0), y, atPoint ? 0 : layout->width, 0};
+    g_plus.setAlign(plain, asked);
+    auto letters = outlinesOf(graphics, text, font, line, from, plain);
+    g_plus.deleteFormat(plain);
+    if (g_plus.transform(graphics, devicePixels, worldUnits, p, 6) != 0 || std::abs(p[5].y - p[4].y) > 1 || p[5].x <= p[4].x)
         return;     // turned text
     const auto rect = [](PointF a, PointF b) {
         return RECT{std::lround(a.x), std::lround(a.y), std::lround(b.x), std::lround(b.y)};
     };
     DrawnText d{t_painting.back().window, rect(p[0], p[1]), rect(p[2], p[3]), 0, true, text};
-    // This height is an estimate, and the rules take it as exact.
-    if (d.ink.bottom - d.ink.top > 4)
-        InflateRect(&d.ink, 0, -1);
+    if (!letters.empty() && !(flags & lineLimit)) {
+        d.ink.top = d.ink.bottom = letters[0].top;
+        for (const RECT& box : letters) {
+            d.ink.top = std::min(d.ink.top, box.top);
+            d.ink.bottom = std::max(d.ink.bottom, box.bottom);
+        }
+    } else if (d.ink.bottom - d.ink.top > 4) {
+        InflateRect(&d.ink, 0, -1);     // this height is an estimate, and the rules take it as exact
+    }
+    // The outlines of a long line can end some pixels beside the measured text.
+    std::erase_if(letters, [&](RECT& box) {
+        box.left = std::max(box.left, d.ink.left);
+        box.right = std::min(box.right, d.ink.right);
+        return box.left >= box.right;
+    });
+    if (letters.size() < 1000)
+        d.boxes = std::move(letters);
     if (trimming >= 3)
         d.flags |= DT_END_ELLIPSIS;
     if (lines == 1)

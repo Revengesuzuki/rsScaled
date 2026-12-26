@@ -2,6 +2,8 @@
 // Without it the same window is laid out correctly, and nothing may be reported.
 #include <windows.h>
 #include <commctrl.h>
+#include <objidl.h>
+#include <gdiplus.h>
 
 #include <initializer_list>
 
@@ -13,7 +15,7 @@ constexpr bool planted = true;
 constexpr bool planted = false;
 #endif
 
-enum Id { idDownload = 10, idStatus, idRegion, idRegionValue, idApply, idCancel, idPath, idOldCut, idList, idWide, idExport, idPanel, idReset, idKeep, idName, idNameValue, idInk, idCopies, idCopiesValue, idMargin, idTurned, idPaper, idPaperValue, idSearch, idFound, idUndo, idIcon, idPages, idLink };
+enum Id { idDownload = 10, idStatus, idRegion, idRegionValue, idApply, idCancel, idPath, idOldCut, idList, idWide, idExport, idPanel, idReset, idKeep, idName, idNameValue, idInk, idCopies, idCopiesValue, idMargin, idTurned, idPaper, idPaperValue, idSearch, idFound, idUndo, idIcon, idPages, idLink, idAdvice, idFolder, idFolderValue, idMark };
 
 UINT g_dpi = 96;
 HFONT g_font;
@@ -118,6 +120,18 @@ void fill(HWND w)
     child(w, L"SampleSearch", L"", 0, idSearch, s(400), s(318), s(100), s(20));
     child(w, L"STATIC", L"", SS_LEFTNOWORDWRAP, idFound, s(230), s(318), s(100), s(20));
 
+    // bug: rounding takes one pixel of the height. No letter reaches it, but Windows leaves out the whole second line.
+    child(w, L"SampleLines", L"Use dark ink\nin the other one", 0, idAdvice, s(16), s(386), s(140), 2 * line.tmHeight - (planted && g_dpi > 96));
+
+    // bug: the field moves over the end of the first line. This text has no space, so it is broken inside the word.
+    // Correct in the other one: the field is beside the control, next to its last lines.
+    child(w, L"EDIT", L"3", WS_BORDER | WS_TABSTOP, idFolderValue, planted ? 270 : s(270), s(386) + (planted ? 0 : line.tmHeight), s(60), (planted ? 1 : 2) * line.tmHeight);
+    child(w, L"SampleLines", L"Office/Printers/Second/Floor", WS_CLIPSIBLINGS, idFolder, s(170), s(386), s(96), 3 * line.tmHeight);
+
+    // bug: this control draws with GDI+ and keeps its height.
+    // Correct in the other one: its space ends just below the letters. The line is higher, but nothing is lost.
+    child(w, L"SampleMark", L"Toner is new", 0, idMark, s(350), s(386), s(120), planted ? 14 : line.tmAscent + 1);
+
     child(w, L"BUTTON", L"More settings", WS_TABSTOP, idWide, s(330), s(350), s(140), s(28));
     child(w, L"BUTTON", L"Export", WS_TABSTOP, idExport, s(214), s(350), s(100), s(28));
 }
@@ -151,6 +165,45 @@ LRESULT CALLBACK marginProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
     SetBkMode(dc, TRANSPARENT);
     DRAWTEXTPARAMS margins{sizeof margins, 0, scaled(3), scaled(4), 0};     // as Windows Forms does it
     DrawTextExW(dc, text, n, &r, DT_SINGLELINE | DT_NOPREFIX, &margins);
+    EndPaint(w, &p);
+    return 0;
+}
+
+// Draws several lines like the labels and buttons of Windows Forms.
+LRESULT CALLBACK linesProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    if (message != WM_PAINT)
+        return DefWindowProcW(w, message, wParam, lParam);
+    PAINTSTRUCT p;
+    const HDC dc = BeginPaint(w, &p);
+    wchar_t text[64];
+    const int n = GetWindowTextW(w, text, 64);
+    RECT r;
+    GetClientRect(w, &r);
+    SelectObject(dc, g_font);
+    SetBkMode(dc, TRANSPARENT);
+    DrawTextW(dc, text, n, &r, DT_WORDBREAK | DT_EDITCONTROL | DT_NOPREFIX);
+    EndPaint(w, &p);
+    return 0;
+}
+
+LRESULT CALLBACK markProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    if (message != WM_PAINT)
+        return DefWindowProcW(w, message, wParam, lParam);
+    PAINTSTRUCT p;
+    const HDC dc = BeginPaint(w, &p);
+    wchar_t text[64];
+    const int n = GetWindowTextW(w, text, 64);
+    RECT r;
+    GetClientRect(w, &r);
+    {
+        Gdiplus::Graphics graphics(dc);
+        const Gdiplus::Font font(dc, g_font);
+        const Gdiplus::SolidBrush black(Gdiplus::Color(0, 0, 0));
+        const Gdiplus::RectF room(0, 0, static_cast<float>(r.right), static_cast<float>(r.bottom));
+        graphics.DrawString(text, n, &font, room, Gdiplus::StringFormat::GenericDefault(), &black);
+    }
     EndPaint(w, &p);
     return 0;
 }
@@ -295,6 +348,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
 {
     g_instance = instance;
     InitCommonControls();
+    const Gdiplus::GdiplusStartupInput input;
+    ULONG_PTR token = 0;
+    Gdiplus::GdiplusStartup(&token, &input, nullptr);
     g_dpi = GetDpiForSystem();
     NONCLIENTMETRICSW metrics{};
     metrics.cbSize = sizeof metrics;
@@ -325,11 +381,17 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     cls.lpfnWndProc = linkProc;
     cls.lpszClassName = L"SampleLink";
     RegisterClassW(&cls);
+    cls.lpfnWndProc = linesProc;
+    cls.lpszClassName = L"SampleLines";
+    RegisterClassW(&cls);
+    cls.lpfnWndProc = markProc;
+    cls.lpszClassName = L"SampleMark";
+    RegisterClassW(&cls);
     cls.lpfnWndProc = pagesProc;
     cls.lpszClassName = L"SamplePages";
     RegisterClassW(&cls);
 
-    RECT r{0, 0, scaled(486), scaled(394)};
+    RECT r{0, 0, scaled(486), scaled(446)};
     AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, g_dpi);
     const HWND window = CreateWindowExW(0, L"SampleWindow", L"Printer settings", WS_OVERLAPPEDWINDOW, 40, 40, r.right - r.left, r.bottom - r.top,
         nullptr, nullptr, instance, nullptr);
