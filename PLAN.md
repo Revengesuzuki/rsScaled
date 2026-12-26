@@ -514,6 +514,10 @@ A tenth run damaged the five programs with five texts or more. Two had nothing t
 The eight programs ran again with the new probe, with 16 from earlier samples that draw with GDI+ or break lines. The
 check mark is gone, the button is reported at both scales, and no other report changed through decisions 35 to 37.
 
+One planted sample was no bug either. The GDI+ label of the Windows Forms sample went to a second line, and both lines fitted.
+The test had expected a report, and got one because of the guessed height. The label is lower now, and its second
+line is really lost.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
