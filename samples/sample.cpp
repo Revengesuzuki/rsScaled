@@ -364,8 +364,12 @@ void openWide(HWND owner)
 
 LRESULT CALLBACK windowProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
 {
-    if (message == WM_TIMER && KillTimer(w, wParam))
-        MessageBoxW(w, L"The printer list is damaged.", L"Printer error", MB_OK);
+    if (message == WM_TIMER && KillTimer(w, wParam)) {
+        if (wParam == 1)
+            MessageBoxW(w, L"The printer list is damaged.", L"Printer error", MB_OK);
+        else
+            SetWindowTextW(w, L"Printer settings");
+    }
     if (message == WM_COMMAND && LOWORD(wParam) == idWide)
         openWide(w);
     if (message == WM_COMMAND && LOWORD(wParam) == idExport)
@@ -377,8 +381,9 @@ LRESULT CALLBACK windowProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
 
 } // namespace
 
-// Arguments, one at a time: "error" shows a message while rsScaled looks, "end" ends then, "cross" draws one control wrong
-// then, "less" opens a second window only when nobody looks, and "once=FILE" opens one only as long as FILE is not there, like a greeting on the first start.
+// Arguments, one at a time. While rsScaled looks, "error" shows a message, "end" ends, "cross" draws one control wrong,
+// and "late" takes longer to start. "less" opens a second window only when nobody looks, and "once=FILE" opens one only as
+// long as FILE is not there, like a greeting on the first start.
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR line, int)
 {
     const std::wstring_view argument = line;
@@ -438,6 +443,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR line, int)
     ShowWindow(window, SW_SHOW);
     if (argument == L"error" && watched())
         SetTimer(window, 1, 300, nullptr);
+    if (argument == L"late" && watched()) {
+        SetWindowTextW(window, L"Starting");
+        SetTimer(window, 2, 4000, nullptr);
+    }
     if (argument == L"less" && !watched())
         openWide(window);
     if (argument.starts_with(L"once=")) {
