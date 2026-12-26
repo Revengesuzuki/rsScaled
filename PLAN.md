@@ -132,6 +132,10 @@ Known gaps:
 38. A text that is cut off at 100% too is a problem when the part it loses is more than twice as large, and larger by more
     than a scale of 200% and two pixels explain. A row of pixels that is missing at 100% is easy to overlook, and a
     text that is cut in half at 150% is not. This is only for `cut-text`. The other rules also find what is meant to be so.
+39. The probe asks GDI+ for the family of a font and does not delete it afterwards. The family belongs to the font. With a
+    font from a `PrivateFontCollection`, each deletion brings its end nearer, and then every call with it fails.
+40. Decision 29 has one exception less: a container that can scroll matters only when it cuts off a part of the caption.
+    Every tab control counts as one that can scroll, so a covered label on a tab page was only listed as not checked.
 
 ## Schedule
 
@@ -152,6 +156,7 @@ Known gaps:
 | 20 January | Text of a window under its own controls | Done on 26 December |
 | 20 January | The rest of the list as a sample for version 0.7.3, the letters of GDI+ text | Done on 26 December |
 | 20 January | A sample of programs with an installer for version 0.7.4, texts that get worse | Done on 26 December |
+| 20 January | A sample of Chinese and Japanese programs for version 0.7.5, fonts that a program brings along | Done on 26 December |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -582,13 +587,74 @@ versions on 228 saved pairs of snapshots, among them all from earlier runs with 
 differ. One is the damaged button. The other four are a single program from earlier runs, in which the last text of a
 status bar goes from 7 of 75 missing pixels to 60 of 114. The picture shows it.
 
+## Eighth sample: the rule
+
+Written on 26 December 2026 before any of these programs was run. It is for version 0.7.5. Decision 37 is about Chinese and
+Japanese text, and almost no program in the earlier samples had any.
+
+1. The list comes from the search of GitHub on 26 December 2026: repositories with 20 stars or more that are not archived,
+   in C#, C++, Visual Basic .NET, Pascal or AutoHotkey, whose name, description or topics have one of these words: 工具,
+   软件, 窗口, 桌面, 助手, 軟體, ツール, ソフト. That gives 1,748. From the newest release I take the file for x64, or else
+   one that names no processor, or else one for x86: a zip or 7z archive before a program, and a program before an MSI
+   package.
+   Repositories used in an earlier run are left out, and so are those whose name or description says that they are for
+   attacking, cracking or cheating. That leaves 766. They are sorted by name and shuffled by Python's `random` with the
+   seed 20261230. A search gives another result every day, so the list cannot be made again. The saved one has the
+   SHA-256 hash a65de4ef2643d607caa60f4db93754c2581164ec81bd39f216529f6ac8cbce51.
+2. Nothing is run at this point. The main program is found as in "Seventh sample: the rule", point 2, and has to meet the
+   same conditions. In addition it has to contain at least three of ten words that menus use in Chinese or Japanese, such
+   as 设置 or キャンセル, in UTF-16 or UTF-8. While reading the programs, before the first run, I left out two that fit
+   the words of point 1 although they do not use them: one aims in games, and one starts programs past the question of
+   Windows for administrator rights.
+3. The groups are those of "Third sample: the rule", point 3: the first 20 of "GDI+" and the first 15 of "GDI". If the
+   list ends before a group is full, the group stays smaller.
+4. NSIS and MSI packages are unpacked and not installed. Inno Setup installs without questions. The others run from
+   their folder. The region of the Windows user is set to China first, because some programs choose their language by it.
+   The language of Windows stays English.
+5. The rest is as in points 5, 7 and 8 of the seventh sample. The name to press is the first of 设置, 选项, 首选项, 关于,
+   設定, 選項, オプション and バージョン情報 that is a text in the program, and only if none is, one of the English names. The
+   seeds for the damage are 1001 to 1010.
+6. The result also says which reports come from decisions 34 to 38. For 34 to 36 it works as in point 6 there. The probe
+   marks the texts for 35 and 37 in the saved snapshot, and does nothing else that version 0.7.5 does not do.
+   - 37: those about a text with a line that starts inside a word, or between two Chinese or Japanese letters.
+   - 38: those that give the number at 100% too.
+
+### The result
+
+All 766 packages were read. 229 programs came with one of the toolkits that are left out, 149 belong to neither group, 63
+are not DPI aware, 22 ask for administrator rights, 11 do not have the words, 7 draw with OpenGL or Direct3D, and 4 had
+a name that was there before. 156 packages had no program with windows, 51 were too big, 29 could not be unpacked and one
+could not be downloaded. Both groups got full: 35 programs, 12 of them 32-bit.
+
+- 23 drew text that can be checked, 807 texts in their first windows at both scales together. About two thirds of what they
+  drew has Chinese or Japanese letters. Nine opened no window. One started itself a second time and ended, one opened a
+  window only on its first start, and one showed a window without text that can be seen. Two had an element with the name
+  to press.
+- 13 reports in seven programs, none of them there at 100%. All are real.
+- One comes from decision 37. It is the first in a program that was new to the rule: a label breaks its Chinese text
+  between two letters at 150%, needs two more lines, and the last one is cut off by the edge of the window.
+- None comes from decisions 34, 35, 36 or 38. One program draws with GDI+, 52 texts at both scales together.
+- The probe broke that program. It has its own font, and after a few texts it showed an error, and red crosses in place
+  of many of its controls. Without rsScaled it does not (decision 39). The report itself had nothing wrong in it, and only the
+  picture gave it away. The Windows Forms samples have such a font now, and with version 0.7.5 they end by themselves.
+  With the correction the program shows everything, and 46 texts per scale are checked instead of 30.
+- I also started the nine programs without a window on their own, without rsScaled. Eight show no window there either. The
+  ninth does, and it has one under the corrected version too, with 38 texts at 150%. I did not look for the reason.
+
+A twelfth run damaged the first ten programs with five texts or more, still with version 0.7.5. One had nothing that
+could be damaged. In the others 72 of 73 were found, five cases were harmless, one label was listed as not checked, and
+one was put back by its program. The miss was a label on a tab page that lay under a field (decision 40). With the new
+rule it is found. The core test has such a label, and the old rule misses it. The saved snapshots of all runs have 99 pairs
+with a caption that nobody saw being drawn. The new rule changes one of them, and that is the damaged label.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
    the action after a change in the settings, and that is for the owner to decide.
-2. Decision 34 gave no report in the sixth and seventh sample, and decision 37 none in the seventh, so neither
-   has shown a problem in a program that was new to it. The lists of the third, fifth and seventh sample are used up. The
-   next one needs another list, and programs in Chinese or Japanese would be the best test for decision 37.
+2. Decision 34 gave no report in the sixth, seventh and eighth sample, so it has not shown a problem in a program that
+   was new to it. The lists of the third, fifth and seventh sample are used up. The eighth has seven programs left.
+3. The probe should notice when it breaks a program. A dialog with an error that comes only while rsScaled looks is
+   easy to overlook.
 
 ## Limits to state in the README
 

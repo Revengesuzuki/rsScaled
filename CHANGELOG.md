@@ -1,5 +1,11 @@
 # Changes
 
+## 0.7.6, 26 December 2026
+
+- Programs that bring their own font and draw it with GDI+ no longer break while rsScaled looks at them. With 0.7.4 and
+  0.7.5 their font stopped working after a few texts, and the program showed an error or ended.
+- A label that lies completely under another control is also reported when it is on a page of a tab control.
+
 ## 0.7.5, 26 December 2026
 
 - A text that is cut off a little at 100% and much more at the higher scale is reported as a problem, with both numbers.

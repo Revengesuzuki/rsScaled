@@ -474,9 +474,10 @@ private:
             return;
         Rect visible = w.client;
         for (const Window* p = s_.parentOf(w); p && !visible.empty(); p = s_.parentOf(*p)) {
-            if (!p->followed || scrolls(*p))
+            const Rect rest = intersect(visible, p->client);
+            if (!p->followed || (scrolls(*p) && (rest.width() != visible.width() || rest.height() != visible.height())))
                 return;
-            visible = intersect(visible, p->client);
+            visible = rest;
             if (visible.empty())
                 add(Rule::cutText, w, place + ' ' + w.text, w.text, w.frame, "all of it is past the edge of its container", w.frame.height(), w.frame.height());
         }

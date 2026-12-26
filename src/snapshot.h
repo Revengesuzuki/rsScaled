@@ -41,7 +41,9 @@ struct Drawn {
     std::uint64_t handle = 0;
     Rect room;                  // the rectangle the program passed
     Rect ink;                   // box around the letters of the whole text, if nothing cut it
-    std::uint32_t flags = 0;    // DT_* flags of the call, and DT_SINGLELINE when it is one line
+    // DT_* flags of the call, and DT_SINGLELINE when it is one line. The probe adds two marks that no rule uses:
+    // 0x40000000 for GDI+, and 0x20000000 when a line starts inside a word.
+    std::uint32_t flags = 0;
     bool placed = true;         // false when the call went to a bitmap whose position is unknown
     std::string text;           // empty for an edit field, where only the height is known
     std::vector<Rect> boxes = {};   // around each letter, or each line where the letters are not known; empty when only ink is
