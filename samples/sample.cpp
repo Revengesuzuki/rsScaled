@@ -74,7 +74,7 @@ void fill(HWND w)
     child(panel, L"BUTTON", L"Reset everything", WS_TABSTOP, idReset, s(10), planted ? s(36) : s(16), s(140), s(24));
     // bug: its place is scaled twice, so nothing of this label is left in the container and Windows does not even paint it
     const HWND note = child(panel, L"SamplePanel", L"", 0, 0, s(170), s(4), s(200), s(47));
-    child(note, L"STATIC", L"There is no way back", 0, idUndo, s(8), planted ? s(s(32)) : s(16), s(180), s(15));
+    child(note, L"STATIC", L"There is no way back", 0, idUndo, s(8), planted ? s(s(32)) : s(14), s(180), planted ? s(15) : s(20));
 
     // bug: this control draws its text itself and keeps its width
     child(w, L"SampleInk", L"Ink left: 40 percent", 0, idInk, s(330), s(150), planted ? 134 : s(140), s(20));
