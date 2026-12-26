@@ -53,4 +53,28 @@ foreach ($name in $expected.Keys | Sort-Object | ForEach-Object { $_, "${_}32" }
         $text
     }
 }
+# The clean sample behaves differently when it is watched, or only on its first start.
+$first = Join-Path ([IO.Path]::GetTempPath()) "rsscaled-first-$PID"
+$cases = @(
+    @('error', 2, 'the window "Printer error" is there only while rsScaled looks at the program'),
+    @('less', 2, 'the window "More settings" is there only without rsScaled'),
+    @('end', 2, 'the program ended by itself with code 7. Without rsScaled it opens a window'),
+    @("once=$first", 0, ''),
+    @('', 0, ''))
+foreach ($name in 'sample-clean', 'sample-clean32') {
+    foreach ($case in $cases) {
+        Remove-Item $first -ErrorAction Ignore
+        $text = & "$Bin/rsscaled.exe" --mode $Mode --scales $Scale "$Bin/$name.exe" @($case[0] | Where-Object { $_ }) 2>&1 | Out-String
+        $code = $LASTEXITCODE
+        $label = "$Mode $name $($case[0] -replace '=.*')"
+        if ($code -eq $case[1] -and $text.Contains($case[2]) -and $text.Contains('warning:') -eq $case[2].StartsWith('the window')) {
+            "ok    $label"
+        } else {
+            $bad++
+            "WRONG $label, exit code $code"
+            $text
+        }
+    }
+}
+Remove-Item $first -ErrorAction Ignore
 exit [int]($bad -gt 0)
