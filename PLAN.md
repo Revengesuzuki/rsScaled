@@ -667,6 +667,34 @@ listed two windows instead of one, and nothing else gave it away. Decision 41 ca
   agree.
 - A control can also break without a message. Then the windows are the same, and only the picture shows it.
 
+## Ninth sample: the rule
+
+Written on 26 December 2026 before any of these programs was run. It is for version 0.8.0. Decision 34 is about text that
+a window writes itself, and decision 41 has only been tried on one program that rsScaled had seen before. Delphi and
+Lazarus draw every `TLabel` on the window or panel around it, so their programs have much more of such text than others.
+
+1. The list comes from the search of GitHub on 26 December 2026 for repositories in Pascal with ten stars or more that
+   are not archived, had a change since 2019, and do not name a library, component, framework or bindings in the search.
+   The search has 2,773, and I take the first 550 by stars. A repository is left out if it was used in an earlier run,
+   if its name is in the title of a program from an earlier run, or if its name or description says that it is for
+   attacking, cracking or cheating. It also needs a tag, a project file and a form for Delphi or Lazarus. That leaves
+   251. They are sorted by name and shuffled by Python's `random` with the seed 20261231.
+2. I ask GitHub for the files of the newest tag in this order. All requests for this list together stay below 300, and I
+   stop at the first sign that GitHub slows me down. The download is chosen as in the eighth sample: x64, or else a file that
+   names no processor, or else x86, and a zip or 7z archive before a program, and a program before an MSI package.
+3. Nothing is run at this point. Downloads over 150 MB and those that cannot be unpacked are left out. The main program is
+   the one whose name is closest to the name of the repository. It has to be a program with windows, must not ask for
+   administrator rights, and its manifest has to say that it is DPI aware. It has to have a form with a `TLabel` in its
+   resources, and it must not be FireMonkey or import OpenGL, Direct3D or SDL. The first 30 are the sample. If the list
+   ends before, it stays smaller. While reading the programs, before the first run, I left out one that looks for ways to
+   attack other programs and does not say so with the words of point 1.
+4. MSI packages are unpacked and not installed. Inno Setup installs without questions. The others run from their folder.
+5. The rest is as in points 5, 7 and 8 of the seventh sample. The name to press is the first of "Settings", "Options",
+   "Preferences" and "About" that is a caption in a form. The seeds for the damage are 1101 to 1110.
+6. The result also says which reports come from decisions 34 to 38, as in the eighth sample. For every warning of
+   decision 41 I start the program again by hand, with and without rsScaled, and count it as wrong if the two windows are
+   not different because of rsScaled.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
