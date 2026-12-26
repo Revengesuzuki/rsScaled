@@ -108,7 +108,7 @@ std::string lookAlone(const Options& o, std::vector<TopWindows>& steps)
 }
 
 // The place that looks different, with the probe on the left and without it on the right.
-Picture bothWays(const Redrawn& r)
+Picture bothWays(const Look& r)
 {
     constexpr int around = 40;
     const Rect cut{r.where.left - around, r.where.top - around, r.where.right + around, r.where.bottom + around};
@@ -116,14 +116,14 @@ Picture bothWays(const Redrawn& r)
 }
 
 // Names the smallest control that has all of the difference in it.
-std::string describe(const Redrawn& r, const Snapshot& s)
+std::string describe(const Look& r, const Snapshot& s)
 {
-    const std::string window = " in the window \"" + r.with->title + '"';
-    const Rect where = r.where.moved(r.with->frame.left, r.with->frame.top);
+    const std::string window = " in the window \"" + r.first->title + '"';
+    const Rect where = r.where.moved(r.first->frame.left, r.first->frame.top);
     const Window* control = nullptr;
     for (const Window& w : s.windows) {
         const Rect common = intersect(where, w.frame);
-        if (w.parent && s.shown(w) && s.topOf(w).handle == r.with->handle && common.width() == where.width() && common.height() == where.height()
+        if (w.parent && s.shown(w) && s.topOf(w).handle == r.first->handle && common.width() == where.width() && common.height() == where.height()
             && (!control || w.frame.width() * w.frame.height() <= control->frame.width() * control->frame.height()))
             control = &w;
     }
@@ -135,11 +135,15 @@ std::string describe(const Redrawn& r, const Snapshot& s)
 // The probe can break a program, and then the report is about something nobody else sees. So the program is started once
 // more without it. If the two open different windows, or draw them differently, both starts are repeated twice, because
 // some programs greet only the first time, others are not always equally fast, and some have pictures that move.
+// Two more pairs may follow when a window was not in front every time.
+// Pictures need the same scale in both. A fake run has that at 100% only on a display at 100%. Elsewhere the program gets
+// another start with the probe and without a fake scale.
 void compareAlone(const Options& o, const std::vector<Shot>& shots, Report& report, std::set<std::string>& remarks)
 {
-    constexpr int pairs = 3;
-    std::vector<std::vector<TopWindows>> with(shots.size()), without(shots.size());
-    const auto add = [](const auto& steps, std::vector<std::vector<TopWindows>>& to, auto windowsOf) {
+    constexpr int enough = 3, most = 5;
+    using Starts = std::vector<std::vector<TopWindows>>;    // for each step
+    Starts with(shots.size()), drawn(shots.size()), without(shots.size());
+    const auto add = [](const auto& steps, Starts& to, auto windowsOf) {
         to.resize(std::min(to.size(), steps.size()));
         for (std::size_t i = 0; i < to.size(); ++i)
             to[i].push_back(windowsOf(steps[i]));
@@ -149,43 +153,66 @@ void compareAlone(const Options& o, const std::vector<Shot>& shots, Report& repo
     Options quiet = o;
     quiet.pictures.clear();
     quiet.keep.clear();
-    for (int pair = 1; pair <= pairs; ++pair) {
-        std::vector<Shot> again;
+    Options real = quiet;       // the scale of the display as it is
+    const int own = static_cast<int>(GetDpiForSystem()) * 100 / 96;
+    const bool elsewhere = o.mode == Mode::fake && own != 100;
+    if (elsewhere) {
+        real.mode = Mode::real;
+        real.scales = {own};
+    }
+    std::vector<Shot> first;    // of the starts whose pictures are compared
+    for (int pair = 1; pair <= most; ++pair) {
+        std::vector<Shot> again, atOwn;
         std::vector<TopWindows> alone;
         std::set<std::string> ignored;
         bool gone = false;
-        quiet.settle = o.settle * pair;     // more time for programs that are still starting
+        quiet.settle = real.settle = o.settle * std::min(pair, enough);   // more time for programs that are still starting
         if (pair > 1)
             measure(quiet, scaleToCompare(o), again, ignored, gone);
         add(pair > 1 ? again : shots, with, ofShot);
-        const std::string e = lookAlone(quiet, alone);
+        if (elsewhere) {
+            measure(real, own, atOwn, ignored, gone);
+            add(atOwn, drawn, ofShot);
+            if (pair == 1)
+                first = std::move(atOwn);
+        }
+        const std::string e = lookAlone(real, alone);
         if (pair == 1 && alone.size() < shots.size())
             remarks.insert("without rsScaled, " + e);
         add(alone, without, itself);
-        bool same = true;
+        bool same = true, unsure = false;
         for (std::size_t i = 0; i < with.size() && i < without.size(); ++i)
-            same &= apart(with[i], without[i]).empty() && redrawn(with[i], without[i]).empty();
-        if (same)
-            return;
+            same &= apart(with[i], without[i]).empty();
+        const Starts& pictures = elsewhere ? drawn : with;
+        for (std::size_t i = 0; i < pictures.size() && i < without.size(); ++i)
+            for (const Look& look : looks(pictures[i], without[i])) {
+                same &= look.starts && look.where.empty();
+                unsure |= !look.where.empty() && look.starts < enough;
+            }
+        if (same || (pair >= enough && !unsure))
+            break;
     }
     std::set<std::string> found;
-    int number = 0;
-    for (std::size_t i = 0; i < with.size() && i < without.size(); ++i) {
+    for (std::size_t i = 0; i < with.size() && i < without.size(); ++i)
         for (const std::string& difference : apart(with[i], without[i]))
             if (found.insert(difference).second)
                 report.disturbed.push_back(difference);
-        for (const Redrawn& r : redrawn(with[i], without[i])) {
-            std::string difference = describe(r, shots[i].snapshot) + " looks different while rsScaled looks at the program";
+    const Starts& pictures = elsewhere ? drawn : with;
+    int number = 0;
+    for (std::size_t i = 0; i < pictures.size() && i < without.size(); ++i)
+        for (const Look& look : looks(pictures[i], without[i])) {
+            if (look.where.empty() || look.starts < enough)
+                continue;
+            std::string difference = describe(look, (elsewhere ? first : shots)[i].snapshot) + " looks different while rsScaled looks at the program";
             if (!found.insert(difference).second)
                 continue;
             if (!o.pictures.empty()) {
                 const std::string name = "disturbed-" + std::to_string(++number) + ".png";
-                if (savePng(bothWays(r), (std::filesystem::path(fromUtf8(o.pictures)) / name).wstring()))
+                if (savePng(bothWays(look), (std::filesystem::path(fromUtf8(o.pictures)) / name).wstring()))
                     difference += ", see " + name;
             }
             report.disturbed.push_back(difference);
         }
-    }
 }
 
 // Says whether a program that ended or opened no window does the same on its own.

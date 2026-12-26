@@ -148,9 +148,14 @@ Known gaps:
     photographed four times with uneven pauses, and up to three times more until two in a row are the same. Pixels that
     were not the same in all of these pictures are left out. A pixel is different when it is the same in all starts with
     the probe, the same in all without it, and not the same in both. A quarter of the pixels in squares of 8x8 has to be
-    different, in more than one column of squares, because a cursor is a narrow line. Windows of another size, or in
-    front in one start and not in the other, are not compared. In a fake run it needs a display at 100%, because the
-    program without the probe sees the real scale.
+    different, in more than one column of squares, because a cursor is a narrow line. Windows of another size are not
+    compared. A window that is in front looks different from one that is not, so only starts that agree in this are
+    compared, and the program starts again when none do. For a warning three of each kind have to agree, in at most five
+    pairs. In a fake run this needs a display at 100%, because the program without the probe sees the real scale.
+    Decision 44 is about other displays.
+44. In a fake run on a display that is not at 100%, the program gets one more start in each pair, with the probe and without
+    a fake scale. Its pictures are compared with those of the start without the probe. The windows and their titles are
+    still compared with the start at a fake 100%, because the fake scale can break a program too.
 
 ## Schedule
 
@@ -174,6 +179,7 @@ Known gaps:
 | 20 January | A sample of Chinese and Japanese programs for version 0.7.5, fonts that a program brings along | Done on 26 December |
 | 20 January | A warning when the probe breaks a program, a sample of Delphi and Lazarus programs for version 0.8.0 | Done on 26 December |
 | 20 January | A warning when a control breaks without a message | Done on 26 December |
+| 20 January | The same on a display that is not at 100%, a shorter test on Windows | Done on 26 December |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -795,6 +801,46 @@ got a warning, neither about its title nor about its look. So decision 43 is add
   programs again.
 - When nothing is different, the comparison costs about a second for each step in two of the starts. When something is, up to
   four more starts follow.
+
+## A display that is not at 100%: the trial
+
+Written on 26 December 2026 before the first run. In a fake run on such a display version 0.9.0 does not compare how the
+windows look, because the program without the probe sees the scale of the display. It could be compared there if the program
+starts once more with the probe and without a fake scale.
+
+1. In Wine at 144 DPI version 0.9.0 says "nothing found" about the sample with the red cross. With the extra start there
+   is a warning, and none for the clean sample.
+2. The same samples run on Windows in fake mode with the display at 150%.
+3. The 32 programs of the fifth and sixth sample that open a window run in fake mode with the display at 150%, once each.
+   They were also the test for decision 43, but that rule has become stricter since then.
+4. A warning is wrong if the program is not broken. If more than one of the programs gets a wrong warning, the extra
+   start is not added, and the README keeps the limit.
+
+### The result
+
+None of the 32 programs got a warning. Two of them are not DPI aware, so their look is never compared. On Windows the red
+cross was found in both kinds of samples, and the clean Windows Forms sample got no warning. So decision 44 is added.
+
+The first full test on Windows missed the red cross in the Win32 sample at 150%, which had been found an hour before. When
+a window was in front in one start and not in the other, version 0.9.0 did not compare it, and "nothing to compare" counted
+as "looks the same". I did not see what was in front in that run, but the core test shows the mistake. Now such a window
+is no longer taken for the same, and the program starts again (decision 43).
+
+This lets the comparison see windows that it left out before, so the 32 programs ran a second time, on a display at 100%.
+Again none got a warning. The look of 29 was compared. In one of them another window was in front in the first pair, and
+version 0.9.0 would not have compared it. The red cross was found in three of three runs at 150%.
+
+## The time of the test on Windows
+
+The test had grown from 12 to 19 minutes. I measured one run of the clean sample, 35 seconds: 17 are waiting until the
+windows have settled, 8 are pictures, 5 are the probe waiting for the last text, and 3 are presses.
+
+- The samples settle at once, so they run with `--settle 700` like the cases with arguments. The package is still tried
+  with the usual time.
+- In a fake run the planted samples and the cases about messages run three at a time. The clean samples and the red
+  crosses still run alone, because their look has to be compared.
+- With this the 33 runs from before and three new ones on a display at 150% took 15 and 16 minutes in two tests. Compiling
+  the files of one project side by side made no difference with two processors, so that is not in.
 
 ## Next
 

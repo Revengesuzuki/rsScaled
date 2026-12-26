@@ -53,7 +53,11 @@ jobs:
         run: ./tests/samples.ps1 -Bin build/bin -Mode real -Out out
       - name: Samples, fake scale
         if: success() || failure()
-        run: ./tests/samples.ps1 -Bin build/bin -Mode fake -Out out
+        run: ./build/bin/at-scale.exe 100 pwsh -NoProfile -File tests/samples.ps1 -Bin build/bin -Mode fake -Out out
+      # Many people do not have their display at 100%.
+      - name: Samples, fake scale on a display at 150%
+        if: success() || failure()
+        run: ./build/bin/at-scale.exe 150 pwsh -NoProfile -File tests/samples.ps1 -Bin build/bin -Mode fake -Out out/at-150 -Few
       - name: Fake against real
         if: success() || failure()
         run: |
