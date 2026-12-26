@@ -491,6 +491,43 @@ void withAndWithout()
     CHECK(apart({{message}}, {{main}}).size() == 2);
 }
 
+// A window of 200x100 with a frame of 10 pixels and one part in another color.
+TopWindow painted(Rect part, std::uint32_t color = 0xFF0000)
+{
+    TopWindow w{"Main", "Notes"};
+    w.inside = {10, 10, 190, 90};
+    w.picture = {200, 100, std::vector<std::uint32_t>(200 * 100, 0xF0F0F0)};
+    for (int y = part.top; y < part.bottom; ++y)
+        for (int x = part.left; x < part.right; ++x)
+            w.picture.pixels[static_cast<std::size_t>(y) * 200 + x] = color;
+    return w;
+}
+
+// A control can break without a message, and then only the picture shows it.
+void looksDifferent()
+{
+    const TopWindow good = painted({}), cross = painted({52, 40, 92, 60}), text = painted({52, 40, 92, 60}, 0x101010);
+    CHECK(redrawn({{good}, {good}}, {{good}, {good}}).empty());
+    const std::vector<TopWindows> broken{{cross}, {cross}}, fine{{good}, {good}};
+    const auto found = redrawn(broken, fine);
+    CHECK(found.size() == 1 && found[0].with == &broken[0][0] && found[0].without == &fine[0][0]);
+    CHECK(found.size() == 1 && found[0].where.left == 52 && found[0].where.top == 40 && found[0].where.right == 92 && found[0].where.bottom == 60);
+    CHECK(redrawn({{cross}, {cross}}, {{text}, {text}}).size() == 1);
+    CHECK(redrawn({{cross}, {good}}, {{good}, {good}}).empty());                // only now and then
+    CHECK(redrawn({{cross}, {text}}, {{good}, {good}}).empty());                // like a clock
+    CHECK(redrawn({{painted({60, 20, 62, 50})}}, {{good}}).empty());            // a cursor
+    CHECK(redrawn({{painted({0, 0, 200, 10})}}, {{good}}).empty());             // the title bar
+    TopWindow behind = cross, larger = cross, unknown = cross;
+    behind.active = true;
+    larger.inside.right = 180;
+    unknown.picture = {};
+    for (const TopWindow& other : {behind, larger, unknown})
+        CHECK(redrawn({{other}}, {{good}}).empty());
+    // The second of two windows with the same title
+    CHECK(redrawn({{good, cross}}, {{good, good}}).size() == 1);
+    CHECK(redrawn({{good, cross}}, {{good}}).empty());
+}
+
 // Windows does not paint what nobody can see, so there is no text to judge. That it was there at 100% is enough.
 void vanished()
 {
@@ -774,6 +811,7 @@ int main()
     unscaled();
     keys();
     withAndWithout();
+    looksDifferent();
     reading();
     results();
     seen();
