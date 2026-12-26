@@ -468,6 +468,37 @@ void vanished()
     CHECK(judge(scene({15, 105, 135, 129})).empty());
 }
 
+// A program that draws its text itself can put a line below the end of the control.
+void drawnOutside()
+{
+    Scene base, scaled;
+    base.add(2, "SysLink", "", {10, 10, 210, 26});
+    base.draw(2, "See the ", {0, 0, 80, 16}, {1, 3, 79, 13});
+    base.draw(2, "manual", {80, 0, 160, 16}, {81, 3, 159, 13});
+    scaled.add(2, "SysLink", "", {10, 10, 210, 34});
+    scaled.draw(2, "See the ", {0, 0, 120, 24}, {1, 4, 119, 20});
+    scaled.draw(2, "manual", {0, 24, 120, 48}, {1, 28, 119, 44});
+    const auto lost = findProblems(scaled.s, &base.s);
+    CHECK(lost.size() == 1 && lost[0].rule == Rule::cutText && lost[0].text == "manual");
+    CHECK(lost.size() == 1 && lost[0].message == "all of it is past the edge of the control");
+    CHECK(findProblems(scaled.s).empty());              // nobody knows whether it was in sight before
+    CHECK(findProblems(scaled.s, &scaled.s).empty());   // it was not
+
+    // The same text once more, in sight
+    scaled.draw(2, "manual", {120, 0, 200, 24}, {121, 4, 199, 20});
+    CHECK(findProblems(scaled.s, &base.s).empty());
+
+    // What scrolls may leave a line out, and so may a control that is folded away.
+    Scene list = scaled;
+    list.s.drawn.pop_back();
+    list.s.windows.back().style |= scrollBar;
+    CHECK(findProblems(list.s, &base.s).empty());
+    Scene folded = scaled;
+    folded.s.drawn.pop_back();
+    folded.s.windows.back().client.bottom = folded.s.windows.back().client.top;
+    CHECK(findProblems(folded.s, &base.s).empty());
+}
+
 void reading()
 {
     const std::string good = "rsscaled 1\nwork\t0\t0\t1920\t1032\nscreen\t0\t0\t1920\t1080\n"
@@ -604,6 +635,7 @@ int main()
     results();
     seen();
     vanished();
+    drawnOutside();
     commandLine();
     std::puts(failures ? "failed" : "all good");
     return failures ? 1 : 0;
