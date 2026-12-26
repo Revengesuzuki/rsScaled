@@ -110,6 +110,16 @@ void cutText()
     column.label(2, "Name", {10, 10, 59, 26}, 50);
     CHECK(column.clean());
 
+    // Blanks have no letters that could be cut off or covered. Status bars draw them into empty parts.
+    Scene blank;
+    blank.label(2, " ", {10, 10, 20, 22}, 5);
+    blank.label(3, "\xC2\xA0 \xE3\x80\x80", {40, 10, 60, 26}, 90);
+    blank.add(4, "Edit", "", {10, 6, 60, 30});
+    CHECK(blank.clean());
+    Scene notBlank;
+    notBlank.label(2, " \xE3\x80\x82", {10, 10, 20, 26}, 30);
+    CHECK(notBlank.only(Rule::cutText));
+
     Scene centred;
     centred.add(2, "Button", "OK", {10, 10, 60, 30});
     centred.draw(2, "OK", {0, 0, 50, 20}, {-5, 2, 55, 18});
@@ -536,6 +546,13 @@ void seen()
     CHECK(c.texts == 1 && c.notChecked.empty());
     CHECK(c.unseen.size() == 1 && c.unseen[0] == "Painted some other way");
 
+    // Blanks are not a text that was checked, but nothing is missing from the control either.
+    s.label(9, " ", {200, 10, 220, 26}, 5);
+    CHECK(coverage(s.s).texts == 1 && coverage(s.s).unseen.size() == 1);
+    Scene empty;
+    empty.label(2, " ", {10, 10, 30, 26}, 5);
+    CHECK(coverage(empty.s).texts == 0 && coverage(empty.s).notChecked.size() == 1);
+
     // Nobody can see what is scrolled out of a panel, so it was not painted some other way.
     s.add(4, "Panel", "", {10, 100, 210, 200}, 1, scrollBar);
     s.add(5, "Static", "Further down", {0, 120, 100, 136}, 4);
@@ -544,7 +561,8 @@ void seen()
     CHECK(scrolled.unseen.size() == 2 && scrolled.unseen[1] == "Half in view");
     CHECK(scrolled.hidden.size() == 1 && scrolled.hidden[0] == "Further down");
 
-    // The caption of an icon is a name for screen readers and never drawn.
+    // The caption of an icon is a name for screen readers and never drawn. A blank one says nothing at all.
+    s.add(10, "Static", "  ", {300, 60, 332, 76});
     s.add(7, "Static", "Printer", {300, 10, 332, 42}, 1, 3);
     s.add(8, "Button", "Settings", {340, 10, 372, 42}, 1, 0x40);
     CHECK(coverage(s.s).unseen.size() == 2);
