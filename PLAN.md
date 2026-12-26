@@ -150,7 +150,10 @@ Known gaps:
     the probe, the same in all without it, and not the same in both. A quarter of the pixels in squares of 8x8 has to be
     different, in more than one column of squares, because a cursor is a narrow line. Windows of another size, or in
     front in one start and not in the other, are not compared. In a fake run it needs a display at 100%, because the
-    program without the probe sees the real scale.
+    program without the probe sees the real scale. Decision 44 is about other displays.
+44. In a fake run on a display that is not at 100%, the program gets one more start in each pair, with the probe and without
+    a fake scale. Its pictures are compared with those of the start without the probe. The windows and their titles are
+    still compared with the start at a fake 100%, because the fake scale can break a program too.
 
 ## Schedule
 
@@ -174,6 +177,7 @@ Known gaps:
 | 20 January | A sample of Chinese and Japanese programs for version 0.7.5, fonts that a program brings along | Done on 26 December |
 | 20 January | A warning when the probe breaks a program, a sample of Delphi and Lazarus programs for version 0.8.0 | Done on 26 December |
 | 20 January | A warning when a control breaks without a message | Done on 26 December |
+| 20 January | The same on a display that is not at 100%, a shorter test on Windows | Done on 26 December |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed

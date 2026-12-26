@@ -48,8 +48,9 @@ rsscaled --scales 125,150 --pictures out settings.exe
 Your display settings stay as they are. Only the program under test is told that the scale is different, which the
 report calls a fake scale. This does not reach everything:
 
-- The frames and menus of windows keep their 100% size. The inside of a window can be up to 27 px higher than it would
-  really be at 150%, so something that just reaches the bottom edge may be missed.
+- The frames and menus of windows keep the size they have on your display. On a display at 100% the inside of a window can
+  be up to 27 px higher than it would really be at 150%, so something that just reaches the bottom edge may be missed. On
+  a display at 150% one of my sample windows was 38 px too wide.
 - Other texts that did not grow are listed as not checked.
 
 I compared fake and real scales in 18 programs at 150%. All but one of the texts that grew had the same size in both.
@@ -67,7 +68,8 @@ warning: the window "Printer error" is there only while rsScaled looks at the pr
 warning: the control "Toner is new" in the window "Printer settings" looks different while rsScaled looks at the program, see disturbed-1.png
 ```
 
-At a fake scale the look is compared only if your display is set to 100%.
+At a fake scale the look is compared at the scale of your display. If that is not 100%, the program starts once more for
+this, and a control that only looks wrong because of the fake scale is not noticed.
 
 ## In a workflow
 
@@ -156,7 +158,8 @@ window. In one of these it missed a label under a field, which version 0.8.1 rep
 
 Since version 0.9.0 rsScaled also warns when a program only looks different without it. The first way I tried this gave
 wrong warnings in three of 47 programs, for a moving progress bar, a moving picture and a window that was not painted yet.
-The way it works now gave none in those three, and none in 32 programs from the fifth and sixth of these samples.
+The way it works now gave none in those three, and none in 32 programs from the fifth and sixth of these samples. The
+same 32 ran again with version 0.9.1 at a fake scale on a display set to 150%, and none got a warning.
 
 The 67 wrong reports come from three programs. In one, version 0.5.0 took 28 labels for covered, because it did not know
 a window style that turns the order of painting around. In another it reported a progress text again for every number

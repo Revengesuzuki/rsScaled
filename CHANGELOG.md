@@ -1,5 +1,10 @@
 # Changes
 
+## 0.9.1, 26 December 2026
+
+- At a fake scale the look of the windows is also compared on a display that is not set to 100%. The program starts once
+  more for this, with rsScaled and at the scale of the display.
+
 ## 0.9.0, 26 December 2026
 
 - A control that breaks because of rsScaled without a message, like the red cross of Windows Forms, gives a warning, and

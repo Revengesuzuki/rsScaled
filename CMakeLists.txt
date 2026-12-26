@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(rsScaled VERSION 0.9.0 LANGUAGES C CXX)
+project(rsScaled VERSION 0.9.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -14,7 +14,7 @@ endif()
 
 add_library(warnings INTERFACE)
 if(MSVC)
-    target_compile_options(warnings INTERFACE /W4 /utf-8 /permissive- /MP)
+    target_compile_options(warnings INTERFACE /W4 /utf-8 /permissive-)
 else()
     target_compile_options(warnings INTERFACE -Wall -Wextra)
 endif()
