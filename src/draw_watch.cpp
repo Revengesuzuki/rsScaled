@@ -388,6 +388,7 @@ void copied(HDC to, int x, int y, int width, int height, HDC from, int fromX, in
                 continue;
             d.window = window;
             d.placed = true;
+            d.flags |= 0x80000000;  // no meaning in Windows, tells in a kept snapshot where the text came from
             texts.push_back(std::move(d));
         }
         const long before = g_order;
