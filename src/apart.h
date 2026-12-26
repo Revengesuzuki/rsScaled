@@ -31,12 +31,16 @@ Picture steady(const std::vector<Picture>& pictures);
 // because many programs open one first and name it later.
 std::vector<std::string> apart(const std::vector<TopWindows>& with, const std::vector<TopWindows>& without);
 
-// A part of a window that looks the same in every start of one kind and different in the other kind.
-struct Redrawn {
-    const TopWindow* with = nullptr;        // from the first start of each kind
+// How a window looks in the starts of the two kinds. What is in front looks different from what is not, so only starts that
+// agree in this are compared.
+struct Look {
+    const TopWindow* first = nullptr;       // from the very first start
+    const TopWindow* with = nullptr;        // from a start of each kind, null when none agree
     const TopWindow* without = nullptr;
-    Rect where;                             // in pixels of the picture
+    Rect where = {};                        // in pixels of the picture: the same in the starts of a kind, different in the other kind
+    int starts = 0;                         // so many of each kind were compared
 };
 
-// A cursor that blinks is not enough, and neither is a clock or a part that moves.
-std::vector<Redrawn> redrawn(const std::vector<TopWindows>& with, const std::vector<TopWindows>& without);
+// One for each window that every start has, with pictures of the same size. A cursor that blinks is not a difference, and
+// neither is a clock or a part that moves.
+std::vector<Look> looks(const std::vector<TopWindows>& with, const std::vector<TopWindows>& without);

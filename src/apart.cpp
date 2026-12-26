@@ -62,20 +62,19 @@ std::vector<std::vector<const TopWindow*>> inAll(const std::vector<const TopWind
     return out;
 }
 
-// Without the frame, whose color depends on what else is on the screen.
-bool comparable(const std::vector<const TopWindow*>& windows)
+bool sameSize(const std::vector<const TopWindow*>& windows)
 {
     const TopWindow& first = *windows.front();
     return std::all_of(windows.begin(), windows.end(), [&](const TopWindow* w) {
         const Rect &a = w->inside, &b = first.inside;
         return !w->picture.empty() && w->picture.width == first.picture.width && w->picture.height == first.picture.height
-            && a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom && w->active == first.active;
+            && a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom;
     });
 }
 
 // Box around the pixels that are the same in all starts of a kind and different in the other. Only squares of 8x8 count
 // in which a quarter of the pixels is like that, and not when all of them are in one column, because a cursor is a narrow
-// line.
+// line. The frame is left out, because its color depends on what else is on the screen.
 Rect stableDifference(const std::vector<const TopWindow*>& windows, std::size_t with)
 {
     constexpr int square = 8;
@@ -126,17 +125,36 @@ Picture steady(const std::vector<Picture>& pictures)
     return last;
 }
 
-std::vector<Redrawn> redrawn(const std::vector<TopWindows>& with, const std::vector<TopWindows>& without)
+std::vector<Look> looks(const std::vector<TopWindows>& with, const std::vector<TopWindows>& without)
 {
     std::vector<const TopWindows*> starts;
     for (const auto* kind : {&with, &without})
         for (const TopWindows& start : *kind)
             starts.push_back(&start);
-    std::vector<Redrawn> out;
-    for (const auto& windows : inAll(starts))
-        if (comparable(windows))
-            if (const Rect where = stableDifference(windows, with.size()); !where.empty())
-                out.push_back({windows.front(), windows[with.size()], where});
+    std::vector<Look> out;
+    for (const auto& windows : inAll(starts)) {
+        if (!sameSize(windows))
+            continue;
+        Look look{windows.front()};
+        for (const bool active : {true, false}) {
+            std::vector<const TopWindow*> alike;
+            std::size_t n = 0;      // of the starts in "with"
+            for (std::size_t i = 0; i < windows.size(); ++i)
+                if (windows[i]->active == active) {
+                    alike.push_back(windows[i]);
+                    n += i < with.size();
+                }
+            const int both = static_cast<int>(std::min(n, alike.size() - n));
+            if (!both)
+                continue;
+            const Rect where = stableDifference(alike, n);
+            if (where.empty() || both > look.starts)
+                look = {windows.front(), alike.front(), alike[n], where, both};
+            if (where.empty())
+                break;
+        }
+        out.push_back(look);
+    }
     return out;
 }
 
