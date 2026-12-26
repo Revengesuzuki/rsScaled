@@ -19,13 +19,13 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Build
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          cmake -S . -B build | Out-Null
+          cmake -S . -B build -DRSSCALED_SAMPLES=OFF | Out-Null
           cmake --build build --config Release -j 4 -- /verbosity:quiet /nologo
       - name: Get the programs
         if: inputs.setup != ''
