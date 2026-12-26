@@ -66,7 +66,7 @@ class SampleForm : Form
         size.UseCompatibleTextRendering = true;
 
         // Correct in both. If looking at the program harms its font, it ends with an exception.
-        Put(this, new OwnFont(), "Next run: 20:00", 340, 112, 130, 20);
+        Put(this, new OwnFont(), "Next run: 20:00", 490, 130, 130, 20);
 
         TabControl tabs = Put(this, new TabControl(), "", 16, 140, 300, 100);
         TabPage first = new TabPage("Files"), second = new TabPage("Schedule");
