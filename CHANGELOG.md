@@ -1,5 +1,13 @@
 # Changes
 
+## 0.9.0, 26 December 2026
+
+- A control that breaks because of rsScaled without a message, like the red cross of Windows Forms, gives a warning, and
+  with `--pictures` a picture that shows it with and without rsScaled. The result is 2 unless a problem was found. At a
+  fake scale this needs a display that is set to 100%.
+- A program that is slow to start no longer gets a warning because its title is still another one. A difference has to show
+  in three pairs of starts now, each with more time than the one before.
+
 ## 0.8.1, 26 December 2026
 
 - A text that a window writes itself is also reported under one of the window's own controls when the window got its

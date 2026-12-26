@@ -139,10 +139,17 @@ Known gaps:
 41. The program is started once more without the probe, takes the same steps, and has to open the same windows. They are
     compared by class and title, without the numbers in the title. The comparison is made where the program without the
     probe sees the same scale: at the last scale of a real run, and at 100% in a fake one. A difference counts only when a
-    second pair of starts has it too. It makes the result 2, and a problem still makes it 1.
+    second and a third pair of starts have it too, with two and three times as long for the windows to settle. It makes the
+    result 2, and a problem still makes it 1.
 42. Decision 34 leaves out windows that scroll, because a text under a control may come out when somebody scrolls. That is
     not so for a window that had no scroll bars at 100% and got them because it no longer fits the screen. It moves its
     texts and its controls together. For such a window only the rule for text under its own controls is applied.
+43. In the same starts the pictures of the windows are compared, pixel by pixel and without the frame. A picture counts when
+    two in a row, half a second apart, are the same. After six the pixels that still change are left out. A pixel is
+    different when it is the same in all starts with the probe, the same in all without it, and not the same in both. A
+    quarter of the pixels in squares of 8x8 has to be different, in more than one column of squares, because a cursor is a
+    narrow line. Windows of another size, or in front in one start and not in the other, are not compared. In a fake run it
+    needs a display at 100%, because the program without the probe sees the real scale.
 
 ## Schedule
 
@@ -165,6 +172,7 @@ Known gaps:
 | 20 January | A sample of programs with an installer for version 0.7.4, texts that get worse | Done on 26 December |
 | 20 January | A sample of Chinese and Japanese programs for version 0.7.5, fonts that a program brings along | Done on 26 December |
 | 20 January | A warning when the probe breaks a program, a sample of Delphi and Lazarus programs for version 0.8.0 | Done on 26 December |
+| 20 January | A warning when a control breaks without a message | Done on 26 December |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -669,7 +677,8 @@ listed two windows instead of one, and nothing else gave it away. Decision 41 ca
 - With the start at 100%, which is the first one, 12 more programs opened other windows than later. Most of these are
   greetings, licenses and lists of changes that a program shows only once. That is why a second pair of starts has to
   agree.
-- A control can also break without a message. Then the windows are the same, and only the picture shows it.
+- A control can also break without a message. Then the windows are the same, and only the picture shows it. See
+  "Comparing pictures: the trial".
 
 ## Ninth sample: the rule
 
@@ -765,6 +774,20 @@ Two of the three programs were quiet in all three runs. The one with the progres
 about its look: without the probe its title was already another one. Version 0.8.1 compares titles in the same way, so this
 is a wrong warning there too. Now the second and the third pair of starts wait two and three times as long for the windows
 to settle. The program runs three times again before the test.
+
+### The second result
+
+The program with the progress bar was quiet in all three runs. Of the 48 programs of the test 32 opened a window, and none
+got a warning, neither about its title nor about its look. So decision 43 is added.
+
+- The program that version 0.7.5 broke, with the mistake put back, gets the warning about its message, as before. The
+  picture of its main window is not compared, because the message is in front of it. In the first pictures 139,424 pixels
+  of that window were different, and none with the mistake taken out.
+- The samples have four new cases: the red cross in Win32, built for 64 and 32 bits, and in Windows Forms, and a program
+  that needs four seconds longer to start while the probe is inside. Version 0.8.1 says "nothing found" about the first
+  three and gives a wrong warning for the last one.
+- When nothing is different, the comparison costs half a second for each window in two of the starts. When something is, up
+  to four more starts follow.
 
 ## Next
 
