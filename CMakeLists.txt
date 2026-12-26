@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(rsScaled VERSION 0.7.6 LANGUAGES C CXX)
+project(rsScaled VERSION 0.8.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,7 +20,7 @@ else()
 endif()
 
 # Rules and reports know nothing about Windows, so they are built and tested everywhere.
-add_library(core STATIC src/options.cpp src/report.cpp src/rules.cpp src/snapshot.cpp)
+add_library(core STATIC src/apart.cpp src/options.cpp src/report.cpp src/rules.cpp src/snapshot.cpp)
 target_include_directories(core PUBLIC src)
 target_link_libraries(core PRIVATE warnings)
 

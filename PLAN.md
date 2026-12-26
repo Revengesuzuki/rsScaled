@@ -136,6 +136,10 @@ Known gaps:
     font from a `PrivateFontCollection`, each deletion brings its end nearer, and then every call with it fails.
 40. Decision 29 has one exception less: a container that can scroll matters only when it cuts off a part of the caption.
     Every tab control counts as one that can scroll, so a covered label on a tab page was only listed as not checked.
+41. The program is started once more without the probe, takes the same steps, and has to open the same windows. They are
+    compared by class and title, without the numbers in the title. The comparison is made where the program without the
+    probe sees the same scale: at the last scale of a real run, and at 100% in a fake one. A difference counts only when a
+    second pair of starts has it too. It makes the result 2, and a problem still makes it 1.
 
 ## Schedule
 
