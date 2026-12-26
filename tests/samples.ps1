@@ -12,6 +12,8 @@ $expected = @{
         "covered-text: How many more`ncopies at the end", 'covered-text: Paper size', 'covered-text: Happy with the paper?', 'window-too-big: More settings',
         "cut-text: Use dark ink`nin the other one", 'covered-text: Office/Printers/Second/Floor', 'cut-text: Toner is new',
         'cut-text: Sent at 14:20',
+        'covered-text: Tray 1 is full', 'covered-text: Tray 2 is full', 'covered-text: Tray 3 is full', 'covered-text: Tray 4 is full', 'covered-text: Tray 5 is full',
+        'covered-text: Tray 6 is full', 'covered-text: Tray 7 is full', 'covered-text: Tray 8 is full', 'covered-text: Tray 9 is full', 'covered-text: Tray 10 is full',
         'cut-text: ')    # an edit field, whose text is not reported
     'forms-clean'    = @()
     'forms-planted'  = @('cut-text: Back up now', 'cut-text: Free space: 212 GB', 'covered-text: Keep old copies', 'cut-text: Starts when the computer has been idle for ten minutes')
@@ -49,13 +51,14 @@ if ($Mode -eq 'fake') {
         @('sample-clean32', 'cross', 2, $cross),
         @('sample-clean', 'late', 0, ''),
         @('sample-clean', 'less', 2, 'the window "More settings" is there only without rsScaled'),
+        @('forms-unaware', '', 2, 'Backup settings: the program is not DPI aware'),
         @('sample-clean', 'end', 2, 'the program ended by itself with code 7. Without rsScaled it opens a window'))
 }
 foreach ($case in $cases) {
     $name, $argument, $code, $text = $case
-    if ($Few -and "$name $argument" -ne 'sample-clean cross') { continue }
-    $runs += @{ label = "$name $($argument -replace '=.*')"; code = $code; text = $text; alone = $argument -eq 'cross'
-        command = @($tool, '--mode', $Mode, '--scales', $Scale, '--settle', 700, "$Bin/$name.exe", $argument) }
+    if ($Few -and "$name $argument" -notin 'sample-clean cross', 'forms-unaware ') { continue }
+    $runs += @{ label = "$name $($argument -replace '=.*')".Trim(); code = $code; text = $text; alone = $argument -eq 'cross'
+        command = @($tool, '--mode', $Mode, '--scales', $Scale, '--settle', 700, "$Bin/$name.exe") + @($argument | Where-Object { $_ }) }
 }
 
 # The look of a window is compared only between starts in which the same window is in front. So a run that is about the look, or

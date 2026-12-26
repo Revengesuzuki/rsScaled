@@ -1,4 +1,4 @@
-// replay <base.tsv> <scaled.tsv> <scale> [fake]: judges two snapshots that --keep saved, without Windows.
+// replay <base.tsv> <scaled.tsv> <scale> [fake [scale of the display]]: judges two snapshots that --keep saved, without Windows.
 // Shows what a changed rule makes of programs that were measured earlier.
 #include "report.h"
 
@@ -20,7 +20,9 @@ int main(int argc, char** argv)
         }
     }
     s[1].scale = std::atoi(argv[3]);
-    s[1].fake = argc > 4;
+    s[0].fake = s[1].fake = argc > 4;
+    if (argc > 5)
+        s[0].display = s[1].display = std::atoi(argv[5]);
     const auto unscaled = s[1].fake ? dropUnscaled(s[0], s[1]) : std::vector<std::string>();
     Report r;
     r.version = "replay";

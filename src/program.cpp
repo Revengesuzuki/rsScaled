@@ -178,9 +178,11 @@ std::string Program::inject(unsigned long threadId)
     return result == WAIT_OBJECT_0 ? std::string() : "the program did not accept the probe";
 }
 
+bool Program::over() const { return process_ && WaitForSingleObject(process_.get(), 0) == WAIT_OBJECT_0; }
+
 std::string Program::ended() const
 {
-    if (WaitForSingleObject(process_.get(), 0) != WAIT_OBJECT_0)
+    if (!over())
         return {};
     DWORD code = 0;
     GetExitCodeProcess(process_.get(), &code);
