@@ -399,6 +399,27 @@ void comparing()
     CHECK(v.before.size() == 1 && v.before[0].text == "Old");
 }
 
+// A text that loses a little at 100% and much more at the higher scale is a new problem.
+void worse()
+{
+    const auto verdict = [](int needs, int needsScaled, int right = 90) {
+        Scene base, scaled;
+        base.label(2, "Copy", {10, 10, 60, 26}, needs);
+        scaled.s.scale = 150;
+        scaled.label(2, "Copy", {right - 75, 10, right, 34}, needsScaled, 24);
+        return compare(base.problems(), scaled.problems());
+    };
+    const Verdict much = verdict(55, 110);
+    CHECK(much.problems.size() == 1 && much.before.empty());
+    CHECK(much.problems.size() == 1 && much.problems[0].message == "35 of 110 px are cut off at the right, at 100% only 5 of 55 px");
+    CHECK(verdict(55, 83).before.size() == 1);      // 8 of 83 px, the same share as at 100%
+    CHECK(verdict(52, 81).before.size() == 1);      // 6 of 81 px after 2 of 52, too little to tell
+
+    // Another cause counts like any other: here the end of the control lies outside the window.
+    const Verdict outside = verdict(55, 60, 614);
+    CHECK(outside.problems.size() == 1);
+}
+
 void unscaled()
 {
     Scene base, scaled;
@@ -703,6 +724,7 @@ int main()
     neighbours();
     wholeWindows();
     comparing();
+    worse();
     unscaled();
     keys();
     reading();

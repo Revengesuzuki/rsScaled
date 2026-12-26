@@ -9,6 +9,7 @@ $expected = @{
         'overlap: Apply', 'cut-text: Reset everything', 'cut-text: There is no way back', 'cut-text: 14 pages are left', 'cut-text: the help desk', 'cut-text: Ink left: 40 percent',
         "covered-text: How many more`ncopies at the end", 'covered-text: Paper size', 'covered-text: Happy with the paper?', 'window-too-big: More settings',
         "cut-text: Use dark ink`nin the other one", 'covered-text: Office/Printers/Second/Floor', 'cut-text: Toner is new',
+        'cut-text: Sent at 14:20',
         'cut-text: ')    # an edit field, whose text is not reported
     'forms-clean'    = @()
     'forms-planted'  = @('cut-text: Back up now', 'cut-text: Free space: 212 GB', 'covered-text: Keep old copies', 'cut-text: Starts when the computer has been idle for ten minutes')
