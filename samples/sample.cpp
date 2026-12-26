@@ -6,6 +6,7 @@
 #include <gdiplus.h>
 
 #include <initializer_list>
+#include <string_view>
 
 namespace {
 
@@ -341,8 +342,13 @@ void openWide(HWND owner)
     ShowWindow(window, SW_SHOW);
 }
 
+// Stands for a program that breaks when somebody looks at it closely.
+bool watched() { return GetModuleHandleW(L"rsscaled-probe.dll") || GetModuleHandleW(L"rsscaled-probe32.dll"); }
+
 LRESULT CALLBACK windowProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
 {
+    if (message == WM_TIMER && KillTimer(w, wParam))
+        MessageBoxW(w, L"The printer list is damaged.", L"Printer error", MB_OK);
     if (message == WM_COMMAND && LOWORD(wParam) == idWide)
         openWide(w);
     if (message == WM_COMMAND && LOWORD(wParam) == idExport)
@@ -354,8 +360,13 @@ LRESULT CALLBACK windowProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
 
 } // namespace
 
-int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
+// Arguments, one at a time: "error" shows a message while rsScaled looks, "end" ends then, "less" opens a second window
+// only when nobody looks, and "once=FILE" opens one only as long as FILE is not there, like a greeting on the first start.
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR line, int)
 {
+    const std::wstring_view argument = line;
+    if (argument == L"end" && watched())
+        return 7;
     g_instance = instance;
     InitCommonControls();
     const Gdiplus::GdiplusStartupInput input;
@@ -407,6 +418,17 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
         nullptr, nullptr, instance, nullptr);
     fill(window);
     ShowWindow(window, SW_SHOW);
+    if (argument == L"error" && watched())
+        SetTimer(window, 1, 300, nullptr);
+    if (argument == L"less" && !watched())
+        openWide(window);
+    if (argument.starts_with(L"once=")) {
+        const HANDLE file = CreateFileW(line + 5, GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);
+        if (file != INVALID_HANDLE_VALUE) {
+            CloseHandle(file);
+            openWide(window);
+        }
+    }
 
     MSG message;
     while (GetMessageW(&message, nullptr, 0, 0) > 0) {
