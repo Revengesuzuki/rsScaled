@@ -151,6 +151,9 @@ public:
             drew_.insert(d.handle);
         if (base) {
             const auto keys = stableKeys(*base);
+            for (const Window& w : base->windows)
+                if (!scrolls(w))
+                    stoodStill_.insert(keys.at(w.handle));
             for (const Drawn& d : base->drawn)
                 if (const Window* w = base->find(d.handle); w && base->shown(*w) && !visiblePart(*base, *w).empty()) {
                     seenBefore_.insert(keys.at(d.handle));
@@ -177,6 +180,8 @@ public:
                 continue;
             if (d.text.empty() || (!scrolls(*w) && !belongsToParent(d, *w)))
                 text(d, *w);
+            else if (barsAreNew(*w) && inSight(d, *w))
+                underOwn(d, d.ink.moved(w->client.left, w->client.top), *w, keys_.at(w->handle) + ' ' + d.text);
         }
         for (const Window& w : s_.windows) {
             if (!s_.shown(w) || skipped(s_.topOf(w)))
@@ -228,6 +233,15 @@ private:
                 if (other.handle == p->handle && other.text == d.text)
                     return true;
         return false;
+    }
+
+    // A window that got scroll bars because it no longer fits the screen moves its text and its controls together, so
+    // scrolling does not uncover a text.
+    bool barsAreNew(const Window& w) const
+    {
+        Window bare = w;
+        bare.style &= ~wsScrollBars;
+        return scrolls(w) && !scrolls(bare) && stoodStill_.contains(keys_.at(w.handle));
     }
 
     // Not all of it has to be, but the program did not draw it into the void.
@@ -536,6 +550,7 @@ private:
     std::set<std::uint64_t> drew_;
     std::set<std::string> seenBefore_;      // controls whose text was in sight at 100%
     std::set<std::string> readBefore_;      // the texts in them that were in sight
+    std::set<std::string> stoodStill_;      // the windows that did not scroll at 100%
     std::set<std::string> underOwnBefore_;  // the texts that lay under a control of their own window at 100%
     std::vector<Finding> found_;
 };

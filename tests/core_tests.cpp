@@ -588,6 +588,8 @@ void ownText()
     CHECK(findProblems(Group(26, 18).scene.s).empty());             // nobody knows what it was like at 100%
     CHECK(found(Group(26, 18), Group(30, 18)).empty());             // covered at 100% too, so it is on purpose
     CHECK(found(Group(14, 18, scrollBar), Group(26, 18, scrollBar)).empty());
+    CHECK(found(before, Group(26, 18, scrollBar)).size() == 1);     // it got the bar because it no longer fits the screen
+    CHECK(found(before, Group(18, 18, scrollBar)).empty());
 
     Group letters(26, 18);                                          // the button lies between the two letters
     letters.scene.s.drawn[0].boxes = {{2, 1, 7, 27}, {101, 1, 108, 27}};
