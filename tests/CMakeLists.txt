@@ -1,7 +1,7 @@
 add_executable(core-tests core_tests.cpp)
 add_test(NAME core COMMAND core-tests)
 
-# Tools for looking at saved snapshots, not part of the tests.
+# Tools for the samples and for looking at saved snapshots, not part of the tests.
 add_executable(agree agree.cpp)
 add_executable(replay replay.cpp)
 add_executable(score score.cpp)
@@ -12,7 +12,12 @@ if(WIN32)
     if(MINGW)
         target_link_options(plant PRIVATE -municode)
     endif()
-    list(APPEND tools plant)
+    add_executable(at-scale at-scale.cpp ../src/display.cpp)
+    target_link_libraries(at-scale PRIVATE windows_version user32)
+    if(MINGW)
+        target_link_options(at-scale PRIVATE -municode)
+    endif()
+    list(APPEND tools plant at-scale)
 endif()
 
 foreach(target ${tools})
