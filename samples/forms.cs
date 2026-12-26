@@ -66,10 +66,11 @@ class SampleForm : Form
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
-        if (Planted)
-            size.Width = 126;
-        // bug: a control that is added after the form was scaled has to be scaled by hand
         float s = CurrentAutoScaleDimensions.Width / 96f, f = Planted ? 1f : s;
+        // The end of the text goes to a second line, below the end of the control.
+        if (Planted)
+            size.Size = new Size(126, (int)(20 * s));
+        // bug: a control that is added after the form was scaled has to be scaled by hand
         Put(this, new Button(), "Back up now", (int)(340 * s), (int)(14 * f), (int)(84 * f), (int)(26 * f));
 
         // bug: the button stays where it was at 100% and covers the lower part of the caption
