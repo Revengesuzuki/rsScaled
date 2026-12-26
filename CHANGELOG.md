@@ -1,5 +1,12 @@
 # Changes
 
+## 0.9.2, 26 December 2026
+
+- In a fake run on a display that is not set to 100%, the size of a program that is not DPI aware was multiplied by the
+  scale twice, and so was the taskbar. A window that fits could be reported as too big.
+- When a caption ends in a letter outside ASCII, like "Café", the message about the control beside it had half of that
+  letter, and the JSON report was not valid UTF-8.
+
 ## 0.9.1, 26 December 2026
 
 - At a fake scale the look of the windows is also compared on a display that is not set to 100%. The program starts once

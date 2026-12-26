@@ -180,6 +180,7 @@ Known gaps:
 | 20 January | A warning when the probe breaks a program, a sample of Delphi and Lazarus programs for version 0.8.0 | Done on 26 December |
 | 20 January | A warning when a control breaks without a message | Done on 26 December |
 | 20 January | The same on a display that is not at 100%, a shorter test on Windows | Done on 26 December |
+| 20 January | Read all of the code, change it on purpose, tests for what nobody noticed | Done on 26 December |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -841,6 +842,27 @@ windows have settled, 8 are pictures, 5 are the probe waiting for the last text,
   crosses still run alone, because their look has to be compared.
 - With this the 33 runs from before and three new ones on a display at 150% took 15 and 16 minutes in two tests. Compiling
   the files of one project side by side made no difference with two processors, so that is not in.
+
+## Changing the code on purpose
+
+On 26 December 2026 I read all of the code and changed the parts that know nothing about Windows in one place at a time: a
+`<` to `<=`, a `+` to `-`, a number by one, or a line left out. The core test did not notice 275 of 924 such changes. Most
+of these were in the options, the reports and the exact limits of the rules. With the new tests it is 48 of 937, before
+the last two tests. Those that I looked at change nothing that can be seen from outside, or a limit that no screen reaches.
+
+Reading showed two mistakes, and the core test has both now:
+
+- In a fake run the size of a window that Windows stretches was multiplied by the scale, although the display had
+  already done a part of that. On a display at 150% a window of 1000x600 counted as 2250x1350. The same happened to the
+  taskbar. The snapshot knows the scale of the display now, and `tests/replay.cpp` takes it as its last argument.
+- The caption of the other control in a message was cut to 40 bytes, and then a part of its last letter was taken away,
+  also when nothing had been cut.
+
+For the probe I did the same in Wine with the start window of three samples, and with every second change up to the
+GDI+ part. 150 changes made no difference there. Many were about text that is centred, at the right or at the bottom, because
+no sample had such a text in a control larger than it. The second window of the samples has ten of them now, written with `DrawText`,
+`TextOut` and GDI+. In the clean one a panel lies on the empty part of the control, in the planted one on the text. Still
+without a sample: Chinese text, bitmap fonts, and GDI+ text from right to left. The field runs had such programs.
 
 ## Next
 

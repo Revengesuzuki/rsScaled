@@ -68,8 +68,8 @@ warning: the window "Printer error" is there only while rsScaled looks at the pr
 warning: the control "Toner is new" in the window "Printer settings" looks different while rsScaled looks at the program, see disturbed-1.png
 ```
 
-At a fake scale the look is compared at the scale of your display. If that is not 100%, the program starts once more for
-this, and a control that only looks wrong because of the fake scale is not noticed.
+The look is always compared without a fake scale, because the program without the DLL cannot be told one. If your display is
+not set to 100%, the program starts once more for this. A control that only looks wrong at a fake scale is not noticed.
 
 ## In a workflow
 
