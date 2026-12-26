@@ -19,13 +19,13 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Build
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          cmake -S . -B build | Out-Null
+          cmake -S . -B build -DRSSCALED_SAMPLES=OFF | Out-Null
           cmake --build build --config Release -j 4 -- /verbosity:quiet /nologo
       - name: Get the programs
         if: inputs.setup != ''
@@ -39,23 +39,6 @@ jobs:
           Set-Content setup.ps1 $env:SETUP
           ./setup.ps1 *> setup.log
           Get-Content setup.log -Tail 25
-          exit 0
-      - name: Diag
-        run: |
-          "processors $env:NUMBER_OF_PROCESSORS"
-          $r = 'build/bin/rsscaled.exe'
-          function go($label, $list) { "=D= $label"; & $list[0] @($list | Select-Object -Skip 1) 2>&1 | Out-String; "=D= exit $LASTEXITCODE" }
-          $a = @('build/bin/at-scale.exe', '150', $r)
-          foreach ($n in 'sample-clean', 'sample-planted', 'sample-old-planted') {
-            go "at150 $n" ($a + @('--settle', '700', '--pictures', "out/at150-$n", '--keep', "out/at150-$n", '--press', 'More settings', '--press', 'Export', "build/bin/$n.exe"))
-          }
-          foreach ($n in 'forms-clean', 'forms-planted') {
-            go "at150 $n" ($a + @('--settle', '700', '--pictures', "out/at150-$n", '--keep', "out/at150-$n", '--press', 'Schedule', "build/bin/$n.exe"))
-          }
-          foreach ($n in 'sample-clean', 'forms-clean') {
-            go "at150 $n cross" ($a + @('--pictures', "out/at150-$n-cross", '--settle', '700', "build/bin/$n.exe", 'cross'))
-          }
-          go "at150 late" ($a + @('--settle', '700', 'build/bin/sample-clean.exe', 'late'))
           exit 0
       - name: Check
         env:
@@ -80,13 +63,12 @@ jobs:
               $planter = Start-Process build/bin/plant.exe "`"$(Split-Path $program -Leaf)`" out/$name $seed" -PassThru -WindowStyle Hidden
               $options += '--settle', 3500
             }
-            & build/bin/at-scale.exe 150 build/bin/rsscaled.exe @options -- $program @($arguments -split ' ' | Where-Object { $_ })
+            & build/bin/rsscaled.exe @options -- $program @($arguments -split ' ' | Where-Object { $_ })
             Write-Output "=== $name exit $LASTEXITCODE"
             if ($seed) {
               if (-not $planter.WaitForExit(5000)) { $planter.Kill() }
               & build/bin/score.exe "out/$name" $scales
             }
-            if (-not (Test-Path "out/$name/report.json")) { continue }
             $report = Get-Content "out/$name/report.json" -Raw | ConvertFrom-Json
             if ("$($report.error) $($report.scales.error)" -match 'ended by itself') {
               Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime', 'Application Error' } -MaxEvents 2 -ErrorAction Ignore |
