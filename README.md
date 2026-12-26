@@ -1,4 +1,4 @@
-# rsScaled
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/banner-light.webp"><img width="100%" src="docs/images/art/banner-dark.webp" alt="rsScaled. A window squeezed in the middle by a tape measure."></picture>
 
 ![The same settings window at 100% and at 150%. At 150% one line loses the lower half of its letters and a field covers the end of the label "Printing region".](docs/settings-150.png)
 
@@ -18,6 +18,8 @@ covered-text "Printing region": 30x17 of it is under Edit
   150-3-covered-text.png
 ```
 
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/how-light.webp"><img width="100%" src="docs/images/art/how-dark.webp" alt="Three steps. Your window at 100%. rsScaled starts it again at the scales you name. It lists what no longer fits."></picture>
+
 ## What it reports
 
 | Rule | Meaning |
@@ -36,7 +38,11 @@ then, have a list of their own and count with `--strict`. If a text loses more t
 100%, it is a problem, and the report gives both numbers. What the other rules find at 100% is left out, because controls
 often touch on purpose.
 
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
+
 ## At your desk
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/use-light.webp"><img align="right" width="110" src="docs/images/art/use-dark.webp" alt=""></picture>
 
 The [releases](../../releases) have a finished build for 64-bit Windows. Keep its files in one folder. It checks 64-bit
 and 32-bit programs.
@@ -73,6 +79,8 @@ not set to 100%, the program starts once more for this. A control that only look
 
 ## In a workflow
 
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/action-light.webp"><img align="right" width="110" src="docs/images/art/action-dark.webp" alt=""></picture>
+
 ```yaml
 - uses: Revengesuzuki/rsScaled@main
   with:
@@ -103,6 +111,8 @@ described in [action.yml](action.yml). So far the action has only run inside thi
 
 ## What it cannot see
 
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/limits-light.webp"><img align="right" width="110" src="docs/images/art/limits-dark.webp" alt=""></picture>
+
 rsScaled sits inside the program while the program draws, and asks Windows how much room each text needs. That works
 for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs built on them. It does not work for:
 
@@ -129,7 +139,11 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
 A control that lies on the blank end of a line, or beside the lower part of a "p", hides nothing and is not reported.
 Where rsScaled cannot tell the places of the letters it still is: in bitmap fonts and in scripts that join their letters.
 
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
+
 ## How often it is wrong
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/measured-light.webp"><img align="right" width="110" src="docs/images/art/measured-dark.webp" alt=""></picture>
 
 I ran it on real programs at the real scale, among them parts of Windows itself, and looked at every picture.
 
@@ -226,6 +240,8 @@ MinGW-w64 works too, I use it with CMake 3.28. The part for 32-bit programs is t
 compiler and `-DRSSCALED_BIN` set to the `bin` folder of the first one.
 
 ## License
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/license-light.webp"><img align="right" width="110" src="docs/images/art/license-dark.webp" alt=""></picture>
 
 GPL-3.0-or-later, see [LICENSE](LICENSE) and [NOTICE](NOTICE). Function hooks come from
 [MinHook](https://github.com/TsudaKageyu/minhook) under the BSD 2-Clause license, see [licenses](licenses/MinHook.txt).
