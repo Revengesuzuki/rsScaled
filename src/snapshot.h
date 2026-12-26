@@ -74,5 +74,5 @@ std::string escapeField(const std::string& s);
 // A name for each window that stays the same between two runs of the same program.
 std::unordered_map<std::uint64_t, std::string> stableKeys(const Snapshot& s);
 
-// Class name in lower case, without the part Windows Forms and MFC make up at run time.
+// Class name in lower case, without the part that Windows Forms, MFC and others make up at run time.
 std::string plainClass(const std::string& className);

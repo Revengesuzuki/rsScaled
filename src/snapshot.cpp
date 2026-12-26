@@ -4,6 +4,7 @@
 #include <charconv>
 #include <istream>
 #include <map>
+#include <regex>
 
 Rect intersect(const Rect& a, const Rect& b)
 {
@@ -201,7 +202,9 @@ std::string plainClass(const std::string& className)
     }
     if (s.starts_with("afx:"))
         return "afx";
-    return s;
+    // Others put an identifier or an address into the name: "avalonia-359e0588-3b05-4f9a-8738-05bf3be1e0ab"
+    static const std::regex madeUp("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{16}");
+    return std::regex_replace(s, madeUp, "*");
 }
 
 std::unordered_map<std::uint64_t, std::string> stableKeys(const Snapshot& s)

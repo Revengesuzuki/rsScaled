@@ -112,7 +112,7 @@ void writeJson(std::ostream& out, const std::vector<std::string>& list)
 
 ExitCode exitCode(const Report& r)
 {
-    bool gap = !r.error.empty() || r.scales.empty();
+    bool gap = !r.error.empty() || r.scales.empty() || !r.disturbed.empty();
     for (const ScaleResult& s : r.scales) {
         gap |= !s.error.empty() || s.states.empty();
         for (const State& state : s.states) {
@@ -134,6 +134,8 @@ std::string textReport(const Report& r)
         out << "fake scale: only the program was told about it, screen " << r.screen.width() << 'x' << r.screen.height() << '\n';
     if (!r.error.empty())
         out << "could not check: " << r.error << '\n';
+    for (const std::string& difference : r.disturbed)
+        out << "warning: " << brief(difference, 200) << '\n';
     for (const std::string& remark : r.remarks)
         out << "note: " << remark << '\n';
 
@@ -167,6 +169,8 @@ std::string jsonReport(const Report& r)
         << "],\n  \"strict\": " << (r.strict ? "true" : "false") << ",\n  \"result\": " << quoted(resultName(exitCode(r)))
         << ",\n  \"exitCode\": " << exitCode(r) << ",\n  \"error\": " << (r.error.empty() ? "null" : quoted(r.error)) << ",\n  \"remarks\": ";
     writeJson(out, r.remarks);
+    out << ",\n  \"disturbed\": ";
+    writeJson(out, r.disturbed);
     out << ",\n  \"scales\": [";
     const char* separator = "\n";
     for (const ScaleResult& s : r.scales) {
