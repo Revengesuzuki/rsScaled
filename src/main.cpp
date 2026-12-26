@@ -50,8 +50,10 @@ int scaleToCompare(const Options& o) { return o.mode == Mode::real ? o.scales.ba
 std::string measure(const Options& o, int scale, std::vector<Shot>& shots, std::set<std::string>& remarks, bool& gone)
 {
     Program program;
-    if (std::string e = program.start(o.program, o.arguments, o.mode == Mode::fake ? 96 * scale / 100 : 0); !e.empty())
+    if (std::string e = program.start(o.program, o.arguments, o.mode == Mode::fake ? 96 * scale / 100 : 0); !e.empty()) {
+        gone = program.over();      // some end before the probe has said that it is there
         return e;
+    }
     std::string name = "start";
     for (std::size_t step = 0;; ++step) {
         gone = true;
