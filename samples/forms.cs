@@ -63,7 +63,7 @@ class SampleForm : Form
         Font = new Font("Segoe UI", 9f);
         AutoScaleDimensions = new SizeF(96f, 96f);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(660, 284);
+        ClientSize = Unaware ? new Size(1000, 600) : new Size(660, 284);
 
         Put(this, new Label(), "Folder", 16, 18, 90, 20);
         Put(this, new TextBox(), "D:\\Backup", 116, 14, 200, 24);
@@ -129,6 +129,13 @@ class SampleForm : Form
     static readonly bool Planted = true;
 #else
     static readonly bool Planted = false;
+#endif
+
+    // The size fits the screen at 150%, but not when somebody reckons with 150% twice.
+#if UNAWARE
+    static readonly bool Unaware = true;
+#else
+    static readonly bool Unaware = false;
 #endif
 
     [STAThread]

@@ -6,6 +6,7 @@
 #include <gdiplus.h>
 
 #include <initializer_list>
+#include <string>
 #include <string_view>
 
 namespace {
@@ -16,7 +17,7 @@ constexpr bool planted = true;
 constexpr bool planted = false;
 #endif
 
-enum Id { idDownload = 10, idStatus, idRegion, idRegionValue, idApply, idCancel, idPath, idOldCut, idList, idWide, idExport, idPanel, idReset, idKeep, idName, idNameValue, idInk, idCopies, idCopiesValue, idMargin, idTurned, idPaper, idPaperValue, idSearch, idFound, idUndo, idIcon, idPages, idLink, idAdvice, idFolder, idFolderValue, idMark, idSent };
+enum Id { idDownload = 10, idStatus, idRegion, idRegionValue, idApply, idCancel, idPath, idOldCut, idList, idWide, idExport, idPanel, idReset, idKeep, idName, idNameValue, idInk, idCopies, idCopiesValue, idMargin, idTurned, idPaper, idPaperValue, idSearch, idFound, idUndo, idIcon, idPages, idLink, idAdvice, idFolder, idFolderValue, idMark, idSent, idPlaced = 100 };
 
 UINT g_dpi = 96;
 HFONT g_font;
@@ -239,6 +240,55 @@ LRESULT CALLBACK markProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
     return 0;
 }
 
+// The ways to place one line in a control that is much larger than its text
+enum Way { drawRight, drawMiddle, drawBottom, outRight, outBaseline, outBottom, outGoOn, plusRight, plusMiddle, plusPoint, ways };
+
+// Each writes its caption in one of these ways. The number of the control says which one.
+LRESULT CALLBACK placedProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    if (message != WM_PAINT)
+        return DefWindowProcW(w, message, wParam, lParam);
+    PAINTSTRUCT p;
+    const HDC dc = BeginPaint(w, &p);
+    wchar_t text[64];
+    const int n = GetWindowTextW(w, text, 64);
+    RECT r;
+    GetClientRect(w, &r);
+    SelectObject(dc, g_font);
+    SetBkMode(dc, TRANSPARENT);
+    const auto out = [&](UINT align, int x, int y) {
+        SetTextAlign(dc, align);
+        TextOutW(dc, x, y, text, n);
+    };
+    const auto plus = [&](Gdiplus::StringAlignment across, Gdiplus::StringAlignment down, Gdiplus::RectF room) {
+        Gdiplus::Graphics graphics(dc);
+        const Gdiplus::Font font(dc, g_font);
+        const Gdiplus::SolidBrush black(Gdiplus::Color(0, 0, 0));
+        Gdiplus::StringFormat format;
+        format.SetAlignment(across);
+        format.SetLineAlignment(down);
+        graphics.DrawString(text, n, &font, room, &format, &black);
+    };
+    const Gdiplus::RectF all(0, 0, static_cast<float>(r.right), static_cast<float>(r.bottom));
+    switch (GetDlgCtrlID(w) - idPlaced) {
+    case drawRight: DrawTextW(dc, text, n, &r, DT_SINGLELINE | DT_RIGHT); break;
+    case drawMiddle: DrawTextW(dc, text, n, &r, DT_SINGLELINE | DT_CENTER | DT_VCENTER); break;
+    case drawBottom: DrawTextW(dc, text, n, &r, DT_SINGLELINE | DT_BOTTOM); break;
+    case outRight: out(TA_RIGHT, r.right, 0); break;
+    case outBaseline: out(TA_CENTER | TA_BASELINE, r.right / 2, scaled(34)); break;
+    case outBottom: out(TA_BOTTOM, 0, r.bottom); break;
+    case outGoOn:
+        MoveToEx(dc, scaled(180), 0, nullptr);
+        out(TA_UPDATECP, 0, 0);
+        break;
+    case plusRight: plus(Gdiplus::StringAlignmentFar, Gdiplus::StringAlignmentNear, all); break;
+    case plusMiddle: plus(Gdiplus::StringAlignmentCenter, Gdiplus::StringAlignmentCenter, all); break;
+    default: plus(Gdiplus::StringAlignmentNear, Gdiplus::StringAlignmentNear, {static_cast<float>(scaled(180)), 0, 0, 0});
+    }
+    EndPaint(w, &p);
+    return 0;
+}
+
 // Draws like a link control: a part that does not fit goes to the next line.
 LRESULT CALLBACK linkProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
 {
@@ -345,6 +395,18 @@ void openWide(HWND owner)
     // bug: the button stays where it was at 100% and covers the lower part of the text that its own container writes
     const HWND group = child(window, L"SampleInk", L"Happy with the paper?", 0, 0, scaled(16), scaled(126), scaled(300), scaled(60));
     child(group, L"BUTTON", L"Yes", WS_TABSTOP, 0, scaled(8), planted ? 20 : scaled(20), scaled(80), scaled(26));
+    // bug: at a higher scale a panel lies on the text. Correct in the other one: it lies on the empty part of the same control.
+    constexpr RECT right{225, 0, 270, 40}, middle{135, 10, 180, 40}, start{0, 22, 40, 40}, goOn{180, 0, 220, 40};
+    constexpr RECT leftHalf{0, 0, 100, 40}, above{0, 0, 270, 10}, upperHalf{0, 0, 270, 20};
+    constexpr RECT covered[ways][2] = {{leftHalf, right}, {above, middle}, {upperHalf, start}, {leftHalf, right}, {upperHalf, middle}, {upperHalf, start},
+        {leftHalf, goOn}, {leftHalf, right}, {above, middle}, {leftHalf, goOn}};
+    for (int i = 0; i < ways; ++i) {
+        const int x = 16 + i % 3 * 284, y = 210 + i / 3 * 50;
+        const RECT& c = covered[i][planted && g_dpi > 96];
+        const std::wstring text = L"Tray " + std::to_wstring(i + 1) + L" is full";
+        child(window, L"SamplePanel", L"", WS_CLIPSIBLINGS, 0, scaled(x + c.left), scaled(y + c.top), scaled(c.right - c.left), scaled(c.bottom - c.top));
+        child(window, L"SamplePlaced", text.c_str(), WS_CLIPSIBLINGS, idPlaced + i, scaled(x), scaled(y), scaled(270), scaled(40));
+    }
     // Correct in both: these two take their font from Windows.
     const HWND tools = CreateWindowExW(0, TOOLBARCLASSNAMEW, nullptr, WS_CHILD | WS_VISIBLE | TBSTYLE_LIST | TBSTYLE_FLAT, 0, 0, 0, 0, window, nullptr, g_instance, nullptr);
     SendMessageW(tools, TB_BUTTONSTRUCTSIZE, sizeof(TBBUTTON), 0);
@@ -427,6 +489,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR line, int)
     RegisterClassW(&cls);
     cls.lpfnWndProc = linesProc;
     cls.lpszClassName = L"SampleLines";
+    RegisterClassW(&cls);
+    cls.lpfnWndProc = placedProc;
+    cls.lpszClassName = L"SamplePlaced";
     RegisterClassW(&cls);
     cls.lpfnWndProc = markProc;
     cls.lpszClassName = L"SampleMark";

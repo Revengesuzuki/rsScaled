@@ -23,14 +23,18 @@ endforeach()
 find_program(CSC csc.exe PATHS "$ENV{WINDIR}/Microsoft.NET/Framework64/v4.0.30319" NO_DEFAULT_PATH)
 if(CSC)
     set(platform $<IF:$<BOOL:${RSSCALED_32}>,x86,x64>)
-    foreach(kind planted clean)
+    foreach(kind planted clean unaware)
         set(out "${RSSCALED_BIN}/forms-${kind}${RSSCALED_32}.exe")
         file(TO_NATIVE_PATH "${out}" native_out)
         file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/forms.manifest" native_manifest)
         file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/forms.cs" native_source)
         string(TOUPPER "${kind}" define)
+        set(manifest "/win32manifest:${native_manifest}")
+        if(kind STREQUAL "unaware")     # Windows stretches a program that says nothing
+            set(manifest /nowin32manifest)
+        endif()
         add_custom_command(OUTPUT "${out}"
-            COMMAND "${CSC}" /nologo /target:winexe /platform:${platform} /define:${define} "/win32manifest:${native_manifest}" "/out:${native_out}" "${native_source}"
+            COMMAND "${CSC}" /nologo /target:winexe /platform:${platform} /define:${define} "${manifest}" "/out:${native_out}" "${native_source}"
             DEPENDS forms.cs forms.manifest VERBATIM)
         list(APPEND forms "${out}")
     endforeach()
