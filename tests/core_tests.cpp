@@ -488,6 +488,14 @@ void vanished()
     const auto covered = judge(under);
     CHECK(covered.size() == 1 && covered[0].rule == Rule::coveredText);
 
+    // The same on a page of a tab control. A container that can scroll matters only when it cuts something off.
+    Scene pageBefore = before, page = under;
+    pageBefore.s.windows[1].className = page.s.windows[1].className = "SysTabControl32";
+    const auto onPage = findProblems(page.s, &pageBefore.s);
+    CHECK(onPage.size() == 1 && onPage[0].rule == Rule::coveredText);
+    page.s.windows[1].client.bottom = page.s.windows.back().client.bottom - 4;
+    CHECK(findProblems(page.s, &pageBefore.s).empty());
+
     // In sight, but painted some other way. That is for the list of what was not checked.
     CHECK(judge(scene({15, 40, 135, 64})).empty());
     // Nobody saw it at 100% either.
