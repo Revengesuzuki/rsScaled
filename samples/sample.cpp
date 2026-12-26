@@ -258,6 +258,9 @@ void openWide(HWND owner)
     child(window, L"STATIC", L"Nothing to set here yet.", 0, 0, scaled(16), scaled(56), scaled(300), scaled(20));
     // bug: the field is as high as its text at 100%
     child(window, L"EDIT", L"Second floor", WS_BORDER | WS_TABSTOP, 0, scaled(16), scaled(86), scaled(200), planted ? 18 : scaled(22));
+    // bug: the button stays where it was at 100% and covers the lower part of the text that its own container writes
+    const HWND group = child(window, L"SampleInk", L"Happy with the paper?", 0, 0, scaled(16), scaled(126), scaled(300), scaled(60));
+    child(group, L"BUTTON", L"Yes", WS_TABSTOP, 0, scaled(8), planted ? 20 : scaled(20), scaled(80), scaled(26));
     // Correct in both: these two take their font from Windows.
     const HWND tools = CreateWindowExW(0, TOOLBARCLASSNAMEW, nullptr, WS_CHILD | WS_VISIBLE | TBSTYLE_LIST | TBSTYLE_FLAT, 0, 0, 0, 0, window, nullptr, g_instance, nullptr);
     SendMessageW(tools, TB_BUTTONSTRUCTSIZE, sizeof(TBBUTTON), 0);

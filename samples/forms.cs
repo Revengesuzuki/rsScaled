@@ -14,6 +14,7 @@ class SampleForm : Form
     }
 
     Label idle, size;
+    GroupBox old;
 
     SampleForm()
     {
@@ -50,6 +51,9 @@ class SampleForm : Form
         Put(first, new Label(), "Everything is copied.", 10, 14, 200, 20);
         idle = Put(second, new Label(), "Starts when the computer has been idle for ten minutes", 10, 14, 270, 40);
 
+        // Writes its caption itself, and its controls come in OnLoad.
+        old = Put(this, new GroupBox(), "Keep old copies", 330, 128, 140, 80);
+
         // Asks Windows for the menu font with a structure from before Windows Vista.
         StatusStrip status = new StatusStrip();
         status.Items.Add("Ready");
@@ -67,6 +71,12 @@ class SampleForm : Form
         // bug: a control that is added after the form was scaled has to be scaled by hand
         float f = Planted ? 1f : CurrentAutoScaleDimensions.Width / 96f;
         Put(this, new Button(), "Back up now", (int)(340 * CurrentAutoScaleDimensions.Width / 96f), (int)(14 * f), (int)(84 * f), (int)(26 * f));
+
+        // bug: in pixels, so the button moves over the lower part of the caption, whose letters have grown
+        Put(old, new Button(), "For a year", (int)(8 * f), (int)(18 * f), (int)(120 * f), (int)(26 * f));
+        // Correct in both: the caption runs into a see-through label, which draws it once more behind itself.
+        Label note = Put(old, new Label(), "", 105, 0, 30, 12);
+        note.BackColor = Color.Transparent;
     }
 
 #if PLANTED
