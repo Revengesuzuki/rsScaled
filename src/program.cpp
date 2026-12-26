@@ -88,21 +88,42 @@ std::string Program::start(const std::string& program, const std::vector<std::st
     folder.resize(GetTempPathW(static_cast<DWORD>(folder.size()), folder.data()));
     file_ = folder + L"rsscaled-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64()) + L".tsv";
 
-    std::wstring command = quote(fromUtf8(program));
-    for (const std::string& a : arguments)
-        command += L' ' + quote(fromUtf8(a));
-
     // The probe reads these and removes them again.
     SetEnvironmentVariableW(outVariable, file_.c_str());
     SetEnvironmentVariableW(dpiVariable, dpi ? std::to_wstring(dpi).c_str() : nullptr);
+    unsigned long threadId = 0;
+    std::string problem = create(program, arguments, threadId);
+    SetEnvironmentVariableW(outVariable, nullptr);
+    SetEnvironmentVariableW(dpiVariable, nullptr);
+    if (!problem.empty())
+        return problem;
+    go_ = own(CreateEventW(nullptr, FALSE, FALSE, eventName(L"go", id_).c_str()));
+    done_ = own(CreateEventW(nullptr, FALSE, FALSE, eventName(L"done", id_).c_str()));
+    ready_ = own(CreateEventW(nullptr, FALSE, FALSE, eventName(L"ready", id_).c_str()));
+    return inject(threadId);
+}
+
+std::string Program::startAlone(const std::string& program, const std::vector<std::string>& arguments)
+{
+    unsigned long threadId = 0;
+    std::string problem = create(program, arguments, threadId);
+    if (problem.empty())
+        ResumeThread(thread_.get());
+    return problem;
+}
+
+// Leaves the program stopped before its first instruction.
+std::string Program::create(const std::string& program, const std::vector<std::string>& arguments, unsigned long& threadId)
+{
+    std::wstring command = quote(fromUtf8(program));
+    for (const std::string& a : arguments)
+        command += L' ' + quote(fromUtf8(a));
     STARTUPINFOW startup{};
     startup.cb = sizeof startup;
     PROCESS_INFORMATION info{};
     const BOOL created = CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, CREATE_SUSPENDED, nullptr, nullptr, &startup, &info);
-    const DWORD error = GetLastError();
-    SetEnvironmentVariableW(outVariable, nullptr);
-    SetEnvironmentVariableW(dpiVariable, nullptr);
     if (!created) {
+        const DWORD error = GetLastError();
         if (error == ERROR_ELEVATION_REQUIRED)
             return "the program asks for administrator rights, which is not supported";
         return "the program did not start: " + systemError(error);
@@ -114,10 +135,8 @@ std::string Program::start(const std::string& program, const std::vector<std::st
         TerminateProcess(process_.get(), 0);
         return "the program could not be put into a job: " + systemError(GetLastError());
     }
-    go_ = own(CreateEventW(nullptr, FALSE, FALSE, eventName(L"go", id_).c_str()));
-    done_ = own(CreateEventW(nullptr, FALSE, FALSE, eventName(L"done", id_).c_str()));
-    ready_ = own(CreateEventW(nullptr, FALSE, FALSE, eventName(L"ready", id_).c_str()));
-    return inject(info.dwThreadId);
+    threadId = info.dwThreadId;
+    return {};
 }
 
 std::string Program::inject(unsigned long threadId)
@@ -184,6 +203,28 @@ std::vector<HWND> Program::windows() const
             list.push_back(w);
     });
     return list;
+}
+
+TopWindows Program::topWindows() const
+{
+    TopWindows list;
+    for (const HWND w : windows()) {
+        wchar_t className[256] = L"", title[256] = L"";
+        RECT r{};
+        GetClassNameW(w, className, 256);
+        GetWindowTextW(w, title, 256);      // does not wait for a program that hangs
+        // A tooltip comes and goes with the mouse.
+        if (GetWindowRect(w, &r) && !IsRectEmpty(&r) && wcscmp(className, L"tooltips_class32"))
+            list.push_back({toUtf8(className), toUtf8(title)});
+    }
+    return list;
+}
+
+// Has the windows drawn again, as the probe does before it writes down what it sees.
+void Program::redraw() const
+{
+    for (const HWND w : windows())
+        RedrawWindow(w, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
 }
 
 int Program::windowsOfOthers() const

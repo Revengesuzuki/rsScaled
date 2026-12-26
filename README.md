@@ -58,6 +58,14 @@ One finding came up only at the fake scale. When the two disagree, believe the r
 The program and everything it started are closed at the end, so do not run rsScaled on something with unsaved work.
 It loads a DLL into the program and changes how a few Windows functions behave there. Virus scanners may dislike that.
 
+A program can also break because of the DLL. So rsScaled starts it once more without it, presses the same names, and
+compares the titles of the windows. If a window is there only with the DLL or only without it, two more starts have to
+show the same before the report says so:
+
+```
+warning: the window "Printer error" is there only while rsScaled looks at the program
+```
+
 ## In a workflow
 
 ```yaml
@@ -83,7 +91,7 @@ described in [action.yml](action.yml). So far the action has only run inside thi
 | --- | --- |
 | 0 | Nothing found |
 | 1 | At least one problem |
-| 2 | Could not check: the program did not start or ended early, a window has no text that rsScaled can see, or there is no element with a name given to `press` |
+| 2 | Could not check: the program did not start or ended early, a window has no text that rsScaled can see, there is no element with a name given to `press`, or the program opens other windows without rsScaled |
 
 `--json FILE` writes the report for other tools.
 
@@ -109,6 +117,7 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
   it can also miss one or two rows at the bottom.
 - The line under a letter that marks a shortcut key. It may be cut off while the letter is whole.
 - Windows that need more than pressing a named element to open.
+- A control that breaks because of rsScaled while the program shows no message about it. Only the picture shows that.
 
 A control that lies on the blank end of a line, or beside the lower part of a "p", hides nothing and is not reported.
 Where rsScaled cannot tell the places of the letters it still is: in bitmap fonts and in scripts that join their letters.

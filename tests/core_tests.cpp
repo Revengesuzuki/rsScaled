@@ -1,4 +1,5 @@
 // Tests for everything that does not need Windows. No framework: a failed check prints its line.
+#include "apart.h"
 #include "options.h"
 #include "report.h"
 #include "rules.h"
@@ -452,6 +453,19 @@ void keys()
     CHECK(plainClass("WindowsForms10.BUTTON.app.0.141b42a_r6_ad1") == "windowsforms10.button");
     CHECK(plainClass("Afx:00400000:b:00010003") == "afx");
     CHECK(plainClass("Button") == "button");
+    CHECK(plainClass("Avalonia-359e0588-3b05-4f9a-8738-05bf3be1e0ab") == "avalonia-*");
+    CHECK(plainClass("HwndWrapper[a.exe;;359e0588-3b05-4f9a-8738-05bf3be1e0ab]") == "hwndwrapper[a.exe;;*]");
+    CHECK(plainClass("MyWindow.8.0000000000010003.0000000000150273") == "mywindow.8.*.*");
+
+    // The size of such a window is compared with the size it had at 100%.
+    const auto big = [](const char* cls) {
+        Scene b;
+        b.s.windows[0].className = cls;
+        b.s.windows[0].frame = {0, 0, 3000, 400};
+        b.s.index();
+        return findProblems(b.s);
+    };
+    CHECK(compare(big("Avalonia-359e0588-3b05-4f9a-8738-05bf3be1e0ab"), big("Avalonia-8fc89cce-8909-4ef9-ad25-79c46f89aacc")).before.size() == 1);
 
     Scene s;
     s.add(2, "WindowsForms10.STATIC.app.0.1", "a", {0, 0, 10, 10}).id = 77;
@@ -459,6 +473,22 @@ void keys()
     const auto k = stableKeys(s.s);
     CHECK(k.at(2) == "/main(Main window).0/windowsforms10.static.0");
     CHECK(k.at(3) == "/main(Main window).0/windowsforms10.static.1");
+}
+
+void withAndWithout()
+{
+    const TopWindow main{"Main", "Notes 1.2"}, newer{"Main", "Notes 1.3"}, greeting{"#32770", "Welcome"}, message{"#32770", "Error"};
+    const TopWindow form{"WindowsForms10.Window.8.app.0.1", "Notes"}, other{"WindowsForms10.Window.20008.app.0.2", "Notes"};
+    CHECK(apart({{main}}, {{newer}}).empty());
+    CHECK(apart({{main, message}}, {{main}}) == std::vector<std::string>{"the window \"Error\" is there only while rsScaled looks at the program"});
+    CHECK(apart({{main}}, {{main, message}}) == std::vector<std::string>{"the window \"Error\" is there only without rsScaled"});
+    CHECK(apart({{form, other}}, {{form}}).size() == 1);         // a message with the title of the main window
+    CHECK(apart({{main, greeting}, {main}}, {{main}, {main}}).empty());         // only on the first start
+    CHECK(apart({{main}, {main, message}}, {{main}, {main}}).empty());          // only now and then
+    CHECK(apart({{main, message}, {main, message}}, {{main}, {main, message}}).empty());
+    CHECK(apart({{main, message}, {message, main}}, {{main}, {main}}).size() == 1);
+    CHECK(apart({{main, {"Splash", ""}}}, {{main}}).empty());
+    CHECK(apart({{message}}, {{main}}).size() == 2);
 }
 
 // Windows does not paint what nobody can see, so there is no text to judge. That it was there at 100% is enough.
@@ -665,6 +695,12 @@ void results()
     r.strict = true;
     CHECK(exitCode(r) == problemFound);
 
+    Report disturbed = reportWith({}, {});
+    disturbed.disturbed.push_back("the window \"Error\" is there only without rsScaled");
+    CHECK(exitCode(disturbed) == couldNotCheck);
+    CHECK(textReport(disturbed).find("\nwarning: the window \"Error\" is there only without rsScaled\n") != std::string::npos);
+    CHECK(jsonReport(disturbed).find("\"disturbed\": [\"the window \\\"Error\\\" is there only without rsScaled\"]") != std::string::npos);
+
     Report failed = reportWith({}, {});
     failed.scales.push_back({175, "the program ended", {}});
     CHECK(exitCode(failed) == couldNotCheck);
@@ -735,6 +771,7 @@ int main()
     worse();
     unscaled();
     keys();
+    withAndWithout();
     reading();
     results();
     seen();

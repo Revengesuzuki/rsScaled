@@ -29,6 +29,7 @@ struct Report {
     bool strict = false;    // problems that are also there at 100% count as well
     std::string error;      // nothing could be checked at all
     std::vector<std::string> remarks;
+    std::vector<std::string> disturbed;     // what the program does only with the probe inside, or only without it
     std::vector<ScaleResult> scales;
 };
 

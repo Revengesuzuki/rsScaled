@@ -136,6 +136,10 @@ Known gaps:
     font from a `PrivateFontCollection`, each deletion brings its end nearer, and then every call with it fails.
 40. Decision 29 has one exception less: a container that can scroll matters only when it cuts off a part of the caption.
     Every tab control counts as one that can scroll, so a covered label on a tab page was only listed as not checked.
+41. The program is started once more without the probe, takes the same steps, and has to open the same windows. They are
+    compared by class and title, without the numbers in the title. The comparison is made where the program without the
+    probe sees the same scale: at the last scale of a real run, and at 100% in a fake one. A difference counts only when a
+    second pair of starts has it too. It makes the result 2, and a problem still makes it 1.
 
 ## Schedule
 
@@ -647,14 +651,28 @@ one was put back by its program. The miss was a label on a tab page that lay und
 rule it is found. The core test has such a label, and the old rule misses it. The saved snapshots of all runs have 99 pairs
 with a caption that nobody saw being drawn. The new rule changes one of them, and that is the damaged label.
 
+## When the probe breaks a program
+
+Version 0.7.6 said "nothing found" about a sample that shows a message about an error only while the probe is inside. It
+listed two windows instead of one, and nothing else gave it away. Decision 41 came out of this.
+
+- The program from the eighth sample that 0.7.5 broke, with the mistake put back into 0.8.0: the warning comes at the real
+  and at the fake scale. Its message has the title and nearly the class of the main window, so the windows have to be
+  counted. Without the mistake there is no warning.
+- The saved snapshots have the windows of programs that were started two or three times. I took two starts at different
+  scales above 100%, one as if it had the probe and one as if it had not. 301 of 303 such pairs have the same windows. In
+  the other two, one program wrote a random number into a title, and one had not written its title yet.
+- With the start at 100%, which is the first one, 12 more programs opened other windows than later. Most of these are
+  greetings, licenses and lists of changes that a program shows only once. That is why a second pair of starts has to
+  agree.
+- A control can also break without a message. Then the windows are the same, and only the picture shows it.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
    the action after a change in the settings, and that is for the owner to decide.
 2. Decision 34 gave no report in the sixth, seventh and eighth sample, so it has not shown a problem in a program that
    was new to it. The lists of the third, fifth and seventh sample are used up. The eighth has seven programs left.
-3. The probe should notice when it breaks a program. A dialog with an error that comes only while rsScaled looks is
-   easy to overlook.
 
 ## Limits to state in the README
 

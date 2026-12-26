@@ -1,5 +1,14 @@
 # Changes
 
+## 0.8.0, 26 December 2026
+
+- rsScaled starts the program once more without looking inside. If a window opens only with rsScaled or only without it,
+  for example a message about an error, the report has a warning and the result is 2 unless a problem was found. Before,
+  only the pictures could show that rsScaled had broken a program.
+- When the program ends early or opens no window, the report says whether it does the same without rsScaled.
+- A window that is too big at 100% too is no longer a problem at the higher scale when its program makes up a new class
+  name on every start, as Avalonia and WPF do.
+
 ## 0.7.6, 26 December 2026
 
 - Programs that bring their own font and draw it with GDI+ no longer break while rsScaled looks at them. With 0.7.4 and

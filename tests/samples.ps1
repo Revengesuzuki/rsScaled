@@ -20,6 +20,8 @@ $expected['sample-old-planted'] = $expected['sample-planted']
 $press = @{ sample = @('More settings', 'Export'); forms = @('Schedule') }
 $bad = 0
 foreach ($name in $expected.Keys | Sort-Object | ForEach-Object { $_, "${_}32" }) {
+    # The probe for 32 bits is the same in both modes, so two programs are enough for the slower one.
+    if ($Mode -eq 'real' -and $name -like '*32' -and $name -notin 'sample-planted32', 'forms-planted32') { continue }
     $folder = "$Out/$Mode/$name"
     New-Item -ItemType Directory -Force $folder | Out-Null
     $arguments = @('--mode', $Mode, '--scales', $Scale, '--json', "$folder/report.json", '--pictures', $folder, '--keep', $folder)
@@ -53,4 +55,29 @@ foreach ($name in $expected.Keys | Sort-Object | ForEach-Object { $_, "${_}32" }
         $text
     }
 }
+# The clean sample behaves differently when it is watched, or only on its first start.
+$first = Join-Path ([IO.Path]::GetTempPath()) "rsscaled-first-$PID"
+$cases = @(
+    @('sample-clean', 'error', 2, 'the window "Printer error" is there only while rsScaled looks at the program'),
+    @('sample-clean', "once=$first", 0, ''))
+if ($Mode -eq 'fake') {
+    $cases += @(
+        @('sample-clean32', 'error', 2, 'the window "Printer error" is there only while rsScaled looks at the program'),
+        @('sample-clean', 'less', 2, 'the window "More settings" is there only without rsScaled'),
+        @('sample-clean', 'end', 2, 'the program ended by itself with code 7. Without rsScaled it opens a window'))
+}
+foreach ($case in $cases) {
+    $name, $argument, $wantCode, $wantText = $case
+    $text = & "$Bin/rsscaled.exe" --mode $Mode --scales $Scale "$Bin/$name.exe" $argument 2>&1 | Out-String
+    $code = $LASTEXITCODE
+    $label = "$Mode $name $($argument -replace '=.*')"
+    if ($code -eq $wantCode -and $text.Contains($wantText) -and $text.Contains('warning:') -eq $wantText.StartsWith('the window')) {
+        "ok    $label"
+    } else {
+        $bad++
+        "WRONG $label, exit code $code"
+        $text
+    }
+}
+Remove-Item $first -ErrorAction Ignore
 exit [int]($bad -gt 0)
