@@ -445,7 +445,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR line, int)
         SetTimer(window, 1, 300, nullptr);
     if (argument == L"late" && watched()) {
         SetWindowTextW(window, L"Starting");
-        SetTimer(window, 2, 4000, nullptr);
+        SetTimer(window, 2, 2000, nullptr);
     }
     if (argument == L"less" && !watched())
         openWide(window);
