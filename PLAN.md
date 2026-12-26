@@ -839,8 +839,8 @@ windows have settled, 8 are pictures, 5 are the probe waiting for the last text,
   with the usual time.
 - In a fake run the planted samples and the cases about messages run three at a time. The clean samples and the red
   crosses still run alone, because their look has to be compared.
-- With this the 33 runs from before and three new ones on a display at 150% take 15 minutes. Compiling the files of one
-  project side by side made no difference with two processors, so that is not in.
+- With this the 33 runs from before and three new ones on a display at 150% took 15 and 16 minutes in two tests. Compiling
+  the files of one project side by side made no difference with two processors, so that is not in.
 
 ## Next
 
