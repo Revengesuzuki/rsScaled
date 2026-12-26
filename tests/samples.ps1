@@ -72,7 +72,7 @@ if ($Mode -eq 'fake') {
 }
 foreach ($case in $cases) {
     $name, $argument, $wantCode, $wantText = $case
-    $text = & "$Bin/rsscaled.exe" --mode $Mode --scales $Scale "$Bin/$name.exe" $argument 2>&1 | Out-String
+    $text = & "$Bin/rsscaled.exe" --mode $Mode --scales $Scale --settle 700 "$Bin/$name.exe" $argument 2>&1 | Out-String
     $code = $LASTEXITCODE
     $label = "$Mode $name $($argument -replace '=.*')"
     if ($code -eq $wantCode -and $text.Contains($wantText) -and $text.Contains('warning:') -eq ($wantText -match '^the (window|control) ')) {

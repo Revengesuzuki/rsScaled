@@ -525,10 +525,12 @@ void looksDifferent()
         CHECK(redrawn({{other}}, {{good}}).empty());
     // A part that moves is not the same twice, even if the last pictures say so.
     TopWindow moving = cross;
-    markRestless(moving.picture, {good.picture});
+    moving.picture = steady({good.picture, cross.picture, cross.picture});
     CHECK(moving.picture.at(60, 50) == restless && moving.picture.at(20, 50) == 0xF0F0F0);
     CHECK(redrawn({{moving}, {moving}}, {{good}, {good}}).empty());
     CHECK(redrawn({{good}, {good}}, {{moving}, {moving}}).empty());
+    CHECK(steady({cross.picture, cross.picture}).pixels == cross.picture.pixels);
+    CHECK(steady({{100, 100, std::vector<std::uint32_t>(100 * 100)}, cross.picture}).empty());
     // The second of two windows with the same title
     CHECK(redrawn({{good, cross}}, {{good, good}}).size() == 1);
     CHECK(redrawn({{good, cross}}, {{good}}).empty());
