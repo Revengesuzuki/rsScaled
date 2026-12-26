@@ -1,5 +1,12 @@
 # Changes
 
+## 0.7.2, 26 December 2026
+
+- A text of nothing but spaces is no longer reported as cut off or covered, and it does not count as a checked text.
+  Status bars write such texts into their empty parts.
+- A line that was in sight at 100% and lies completely outside its control at the higher scale is reported. This happens
+  to links that need a second line. Before, rsScaled took it for a line that is out of sight on purpose.
+
 ## 0.7.1, 26 December 2026
 
 - A label that is in sight at 100% and lies completely outside its container or under another control at the higher

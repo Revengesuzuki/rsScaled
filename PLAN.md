@@ -108,6 +108,10 @@ Known gaps:
     left out. During `WM_PAINT` everything is as before.
 31. The caption of a static control with `SS_ICON` or `SS_BITMAP`, and of a button with `BS_ICON` or `BS_BITMAP`, is not
     counted as a text.
+32. A text of nothing but spaces has no letter that could be lost. It is neither judged nor counted.
+33. A text that the program draws completely outside its own control is out of sight on purpose, unless the same text was in
+    sight at 100% in the same control. Then it is `cut-text`. Not in a control that scrolls, and not when the text is there a
+    second time in sight.
 
 ## Schedule
 
@@ -124,6 +128,7 @@ Known gaps:
 | 20 January | A sample from another list, the damage of the sixth run repeated | Done on 26 December |
 | 20 January | The labels of the old controls, a sample for version 0.7.0 | Done on 26 December |
 | 20 January | The captions that nobody saw being drawn | Done on 26 December |
+| 20 January | A sample for version 0.7.1 from a list of Scoop buckets | Done on 26 December |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -371,11 +376,69 @@ not grow there. At the real scale they are in sight, which is why a container th
 The samples have a lost label, an icon with a caption and a text in a bitmap. Version 0.7.0 misses the first and the third
 and lists the second.
 
+## Fifth sample: the rule
+
+Written on 26 December 2026 before any of these programs was run. It is for version 0.7.1. Decisions 29 and 30 have only
+seen programs that they were made with, or the saved snapshots of earlier runs.
+
+1. The list is [kkzzhizhou/scoop-apps](https://github.com/kkzzhizhou/scoop-apps) at commit aac3f9bb, which collects 18,789
+   package files from many Scoop buckets. A package is used if its first file for 64-bit Windows, or else for 32-bit, is a
+   download on GitHub with a SHA-256 hash and is a program, an archive that 7-Zip opens, or an Inno Setup installer. Its
+   repository must not be in the lists of the earlier samples (Scoop Extras and all of winget) or in any earlier run,
+   and counts once, with its highest version. That leaves 3,406. They are sorted by repository and shuffled by Python's
+   `random` with the seed 20261228.
+2. Nobody checks this list the way winget is checked, so some packages are left out: those whose name or description
+   says that they are for attacking, cracking or cheating, those whose repository has fewer than 20 stars, and those
+   whose download does not have the hash in the list. While reading the programs, before the first run, I also left out
+   one that controls other computers and is known from attacks.
+3. The main program is the one that the package starts first, or the one whose name is closest to the name of the
+   repository. A program with the name of one from an earlier run, or of one that is already in this sample, is left
+   out. The other conditions are those of "Third sample: the rule", point 2.
+4. The groups are those of point 3 there: the first 20 of "GDI+" and the first 15 of "GDI". If the list ends before a
+   group is full, the group stays smaller.
+5. The rest is as in points 4 to 6 there: real scale at 100%, 150% and 175%, the first window, and again after
+   pressing the first of "Settings", "Options", "Preferences", "About" that is a text in the program. Every problem is
+   looked at in its picture, and what the picture does not settle counts as wrong.
+6. The result also says how many texts came from a bitmap (decision 30) and which reports come from decision 29. They are
+   counted like all others. The probe marks a text from a bitmap in the saved snapshot for this, and does nothing else
+   that version 0.7.1 does not do.
+7. The first ten programs in this order with five texts or more are then damaged by `tests/plant.cpp` at 150%, with
+   the seeds 701 to 710.
+8. A rule may only be changed after all reports of the first run have been counted.
+
+### The result
+
+2,517 packages were read until both groups were full: 1,092 had no program with windows, 220 were for attacking, cracking
+or cheating, 151 could not be downloaded, 145 were too big, 54 had another hash and 30 were installers that innoextract
+cannot open. Two programs had fewer than 20 stars and three had a name that was there before. 35 programs, 11 of them
+32-bit.
+
+- 23 drew text that can be checked, 778 texts at both scales together. Five opened no window, two ended by themselves, one
+  is not DPI aware, and four showed a window without text that can be seen. Three had an element with the name to press.
+- 81 reports in 14 programs, 78 of them not there at 100%. Four are wrong, two of these at 100% too. They are all of one
+  kind: a status bar writes spaces into its empty parts, and they did not fit (decision 32).
+- The other 77 are real. The smallest is a status bar in which a "y" loses the last row of its tail.
+- Decision 29 gave two reports, both real: a label under a chart, and a text below the edge of its panel. Decision 30 saw
+  one text at each scale, the line number of an editor, and gave no report. So it has now been tried on two real programs.
+- In one program a group box needs two lines for its caption, and a button lies on the second one. Nothing was reported,
+  because only siblings count as covering a text.
+
+The core test and the clean samples show the mistake with the spaces. Of 819 older pairs of snapshots the new rule changes
+two, and both reports were about spaces. The two programs ran again with it, and their wrong reports are gone.
+
+A ninth run damaged the first ten programs with five texts or more, with this correction. Four had nothing that could be
+damaged. In the other six 33 of 34 were found. Six cases were harmless. `score.cpp` counts two of them as wrong reports,
+but these texts are cut off without any damage, and the first run reported them too. The miss was a link: when it became
+narrower, a part of it went to a second line, and the control has room for one (decision 33). The core test and the
+planted samples have this case now. Of 895 saved pairs the rule changes one, and that is the pair with the damaged link.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
    the action after a change in the settings, and that is for the owner to decide.
 2. A box for each letter of GDI+ text, if a wrong report shows up in a real program (decision 20).
+3. Text that a window or a group box writes itself and that lies under its own controls, see the result of the fifth
+   sample. First find out in the saved snapshots how often programs do this on purpose.
 
 ## Limits to state in the README
 

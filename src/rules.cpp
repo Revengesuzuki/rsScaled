@@ -30,6 +30,25 @@ constexpr std::uint32_t dtEllipsis = 0x0004C000;   // DT_PATH_ELLIPSIS | DT_END_
 
 bool contains(const std::string& s, std::string_view part) { return s.find(part) != std::string::npos; }
 
+// Only spaces of some kind, so there is no letter that could be lost. Not for the empty text of an edit field.
+bool isBlank(const std::string& text)
+{
+    std::size_t i = 0;
+    while (i < text.size()) {
+        const std::string_view rest = std::string_view(text).substr(i);
+        const auto c = static_cast<unsigned char>(rest[0]);
+        if (c <= ' ')
+            i += 1;
+        else if (rest.starts_with("\xC2\xA0"))
+            i += 2;     // no-break space
+        else if (rest.starts_with("\xE3\x80\x80") || (rest.size() > 2 && rest.starts_with("\xE2\x80") && static_cast<unsigned char>(rest[2]) <= 0x8B))
+            i += 3;     // the wide space of East Asian text, and U+2000 to U+200B
+        else
+            return false;
+    }
+    return !text.empty();
+}
+
 bool isGroupBox(const Window& w)
 {
     return plainClass(w.className) == "button" && (w.style & bsTypeMask) == bsGroupBox;
@@ -48,7 +67,7 @@ bool isLine(const Window& w)
 bool hasCaption(const Window& w)
 {
     const std::string c = plainClass(w.className);
-    if (w.text.empty() || (c == "static" && ((w.style & ssTypeMask) == ssIcon || (w.style & ssTypeMask) == ssBitmap)) || (c == "button" && w.style & bsPicture))
+    if (w.text.empty() || isBlank(w.text) || (c == "static" && ((w.style & ssTypeMask) == ssIcon || (w.style & ssTypeMask) == ssBitmap)) || (c == "button" && w.style & bsPicture))
         return false;
     return c == "button" || c == "static" || c.ends_with(".button") || c.ends_with(".static");
 }
@@ -128,8 +147,11 @@ public:
         if (base) {
             const auto keys = stableKeys(*base);
             for (const Drawn& d : base->drawn)
-                if (const Window* w = base->find(d.handle); w && base->shown(*w) && !visiblePart(*base, *w).empty())
+                if (const Window* w = base->find(d.handle); w && base->shown(*w) && !visiblePart(*base, *w).empty()) {
                     seenBefore_.insert(keys.at(d.handle));
+                    if (inSight(d, *w))
+                        readBefore_.insert(keys.at(d.handle) + ' ' + d.text);
+                }
         }
         // In a fake run the taskbar still has its 100% size.
         if (s.fake) {
@@ -143,7 +165,7 @@ public:
     {
         for (const Drawn& d : s_.drawn) {
             const Window* w = s_.find(d.handle);
-            if (!w || !s_.shown(*w) || skipped(s_.topOf(*w)) || s_.topOf(*w).awareness == Awareness::unaware)
+            if (!w || isBlank(d.text) || !s_.shown(*w) || skipped(s_.topOf(*w)) || s_.topOf(*w).awareness == Awareness::unaware)
                 continue;
             if (d.text.empty() || (!scrolls(*w) && !belongsToParent(d, *w)))
                 text(d, *w);
@@ -198,14 +220,26 @@ private:
         return false;
     }
 
+    // Not all of it has to be, but the program did not draw it into the void.
+    static bool inSight(const Drawn& d, const Window& w)
+    {
+        return d.placed && !intersect(d.room, {0, 0, w.client.width(), w.client.height()}).empty();
+    }
+
     void text(const Drawn& d, const Window& w)
     {
         const Rect own{0, 0, w.client.width(), w.client.height()};
         Rect room = d.room;
         if (d.placed)
             room = d.flags & dtNoClip ? own : intersect(d.room, own);
-        if (room.empty())
-            return;     // drawn out of sight on purpose, or in a control that is folded away
+        if (room.empty()) {
+            // Out of sight on purpose, or in a control that is folded away. Otherwise a line that has no room any more.
+            const std::string key = keys_.at(w.handle) + ' ' + d.text;
+            if (d.placed && !own.empty() && readBefore_.contains(key)
+                && std::none_of(s_.drawn.begin(), s_.drawn.end(), [&](const Drawn& o) { return o.handle == d.handle && o.text == d.text && inSight(o, w); }))
+                add(Rule::cutText, w, key, d.text, w.frame, "all of it is past the edge of the control");
+            return;
+        }
 
         // A width may be off by one through rounding. The height comes from the outlines of the letters and is exact.
         constexpr int spare = 1;
@@ -412,6 +446,7 @@ private:
     std::set<std::string> seen_;
     std::set<std::uint64_t> drew_;
     std::set<std::string> seenBefore_;      // controls whose text was in sight at 100%
+    std::set<std::string> readBefore_;      // the texts in them that were in sight
     std::vector<Finding> found_;
 };
 
@@ -500,7 +535,7 @@ Coverage coverage(const Snapshot& s, const std::vector<Finding>& found)
         if (!w || !s.shown(*w))
             continue;
         drew.insert(d.handle);
-        if (scrolls(*w) || s.topOf(*w).awareness == Awareness::unaware)
+        if (isBlank(d.text) || scrolls(*w) || s.topOf(*w).awareness == Awareness::unaware)
             continue;
         topsThatDrew.insert(s.topOf(*w).handle);
         ++c.texts;
