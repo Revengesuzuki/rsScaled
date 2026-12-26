@@ -209,9 +209,23 @@ bool breaksAnywhere(wchar_t c) { return c >= 0x2E80 && !(c >= 0xD800 && c < 0xE0
 
 thread_local bool t_midWord = false;      // for the kept snapshot: a line starts inside a word
 
+// With a box for every letter or line, the text needs no more than all of them. The size that Windows gives has spaces at
+// both ends, and the lowest letter counts for the last line even if it is in another one.
+void shrinkToBoxes(RECT& ink, const std::vector<RECT>& boxes)
+{
+    if (boxes.empty())
+        return;
+    RECT all = boxes[0];
+    for (const RECT& b : boxes)
+        all = {std::min(all.left, b.left), std::min(all.top, b.top), std::max(all.right, b.right), std::max(all.bottom, b.bottom)};
+    IntersectRect(&all, &all, &ink);
+    if (!IsRectEmpty(&all))
+        ink = all;
+}
+
 // Finds out where DrawText starts new lines, by asking for the height of longer and shorter parts of the text.
 // Gives a box for each letter, or for a whole line where that is not possible.
-std::vector<RECT> linesOf(HDC dc, const std::wstring& text, const RECT& room, UINT flags, UINT align, DRAWTEXTPARAMS& params, const Margins& margins, const TEXTMETRICW& metrics)
+std::vector<RECT> linesOf(HDC dc, const std::wstring& text, const RECT& room, UINT flags, UINT align, DRAWTEXTPARAMS& params, const Margins& margins, const TEXTMETRICW& metrics, bool& complete)
 {
     const LONG step = metrics.tmHeight + (flags & DT_EXTERNALLEADING ? metrics.tmExternalLeading : 0);
     // The line that the last of the first n letters is on
@@ -227,7 +241,8 @@ std::vector<RECT> linesOf(HDC dc, const std::wstring& text, const RECT& room, UI
     };
     std::vector<Start> starts = {{0, 0}};
     const std::size_t size = text.find_last_not_of(L" \r\n") + 1;
-    for (const LONG last = rowOf(size); starts.back().row < last && starts.size() < 100;) {
+    const LONG last = rowOf(size);
+    while (starts.back().row < last && starts.size() < 100) {
         std::size_t here = starts.back().at + 1, below = size;     // the first letter of the next line is the last of these
         while (here < below) {
             const std::size_t middle = (here + below) / 2;
@@ -250,6 +265,7 @@ std::vector<RECT> linesOf(HDC dc, const std::wstring& text, const RECT& room, UI
             t_midWord = true;
         starts.push_back({at, row});
     }
+    complete = starts.back().row == last;
     std::vector<RECT> boxes;
     for (std::size_t i = 0; i < starts.size(); ++i) {
         const auto [at, row] = starts[i];
@@ -486,6 +502,7 @@ void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const 
     GetTextMetricsW(dc, &metrics);
     DrawnText d{window, *room, inkOf(*room, {size.right - size.left, size.bottom - size.top}, flags), flags, false, text};
     const Margins margins = marginsOf(dc, p);
+    bool complete = true;
     d.ink.left += margins.left;
     d.ink.right -= margins.right;
     if (size.bottom - size.top < metrics.tmHeight * 3 / 2) {
@@ -493,11 +510,13 @@ void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const 
         d.boxes = lettersOf(dc, withoutMarks(text, flags), {d.ink.left, d.ink.top}, d.ink.right - d.ink.left, metrics);
     } else if (text.size() < 1000) {
         t_midWord = false;
-        d.boxes = linesOf(dc, text, *room, (flags & ~leaveOut) | DT_CALCRECT, flags, p, margins, metrics);
+        d.boxes = linesOf(dc, text, *room, (flags & ~leaveOut) | DT_CALCRECT, flags, p, margins, metrics, complete);
         if (t_midWord)
             d.flags |= 0x20000000;      // no meaning in Windows, tells in a kept snapshot that a line starts inside a word
     }
     shrinkToLetters(dc, text, metrics, d.ink);
+    if (complete)
+        shrinkToBoxes(d.ink, d.boxes);
     // With this flag, which Windows Forms uses, a line below the first one is drawn only when there is room for all of it.
     if (flags & DT_EDITCONTROL && !(d.flags & (DT_SINGLELINE | DT_NOCLIP)) && !d.boxes.empty()) {
         const LONG lowest = std::max_element(d.boxes.begin(), d.boxes.end(), [](const RECT& a, const RECT& b) { return a.bottom < b.bottom; })->bottom;
@@ -542,6 +561,7 @@ void noteLine(HDC dc, int x, int y, UINT options, const RECT* clip, const std::w
     RECT ink{at.x, at.y, at.x + size.cx, at.y + size.cy};
     const auto letters = lettersOf(dc, text, at, size.cx, metrics, advance);
     shrinkToLetters(dc, text, metrics, ink);
+    shrinkToBoxes(ink, letters);
     const bool clipped = clip && (options & ETO_CLIPPED);
     DrawnText d{window, clipped ? *clip : ink, ink, static_cast<UINT>(clipped ? DT_SINGLELINE : DT_SINGLELINE | DT_NOCLIP), false,
         caption.empty() ? text : caption, letters};
