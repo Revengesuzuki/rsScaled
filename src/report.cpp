@@ -12,12 +12,7 @@ std::string brief(const std::string& s, std::size_t limit = 60)
     for (const char c : s)
         out += c == '\n' || c == '\r' || c == '\t' ? ' ' : c;
     if (out.size() > limit) {
-        out.resize(limit);
-        while (!out.empty() && (static_cast<unsigned char>(out.back()) & 0xC0) == 0x80)
-            out.pop_back();
-        if (!out.empty() && static_cast<unsigned char>(out.back()) >= 0xC0)
-            out.pop_back();
-        out += "...";
+        out = firstLetters(out, limit) + "...";
     }
     return out;
 }

@@ -54,6 +54,7 @@ struct Snapshot {
     Rect screen;
     int scale = 100;            // what was asked for
     bool fake = false;          // true when only this program was told about the scale
+    int display = 100;          // for a fake run: the scale that the display really has
     std::vector<Window> windows;    // parents before children, topmost sibling first
     std::vector<Drawn> drawn;
 

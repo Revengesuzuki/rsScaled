@@ -164,9 +164,9 @@ public:
                         underOwnBefore_.insert(key);
                 }
         }
-        // In a fake run the taskbar still has its 100% size.
+        // In a fake run the taskbar still has the size for the scale of the display.
         if (s.fake) {
-            const auto grow = [&](int margin) { return margin * s.scale / 100; };
+            const auto grow = [&](int margin) { return margin * s.scale / s.display; };
             work_ = {s.screen.left + grow(s.work.left - s.screen.left), s.screen.top + grow(s.work.top - s.screen.top),
                 s.screen.right - grow(s.screen.right - s.work.right), s.screen.bottom - grow(s.screen.bottom - s.work.bottom)};
         }
@@ -518,10 +518,10 @@ private:
         if (w.style & (wsMaximize | wsChild))
             return;
         Rect f = w.frame;
-        // Windows stretches a program that knows nothing about scaling. A fake run has to do that sum itself.
+        // Windows stretches a program that knows nothing about scaling. A fake run has to do the rest of that sum itself.
         if (s_.fake && w.awareness == Awareness::unaware) {
-            f.right = f.left + f.width() * s_.scale / 100;
-            f.bottom = f.top + f.height() * s_.scale / 100;
+            f.right = f.left + f.width() * s_.scale / s_.display;
+            f.bottom = f.top + f.height() * s_.scale / s_.display;
         }
         // The frame has an invisible border of about 7 px at 100% on three sides.
         const int border = 8 * s_.scale / 100;
@@ -537,9 +537,7 @@ private:
 
     static std::string describe(const Window& w)
     {
-        std::string text = w.text.substr(0, 40);
-        while (!text.empty() && (static_cast<unsigned char>(text.back()) & 0xC0) == 0x80)
-            text.pop_back();
+        const std::string text = firstLetters(w.text, 40);
         return text.empty() ? w.className : w.className + " \"" + text + '"';
     }
 
@@ -556,6 +554,15 @@ private:
 };
 
 } // namespace
+
+std::string firstLetters(const std::string& text, std::size_t bytes)
+{
+    if (text.size() <= bytes)
+        return text;
+    while (bytes && (static_cast<unsigned char>(text[bytes]) & 0xC0) == 0x80)
+        --bytes;
+    return text.substr(0, bytes);
+}
 
 const char* ruleName(Rule rule)
 {
