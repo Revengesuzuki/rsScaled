@@ -61,7 +61,7 @@ It loads a DLL into the program and changes how a few Windows functions behave t
 
 A program can also break because of the DLL. So rsScaled starts it once more without it, presses the same names, and
 compares the windows, their titles and how they look. If a window is there only with the DLL or only without it, or a part
-of it looks different, four more starts have to show the same before the report says so:
+of it looks different, at least four more starts have to show the same before the report says so:
 
 ```
 warning: the window "Printer error" is there only while rsScaled looks at the program
@@ -159,7 +159,7 @@ window. In one of these it missed a label under a field, which version 0.8.1 rep
 Since version 0.9.0 rsScaled also warns when a program only looks different without it. The first way I tried this gave
 wrong warnings in three of 47 programs, for a moving progress bar, a moving picture and a window that was not painted yet.
 The way it works now gave none in those three, and none in 32 programs from the fifth and sixth of these samples. The
-same 32 ran again with version 0.9.1 at a fake scale on a display set to 150%, and none got a warning.
+same 32 ran twice with version 0.9.1 at a fake scale, once on a display set to 150%, and none got a warning.
 
 The 67 wrong reports come from three programs. In one, version 0.5.0 took 28 labels for covered, because it did not know
 a window style that turns the order of painting around. In another it reported a progress text again for every number
