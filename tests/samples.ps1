@@ -66,6 +66,7 @@ if ($Mode -eq 'fake') {
     $cases += @(
         @('sample-clean32', 'error', 2, 'the window "Printer error" is there only while rsScaled looks at the program'),
         @('sample-clean32', 'cross', 2, 'the control "Toner is new" in the window "Printer settings" looks different while rsScaled looks at the program'),
+        @('sample-clean', 'late', 0, ''),
         @('sample-clean', 'less', 2, 'the window "More settings" is there only without rsScaled'),
         @('sample-clean', 'end', 2, 'the program ended by itself with code 7. Without rsScaled it opens a window'))
 }
