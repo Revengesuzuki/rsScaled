@@ -15,7 +15,7 @@ constexpr bool planted = true;
 constexpr bool planted = false;
 #endif
 
-enum Id { idDownload = 10, idStatus, idRegion, idRegionValue, idApply, idCancel, idPath, idOldCut, idList, idWide, idExport, idPanel, idReset, idKeep, idName, idNameValue, idInk, idCopies, idCopiesValue, idMargin, idTurned, idPaper, idPaperValue, idSearch, idFound, idUndo, idIcon, idPages, idLink, idAdvice, idFolder, idFolderValue, idMark };
+enum Id { idDownload = 10, idStatus, idRegion, idRegionValue, idApply, idCancel, idPath, idOldCut, idList, idWide, idExport, idPanel, idReset, idKeep, idName, idNameValue, idInk, idCopies, idCopiesValue, idMargin, idTurned, idPaper, idPaperValue, idSearch, idFound, idUndo, idIcon, idPages, idLink, idAdvice, idFolder, idFolderValue, idMark, idSent };
 
 UINT g_dpi = 96;
 HFONT g_font;
@@ -61,6 +61,16 @@ void fill(HWND w)
     // bug, but already there at 100%
     if (planted)
         child(w, L"STATIC", L"This line is cut at every scale", SS_LEFTNOWORDWRAP, idOldCut, s(16), s(172), s(110), s(20));
+
+    // bug: three pixels of the text are missing at 100%, which few would notice, and at a higher scale a third of it
+    if (planted) {
+        const HDC paper = GetDC(w);
+        SelectObject(paper, g_font);
+        SIZE text{};
+        GetTextExtentPoint32W(paper, L"Sent at 14:20", 13, &text);
+        ReleaseDC(w, paper);
+        child(w, L"STATIC", L"Sent at 14:20", SS_LEFTNOWORDWRAP, idSent, s(16), s(322), MulDiv(text.cx, 96, g_dpi) - 3, s(20));
+    }
 
     // Correct in both: an icon has a caption for screen readers, which nobody ever sees.
     const HWND icon = child(w, L"STATIC", L"About the printer", SS_ICON, idIcon, s(420), s(14), 0, 0);

@@ -5,6 +5,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <set>
 #include <string_view>
 
@@ -195,7 +196,7 @@ public:
 private:
     bool skipped(const Window& top) const { return isPassing(top) || (s_.fake && onlyReal(top)); }
 
-    void add(Rule rule, const Window& w, const std::string& key, const std::string& text, const Rect& where, std::string message)
+    void add(Rule rule, const Window& w, const std::string& key, const std::string& text, const Rect& where, std::string message, int lost = 0, int size = 0)
     {
         const std::string full = std::string(ruleName(rule)) + ' ' + key;
         if (!seen_.insert(full).second)
@@ -212,6 +213,8 @@ private:
         f.message = std::move(message);
         f.where = where;
         f.top = top.handle;
+        f.lost = lost;
+        f.size = size;
         found_.push_back(std::move(f));
     }
 
@@ -244,7 +247,7 @@ private:
             const std::string key = keys_.at(w.handle) + ' ' + d.text;
             if (d.placed && !own.empty() && readBefore_.contains(key)
                 && std::none_of(s_.drawn.begin(), s_.drawn.end(), [&](const Drawn& o) { return o.handle == d.handle && o.text == d.text && inSight(o, w); }))
-                add(Rule::cutText, w, key, d.text, w.frame, "all of it is past the edge of the control");
+                add(Rule::cutText, w, key, d.text, w.frame, "all of it is past the edge of the control", d.ink.height(), d.ink.height());
             return;
         }
 
@@ -266,7 +269,7 @@ private:
             const bool wholeLine = !across && d.ink.bottom > d.room.bottom && d.flags & dtEditControl && !(d.flags & dtSingleLine);
             add(soft ? Rule::shortened : Rule::cutText, w, key, d.text, soft || !d.placed ? w.frame : where,
                 format("%d of %d px %s the %s%s", std::min(lost, size), size, wholeLine ? "do not fit at" : "are cut off at", side,
-                    wholeLine ? ", and Windows leaves out the whole line" : ""));
+                    wholeLine ? ", and Windows leaves out the whole line" : ""), std::min(lost, size), size);
             return;
         }
         if (!d.placed || d.text.empty())
@@ -374,8 +377,8 @@ private:
             const int x = std::max(where.right - p->client.right, p->client.left - where.left);
             const int y = down ? 0 : std::max(where.bottom - p->client.bottom, p->client.top - where.top);
             if (x > spare || y > 0) {
-                add(Rule::cutText, w, key, text, where, format("%d of %d px are past the edge of its container", x > y ? std::min(x, where.width()) : std::min(y, where.height()),
-                        x > y ? where.width() : where.height()));
+                const int size = x > y ? where.width() : where.height(), lost = std::min(std::max(x, y), size);
+                add(Rule::cutText, w, key, text, where, format("%d of %d px are past the edge of its container", lost, size), lost, size);
                 return true;
             }
             if (down)
@@ -475,7 +478,7 @@ private:
                 return;
             visible = intersect(visible, p->client);
             if (visible.empty())
-                add(Rule::cutText, w, place + ' ' + w.text, w.text, w.frame, "all of it is past the edge of its container");
+                add(Rule::cutText, w, place + ' ' + w.text, w.text, w.frame, "all of it is past the edge of its container", w.frame.height(), w.frame.height());
         }
         if (visible.empty())
             return;
@@ -595,12 +598,18 @@ std::vector<std::string> dropUnscaled(const Snapshot& base, Snapshot& scaled)
 
 Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled)
 {
-    std::set<std::string> old;
+    std::map<std::string, const Finding*> old;
     for (const Finding& f : base)
-        old.insert(f.key);
+        old.emplace(f.key, &f);
     Verdict v;
     for (Finding& f : scaled) {
-        if (!old.contains(f.key))
+        const auto same = old.find(f.key);
+        // More than twice the share of the text, and more than rounding and a scale of 200% can explain
+        const Finding* less = same != old.end() && f.rule == Rule::cutText && f.lost > 2 * same->second->lost + 2
+                && f.lost * same->second->size > 2 * same->second->lost * f.size ? same->second : nullptr;
+        if (less)
+            f.message += format(", at 100%% only %d of %d px", less->lost, less->size);
+        if (same == old.end() || less)
             (isNote(f.rule) ? v.notes : v.problems).push_back(std::move(f));
         else if (f.rule == Rule::cutText || f.rule == Rule::tooBig)
             v.before.push_back(std::move(f));   // the other rules see intended layouts at 100% too
