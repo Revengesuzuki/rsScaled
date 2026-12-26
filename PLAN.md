@@ -796,6 +796,20 @@ got a warning, neither about its title nor about its look. So decision 43 is add
 - When nothing is different, the comparison costs about a second for each step in two of the starts. When something is, up to
   four more starts follow.
 
+## A display that is not at 100%: the trial
+
+Written on 26 December 2026 before the first run. In a fake run on such a display version 0.9.0 does not compare how the
+windows look, because the program without the probe sees the scale of the display. It could be compared there if the program
+starts once more with the probe and without a fake scale.
+
+1. In Wine at 144 DPI version 0.9.0 says "nothing found" about the sample with the red cross. With the extra start there
+   is a warning, and none for the clean sample.
+2. The same samples run on Windows in fake mode with the display at 150%.
+3. The 32 programs of the fifth and sixth sample that open a window run in fake mode with the display at 150%, once each.
+   They were also the test for decision 43, but that rule has become stricter since then.
+4. A warning is wrong if the program is not broken. If more than one of the programs gets a wrong warning, the extra
+   start is not added, and the README keeps the limit.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use

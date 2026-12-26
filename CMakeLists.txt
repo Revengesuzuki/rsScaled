@@ -14,7 +14,7 @@ endif()
 
 add_library(warnings INTERFACE)
 if(MSVC)
-    target_compile_options(warnings INTERFACE /W4 /utf-8 /permissive-)
+    target_compile_options(warnings INTERFACE /W4 /utf-8 /permissive- /MP)
 else()
     target_compile_options(warnings INTERFACE -Wall -Wextra)
 endif()
