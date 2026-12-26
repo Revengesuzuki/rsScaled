@@ -858,6 +858,10 @@ Reading showed two mistakes, and the core test has both now:
 - The caption of the other control in a message was cut to 40 bytes, and then a part of its last letter was taken away,
   also when nothing had been cut.
 
+The full test on Windows then showed a third one. A program that ends at once can do so before the probe has said that it
+is there, and then the report did not say what the program does without rsScaled. In Wine, with eight at a time, that
+happened in 15 of 24 runs, and with the correction in none.
+
 For the probe I did the same in Wine with the start window of three samples, and with every second change up to the
 GDI+ part. 150 changes made no difference there. Many were about text that is centred, at the right or at the bottom, because
 no sample had such a text in a control larger than it. The second window of the samples has ten of them now, written with `DrawText`,

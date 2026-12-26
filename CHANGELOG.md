@@ -6,6 +6,7 @@
   scale twice, and so was the taskbar. A window that fits could be reported as too big.
 - When a caption ends in a letter outside ASCII, like "Café", the message about the control beside it had half of that
   letter, and the JSON report was not valid UTF-8.
+- When a program ended right after its start, the report did not always say what it does without rsScaled.
 
 ## 0.9.1, 26 December 2026
 
