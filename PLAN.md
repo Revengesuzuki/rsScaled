@@ -144,12 +144,13 @@ Known gaps:
 42. Decision 34 leaves out windows that scroll, because a text under a control may come out when somebody scrolls. That is
     not so for a window that had no scroll bars at 100% and got them because it no longer fits the screen. It moves its
     texts and its controls together. For such a window only the rule for text under its own controls is applied.
-43. In the same starts the pictures of the windows are compared, pixel by pixel and without the frame. A picture counts when
-    two in a row, half a second apart, are the same. After six the pixels that still change are left out. A pixel is
-    different when it is the same in all starts with the probe, the same in all without it, and not the same in both. A
-    quarter of the pixels in squares of 8x8 has to be different, in more than one column of squares, because a cursor is a
-    narrow line. Windows of another size, or in front in one start and not in the other, are not compared. In a fake run it
-    needs a display at 100%, because the program without the probe sees the real scale.
+43. In the same starts the pictures of the windows are compared, pixel by pixel and without the frame. Each window is
+    photographed four times with uneven pauses, and up to three times more until two in a row are the same. Pixels that
+    were not the same in all of these pictures are left out. A pixel is different when it is the same in all starts with
+    the probe, the same in all without it, and not the same in both. A quarter of the pixels in squares of 8x8 has to be
+    different, in more than one column of squares, because a cursor is a narrow line. Windows of another size, or in
+    front in one start and not in the other, are not compared. In a fake run it needs a display at 100%, because the
+    program without the probe sees the real scale.
 
 ## Schedule
 
@@ -784,10 +785,16 @@ got a warning, neither about its title nor about its look. So decision 43 is add
   picture of its main window is not compared, because the message is in front of it. In the first pictures 139,424 pixels
   of that window were different, and none with the mistake taken out.
 - The samples have four new cases: the red cross in Win32, built for 64 and 32 bits, and in Windows Forms, and a program
-  that needs four seconds longer to start while the probe is inside. Version 0.8.1 says "nothing found" about the first
+  that needs two seconds longer to start while the probe is inside. Version 0.8.1 says "nothing found" about the first
   three and gives a wrong warning for the last one.
-- When nothing is different, the comparison costs half a second for each window in two of the starts. When something is, up
-  to four more starts follow.
+- The full test on Windows then showed a mistake that no program of the trial had: a wrong warning for the clean sample. One
+  of its controls is drawn by a timer. Asking Windows for a picture erases the window, and the control stays empty until
+  the timer runs again. With pauses of half a second and a timer of 100 ms, the pictures of one start were always taken at
+  the same moment of it. Now there are at least four pictures with uneven pauses, and what differs between them is left
+  out. For the same pictures this rule can only give fewer warnings than the one of the trial, so I did not run the 48
+  programs again.
+- When nothing is different, the comparison costs about a second for each step in two of the starts. When something is, up to
+  four more starts follow.
 
 ## Next
 
