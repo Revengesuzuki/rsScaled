@@ -1,19 +1,11 @@
 #pragma once
 
-#include "snapshot.h"
+#include "pixels.h"
 
 #include <windows.h>
 
 #include <cstdint>
 #include <string>
-#include <vector>
-
-struct Picture {
-    int width = 0, height = 0;
-    std::vector<std::uint32_t> pixels;  // 0x00RRGGBB, top row first
-
-    bool empty() const { return pixels.empty(); }
-};
 
 // The window with its frame, also when something else is in front of it.
 Picture photograph(HWND window);

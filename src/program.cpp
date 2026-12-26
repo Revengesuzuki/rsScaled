@@ -2,6 +2,7 @@
 
 #include "load.h"
 #include "names.h"
+#include "picture.h"
 #include "utf8.h"
 
 #include <filesystem>
@@ -205,8 +206,10 @@ std::vector<HWND> Program::windows() const
     return list;
 }
 
-TopWindows Program::topWindows() const
+TopWindows Program::topWindows(bool fake) const
 {
+    const auto toRect = [](const RECT& r) { return Rect{r.left, r.top, r.right, r.bottom}; };
+    const HWND active = GetForegroundWindow();
     TopWindows list;
     for (const HWND w : windows()) {
         wchar_t className[256] = L"", title[256] = L"";
@@ -214,8 +217,19 @@ TopWindows Program::topWindows() const
         GetClassNameW(w, className, 256);
         GetWindowTextW(w, title, 256);      // does not wait for a program that hangs
         // A tooltip comes and goes with the mouse.
-        if (GetWindowRect(w, &r) && !IsRectEmpty(&r) && wcscmp(className, L"tooltips_class32"))
-            list.push_back({toUtf8(className), toUtf8(title)});
+        if (!GetWindowRect(w, &r) || IsRectEmpty(&r) || !wcscmp(className, L"tooltips_class32"))
+            continue;
+        TopWindow top{toUtf8(className), toUtf8(title), reinterpret_cast<ULONG_PTR>(w), w == active, toRect(r), {}, {}};
+        // Windows stretches a program that is not DPI aware, and its pictures have other pixels than the screen.
+        const auto awareness = GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(w));
+        if (awareness != DPI_AWARENESS_UNAWARE && (!fake || GetDpiForWindow(w) == 96)) {
+            RECT client{};
+            GetClientRect(w, &client);
+            MapWindowPoints(w, nullptr, reinterpret_cast<POINT*>(&client), 2);
+            top.inside = toRect(client).moved(-r.left, -r.top);
+            top.picture = photograph(w);
+        }
+        list.push_back(std::move(top));
     }
     return list;
 }

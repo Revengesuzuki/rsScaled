@@ -38,40 +38,9 @@ std::string checkScale(const Snapshot& s)
     return {};
 }
 
-// DIAG: whole pictures of every window with the places of its controls.
-void keepLooks(const Options& o, const Program& program, const std::string& tag, std::size_t step)
-{
-    if (o.keep.empty())
-        return;
-    int n = 0;
-    for (const HWND w : program.windows()) {
-        const Picture p = photograph(w);
-        const auto base = std::filesystem::path(fromUtf8(o.keep)) / ("look-" + tag + "-" + std::to_string(step) + "-" + std::to_string(n++));
-        savePng(p, base.wstring() + L".png");
-        std::string text;
-        const auto add = [&](HWND x) {
-            wchar_t cls[256] = L"", title[256] = L"";
-            RECT f{}, c{};
-            GetClassNameW(x, cls, 256);
-            GetWindowTextW(x, title, 256);
-            GetWindowRect(x, &f);
-            GetClientRect(x, &c);
-            MapWindowPoints(x, nullptr, reinterpret_cast<POINT*>(&c), 2);
-            text += std::to_string(reinterpret_cast<ULONG_PTR>(x)) + '\t' + std::to_string(IsWindowVisible(x)) + '\t' + std::to_string(GetForegroundWindow() == x);
-            for (const LONG v : {f.left, f.top, f.right, f.bottom, c.left, c.top, c.right, c.bottom})
-                text += '\t' + std::to_string(v);
-            text += '\t' + escapeField(toUtf8(cls)) + '\t' + escapeField(toUtf8(title)) + '\n';
-        };
-        add(w);
-        auto each = [](HWND x, LPARAM q) -> BOOL { (*reinterpret_cast<decltype(add)*>(q))(x); return TRUE; };
-        EnumChildWindows(w, each, reinterpret_cast<LPARAM>(&add));
-        save(base.wstring() + L".tsv", text);
-    }
-}
-
 // Starts the program once and looks at it after the start and after every pressed element.
 // "gone" tells that the program ended or opened no window.
-std::string measure(const Options& o, const std::string& tag, int scale, std::vector<Shot>& shots, std::set<std::string>& remarks, bool& gone)
+std::string measure(const Options& o, int scale, std::vector<Shot>& shots, std::set<std::string>& remarks, bool& gone)
 {
     Program program;
     if (std::string e = program.start(o.program, o.arguments, o.mode == Mode::fake ? 96 * scale / 100 : 0); !e.empty())
@@ -97,8 +66,7 @@ std::string measure(const Options& o, const std::string& tag, int scale, std::ve
         if (!o.pictures.empty())
             for (const HWND w : program.windows())
                 shot.pictures[reinterpret_cast<ULONG_PTR>(w)] = photograph(w);
-        shot.windows = program.topWindows();
-        keepLooks(o, program, tag, step);
+        shot.windows = program.topWindows(shot.snapshot.fake);
         shots.push_back(std::move(shot));
         if (step == o.press.size())
             break;
@@ -112,8 +80,8 @@ std::string measure(const Options& o, const std::string& tag, int scale, std::ve
     return {};
 }
 
-// The same start and the same steps without the probe. It never sees a fake scale, but that changes no window's title.
-std::string lookAlone(const Options& o, const std::string& tag, std::vector<TopWindows>& steps)
+// The same start and the same steps without the probe. It never sees a fake scale.
+std::string lookAlone(const Options& o, std::vector<TopWindows>& steps)
 {
     Program program;
     if (std::string e = program.startAlone(o.program, o.arguments); !e.empty())
@@ -123,8 +91,7 @@ std::string lookAlone(const Options& o, const std::string& tag, std::vector<TopW
             return e;
         program.redraw();
         Sleep(700);
-        steps.push_back(program.topWindows());
-        keepLooks(o, program, tag, step);
+        steps.push_back(program.topWindows(o.mode == Mode::fake));
         if (step == o.press.size())
             return {};
         if (std::string e = press(program.id(), o.press[step]); !e.empty())
@@ -133,35 +100,75 @@ std::string lookAlone(const Options& o, const std::string& tag, std::vector<TopW
     }
 }
 
+// The place that looks different, with the probe on the left and without it on the right.
+Picture bothWays(const Redrawn& r)
+{
+    constexpr int around = 40;
+    const Rect cut{r.where.left - around, r.where.top - around, r.where.right + around, r.where.bottom + around};
+    return sideBySide(crop(r.with->picture, cut), L"with rsScaled", crop(r.without->picture, cut), L"without");
+}
+
+// Names the smallest control that has all of the difference in it.
+std::string describe(const Redrawn& r, const Snapshot& s)
+{
+    const std::string window = " in the window \"" + r.with->title + '"';
+    const Rect where = r.where.moved(r.with->frame.left, r.with->frame.top);
+    const Window* control = nullptr;
+    for (const Window& w : s.windows) {
+        const Rect common = intersect(where, w.frame);
+        if (w.parent && s.shown(w) && s.topOf(w).handle == r.with->handle && common.width() == where.width() && common.height() == where.height()
+            && (!control || w.frame.width() * w.frame.height() <= control->frame.width() * control->frame.height()))
+            control = &w;
+    }
+    if (control)
+        return "the control " + (control->text.empty() ? control->className : '"' + control->text + '"') + window;
+    return "a part of " + std::to_string(where.width()) + 'x' + std::to_string(where.height()) + " pixels" + window;
+}
+
 // The probe can break a program, and then the report is about something nobody else sees. So the program is started once
-// more without it. If the two open different windows, both starts are repeated, because some programs greet only the
-// first time, and others are not always equally fast.
+// more without it. If the two open different windows, or draw them differently, both starts are repeated, because some
+// programs greet only the first time, and others are not always equally fast.
 void compareAlone(const Options& o, int scale, const std::vector<Shot>& shots, Report& report, std::set<std::string>& remarks)
 {
     std::vector<TopWindows> alone, again;
-    if (const std::string e = lookAlone(o, "a1", alone); alone.size() < shots.size())
+    if (const std::string e = lookAlone(o, alone); alone.size() < shots.size())
         remarks.insert("without rsScaled, " + e);
     std::vector<std::vector<TopWindows>> with(shots.size()), without(shots.size());
     bool same = true;
     for (std::size_t i = 0; i < shots.size() && i < alone.size(); ++i) {
         with[i].push_back(shots[i].windows);
         without[i].push_back(alone[i]);
-        same &= apart(with[i], without[i]).empty();
+        same &= apart(with[i], without[i]).empty() && redrawn(with[i], without[i]).empty();
     }
+    if (same)
+        return;
     std::vector<Shot> second;
     std::set<std::string> ignored;
     bool gone = false;
     Options quiet = o;
     quiet.pictures.clear();
-    measure(quiet, "w2", scale, second, ignored, gone);
-    lookAlone(o, "a2", again);
+    quiet.keep.clear();
+    measure(quiet, scale, second, ignored, gone);
+    lookAlone(o, again);
     std::set<std::string> found;
+    int number = 0;
     for (std::size_t i = 0; i < alone.size() && i < second.size() && i < again.size() && i < shots.size(); ++i) {
         with[i].push_back(second[i].windows);
         without[i].push_back(again[i]);
         for (const std::string& difference : apart(with[i], without[i]))
             if (found.insert(difference).second)
                 report.disturbed.push_back(difference);
+        for (const Redrawn& r : redrawn(with[i], without[i])) {
+            std::string difference = describe(r, shots[i].snapshot) + " looks different while rsScaled looks at the program";
+            if (!found.insert(difference).second)
+                continue;
+            if (!o.pictures.empty()) {
+                const std::string name = "disturbed-" + std::to_string(++number) + ".png";
+                if (savePng(bothWays(r), (std::filesystem::path(fromUtf8(o.pictures)) / name).wstring()))
+                    difference += ", see " + name;
+            }
+            report.disturbed.push_back(difference);
+        }
     }
 }
 
@@ -171,7 +178,7 @@ std::string sameAlone(const Options& o)
     Options start = o;
     start.press.clear();
     std::vector<TopWindows> alone;
-    const std::string e = lookAlone(start, "x", alone);
+    const std::string e = lookAlone(start, alone);
     return e.empty() ? ". Without rsScaled it opens a window" : ". Without rsScaled, " + e;
 }
 
@@ -272,7 +279,7 @@ Report check(const Options& o)
         report.error = display.setScale(100);
     bool gone = false;
     if (report.error.empty())
-        if (report.error = measure(o, "100", 100, base, remarks, gone); !report.error.empty())
+        if (report.error = measure(o, 100, base, remarks, gone); !report.error.empty())
             report.error = "at 100%, " + report.error + (gone ? sameAlone(o) : "");
     if (!base.empty()) {
         report.screen = base.front().snapshot.screen;
@@ -281,7 +288,7 @@ Report check(const Options& o)
             std::string error = o.mode == Mode::real ? display.setScale(scale) : std::string();
             if (error.empty()) {
                 bool goneHere = false;
-                error = measure(o, "w1", scale, shots, remarks, goneHere);
+                error = measure(o, scale, shots, remarks, goneHere);
                 if (goneHere && !gone)
                     error += sameAlone(o);
                 gone |= goneHere;

@@ -1,9 +1,8 @@
 #include "apart.h"
 
-#include "snapshot.h"
-
 #include <algorithm>
 #include <map>
+#include <set>
 
 namespace {
 
@@ -45,7 +44,86 @@ void beyond(const std::map<std::string, Seen>& a, const std::map<std::string, Se
     }
 }
 
+// The windows that every start has, each with its counterparts. Several with the same title are told apart by their order.
+std::vector<std::vector<const TopWindow*>> inAll(const std::vector<const TopWindows*>& starts)
+{
+    std::map<std::pair<std::string, int>, std::vector<const TopWindow*>> all;
+    for (const TopWindows* start : starts) {
+        std::map<std::string, int> times;
+        for (const TopWindow& w : *start) {
+            const std::string key = keyOf(w);
+            all[{key, times[key]++}].push_back(&w);
+        }
+    }
+    std::vector<std::vector<const TopWindow*>> out;
+    for (auto& [key, windows] : all)
+        if (windows.size() == starts.size())
+            out.push_back(std::move(windows));
+    return out;
+}
+
+// Without the frame, whose color depends on what else is on the screen.
+bool comparable(const std::vector<const TopWindow*>& windows)
+{
+    const TopWindow& first = *windows.front();
+    return std::all_of(windows.begin(), windows.end(), [&](const TopWindow* w) {
+        const Rect &a = w->inside, &b = first.inside;
+        return !w->picture.empty() && w->picture.width == first.picture.width && w->picture.height == first.picture.height
+            && a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom && w->active == first.active;
+    });
+}
+
+// Box around the pixels that are the same in all starts of a kind and different in the other. Only squares of 8x8 count
+// in which a quarter of the pixels is like that, and not when all of them are in one column, because a cursor is a narrow
+// line.
+Rect stableDifference(const std::vector<const TopWindow*>& windows, std::size_t with)
+{
+    constexpr int square = 8;
+    const Picture &a = windows.front()->picture, &b = windows[with]->picture;
+    const Rect in = intersect(windows.front()->inside, {0, 0, a.width, a.height});
+    const auto same = [&](std::size_t from, std::size_t to, int x, int y) {
+        const std::uint32_t c = windows[from]->picture.at(x, y);
+        for (std::size_t i = from + 1; i < to; ++i)
+            if (windows[i]->picture.at(x, y) != c)
+                return false;
+        return true;
+    };
+    Rect box;
+    std::set<int> columns;
+    for (int top = in.top; top < in.bottom; top += square)
+        for (int left = in.left; left < in.right; left += square) {
+            int n = 0;
+            Rect part{in.right, in.bottom, 0, 0};
+            for (int y = top; y < std::min(top + square, in.bottom); ++y)
+                for (int x = left; x < std::min(left + square, in.right); ++x)
+                    if (a.at(x, y) != b.at(x, y) && same(0, with, x, y) && same(with, windows.size(), x, y)) {
+                        ++n;
+                        part = {std::min(part.left, x), std::min(part.top, y), std::max(part.right, x + 1), std::max(part.bottom, y + 1)};
+                    }
+            if (n < square * square / 4)
+                continue;
+            columns.insert(left);
+            box = box.empty() ? part : Rect{std::min(box.left, part.left), std::min(box.top, part.top),
+                std::max(box.right, part.right), std::max(box.bottom, part.bottom)};
+        }
+    return columns.size() > 1 ? box : Rect{};
+}
+
 } // namespace
+
+std::vector<Redrawn> redrawn(const std::vector<TopWindows>& with, const std::vector<TopWindows>& without)
+{
+    std::vector<const TopWindows*> starts;
+    for (const auto* kind : {&with, &without})
+        for (const TopWindows& start : *kind)
+            starts.push_back(&start);
+    std::vector<Redrawn> out;
+    for (const auto& windows : inAll(starts))
+        if (comparable(windows))
+            if (const Rect where = stableDifference(windows, with.size()); !where.empty())
+                out.push_back({windows.front(), windows[with.size()], where});
+    return out;
+}
 
 std::vector<std::string> apart(const std::vector<TopWindows>& with, const std::vector<TopWindows>& without)
 {
