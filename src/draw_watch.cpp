@@ -689,7 +689,7 @@ void notePlus(void* graphics, const wchar_t* s, int n, const void* font, const R
     const bool atPoint = wide || flags & noWrap;
     const RectF from{layout->x + (atPoint && !wide ? shift(align, layout->width, 0) : 0), y, atPoint ? 0 : layout->width, 0};
     g_plus.setAlign(plain, asked);
-    const auto letters = outlinesOf(graphics, text, font, line, from, plain);
+    auto letters = outlinesOf(graphics, text, font, line, from, plain);
     g_plus.deleteFormat(plain);
     if (g_plus.transform(graphics, devicePixels, worldUnits, p, 6) != 0 || std::abs(p[5].y - p[4].y) > 1 || p[5].x <= p[4].x)
         return;     // turned text
@@ -706,8 +706,14 @@ void notePlus(void* graphics, const wchar_t* s, int n, const void* font, const R
     } else if (d.ink.bottom - d.ink.top > 4) {
         InflateRect(&d.ink, 0, -1);     // this height is an estimate, and the rules take it as exact
     }
+    // The outlines of a long line can end some pixels beside the measured text.
+    std::erase_if(letters, [&](RECT& box) {
+        box.left = std::max(box.left, d.ink.left);
+        box.right = std::min(box.right, d.ink.right);
+        return box.left >= box.right;
+    });
     if (letters.size() < 1000)
-        d.boxes = letters;
+        d.boxes = std::move(letters);
     if (trimming >= 3)
         d.flags |= DT_END_ELLIPSIS;
     if (lines == 1)
