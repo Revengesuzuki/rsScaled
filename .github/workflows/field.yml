@@ -19,13 +19,13 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Build
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          cmake -S . -B build | Out-Null
+          cmake -S . -B build -DRSSCALED_SAMPLES=OFF | Out-Null
           cmake --build build --config Release -j 4 -- /verbosity:quiet /nologo
       - name: Get the programs
         if: inputs.setup != ''
@@ -39,11 +39,6 @@ jobs:
           Set-Content setup.ps1 $env:SETUP
           ./setup.ps1 *> setup.log
           Get-Content setup.log -Tail 25
-          exit 0
-      - name: Diag
-        run: |
-          Set-Content d.ps1 'foreach ($i in 1..3) { "=D= cross $i"; build/bin/rsscaled.exe --settle 700 build/bin/sample-clean.exe cross 2>&1 | Out-String; "=D= exit $LASTEXITCODE" }'
-          ./build/bin/at-scale.exe 150 pwsh -NoProfile -File d.ps1
           exit 0
       - name: Check
         env:
