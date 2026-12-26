@@ -223,9 +223,9 @@ TopWindows Program::topWindows() const
 
 void Program::photographAll(TopWindows& list, bool fake) const
 {
-    constexpr int most = 6, pause = 500;
-    for (TopWindow& top : list) {
-        const HWND w = reinterpret_cast<HWND>(static_cast<ULONG_PTR>(top.handle));
+    std::vector<std::vector<Picture>> taken(list.size());
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        const HWND w = reinterpret_cast<HWND>(static_cast<ULONG_PTR>(list[i].handle));
         // Windows stretches a program that is not DPI aware, and rsScaled does not look into such a window.
         if (GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(w)) == DPI_AWARENESS_UNAWARE || (fake && GetDpiForWindow(w) != 96))
             continue;
@@ -233,25 +233,31 @@ void Program::photographAll(TopWindows& list, bool fake) const
         GetWindowRect(w, &frame);
         GetClientRect(w, &client);
         MapWindowPoints(w, nullptr, reinterpret_cast<POINT*>(&client), 2);
-        top.frame = {frame.left, frame.top, frame.right, frame.bottom};
-        top.inside = Rect{client.left, client.top, client.right, client.bottom}.moved(-frame.left, -frame.top);
-        std::vector<Picture> earlier{photograph(w)};
-        for (;;) {
-            Sleep(pause);
-            top.picture = photograph(w);
-            if (top.picture.pixels == earlier.back().pixels)
-                break;
-            if (top.picture.pixels.size() != earlier.back().pixels.size()) {
-                top.picture = {};
-                break;
-            }
-            if (earlier.size() + 1 == most) {
-                markRestless(top.picture, earlier);
-                break;
-            }
-            earlier.push_back(top.picture);
-        }
+        list[i].frame = {frame.left, frame.top, frame.right, frame.bottom};
+        list[i].inside = Rect{client.left, client.top, client.right, client.bottom}.moved(-frame.left, -frame.top);
+        taken[i].push_back(photograph(w));
     }
+    // Asking for a picture makes Windows erase the window, and what the program draws by a timer comes back a moment later.
+    // The pauses are uneven, so that they do not always meet the same moment of it.
+    constexpr DWORD pauses[] = {230, 370, 310, 430, 270, 530};
+    constexpr std::size_t enough = 4;
+    for (const DWORD pause : pauses) {
+        bool more = false;
+        Sleep(pause);
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            std::vector<Picture>& all = taken[i];
+            if (all.empty())
+                continue;
+            all.push_back(photograph(reinterpret_cast<HWND>(static_cast<ULONG_PTR>(list[i].handle))));
+            const std::size_t n = all.size();
+            more |= n < enough || all[n - 1].pixels != all[n - 2].pixels;
+        }
+        if (!more)
+            break;
+    }
+    for (std::size_t i = 0; i < list.size(); ++i)
+        if (!taken[i].empty())
+            list[i].picture = steady(taken[i]);
 }
 
 // Has the windows drawn again, as the probe does before it writes down what it sees.

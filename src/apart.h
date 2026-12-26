@@ -22,8 +22,9 @@ using TopWindows = std::vector<TopWindow>;
 
 inline constexpr std::uint32_t restless = 0xFF000000;   // no color of a picture
 
-// Marks the pixels in which the pictures of one window differ. All of them have the same size.
-void markRestless(Picture& last, const std::vector<Picture>& earlier);
+// The last of several pictures of a window, with the pixels marked that were not the same in all of them. Empty when the
+// window changed its size.
+Picture steady(const std::vector<Picture>& pictures);
 
 // One line for each window that every start in "with" has more often than any start in "without", and the other way round.
 // Titles are compared without their numbers, which may be a clock or a size. A window without a title does not count,

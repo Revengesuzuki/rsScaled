@@ -113,11 +113,17 @@ Rect stableDifference(const std::vector<const TopWindow*>& windows, std::size_t 
 
 } // namespace
 
-void markRestless(Picture& last, const std::vector<Picture>& earlier)
+Picture steady(const std::vector<Picture>& pictures)
 {
-    for (std::size_t i = 0; i < last.pixels.size(); ++i)
-        if (std::any_of(earlier.begin(), earlier.end(), [&](const Picture& p) { return p.pixels[i] != last.pixels[i]; }))
-            last.pixels[i] = restless;
+    Picture last = pictures.back();
+    for (const Picture& p : pictures) {
+        if (p.width != last.width || p.height != last.height)
+            return {};
+        for (std::size_t i = 0; i < p.pixels.size(); ++i)
+            if (p.pixels[i] != pictures.back().pixels[i])
+                last.pixels[i] = restless;
+    }
+    return last;
 }
 
 std::vector<Redrawn> redrawn(const std::vector<TopWindows>& with, const std::vector<TopWindows>& without)

@@ -24,7 +24,7 @@ public:
     unsigned long id() const { return id_; }
     std::vector<HWND> windows() const;
     TopWindows topWindows() const;
-    // Takes a picture of each when it has come to rest. In a fake run only of windows for which the real scale is 100%,
+    // Takes a picture of each and finds out what in it is at rest. In a fake run only of windows for which the real scale is 100%,
     // because nothing else looks the same to a program without the probe.
     void photographAll(TopWindows& list, bool fake) const;
     void redraw() const;
