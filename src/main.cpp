@@ -154,10 +154,11 @@ void compareAlone(const Options& o, const std::vector<Shot>& shots, Report& repo
         std::vector<TopWindows> alone;
         std::set<std::string> ignored;
         bool gone = false;
+        quiet.settle = o.settle * pair;     // more time for programs that are still starting
         if (pair > 1)
             measure(quiet, scaleToCompare(o), again, ignored, gone);
         add(pair > 1 ? again : shots, with, ofShot);
-        const std::string e = lookAlone(o, alone);
+        const std::string e = lookAlone(quiet, alone);
         if (pair == 1 && alone.size() < shots.size())
             remarks.insert("without rsScaled, " + e);
         add(alone, without, itself);
