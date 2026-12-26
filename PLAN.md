@@ -112,6 +112,12 @@ Known gaps:
 33. A text that the program draws completely outside its own control is out of sight on purpose, unless the same text was in
     sight at 100% in the same control. Then it is `cut-text`. Not in a control that scrolls, and not when the text is there a
     second time in sight.
+34. A window paints before the controls in it, so they cover what it writes itself. That is reported only when the same
+    text was free at 100%, and not in a window that scrolls, also when its scroll bar is a control of its own. A control
+    that draws the same text once more is see-through and covers nothing. A button in Windows Forms does this too, for
+    its round corners, and then paints its face over it. So a push button covers, all but one pixel at its edges.
+    Windows Forms gives check boxes and buttons the same style, and I tell them apart by the text, which only a button
+    has in the middle. A see-through button would be reported wrongly. No program so far has one on such a text.
 
 ## Schedule
 
@@ -129,6 +135,7 @@ Known gaps:
 | 20 January | The labels of the old controls, a sample for version 0.7.0 | Done on 26 December |
 | 20 January | The captions that nobody saw being drawn | Done on 26 December |
 | 20 January | A sample for version 0.7.1 from a list of Scoop buckets | Done on 26 December |
+| 20 January | Text of a window under its own controls | Done on 26 December |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -432,13 +439,31 @@ but these texts are cut off without any damage, and the first run reported them 
 narrower, a part of it went to a second line, and the control has room for one (decision 33). The core test and the
 planted samples have this case now. Of 895 saved pairs the rule changes one, and that is the pair with the damaged link.
 
+## Text under the window's own controls
+
+In the 1,578 saved snapshots 14 programs have a control on letters that its own window wrote. In twelve of them this is on
+purpose or no different at 100%:
+
+- Five are lists with their column headers, one is a bar with a field in it, and one is a tab control with its arrows.
+- One draws a sample of a font on its dialog, inside a group box.
+- Three have the control on the text at 100% as well.
+- One draws a tree with a scroll bar of its own, and the numbers in it run under the bar.
+
+The other two are real: the program from the fifth sample, and one whose group box caption gets a second line at 175%,
+under a panel. Decision 34 comes from these cases. It adds six reports in three of 895 saved pairs, all in these two
+programs, and I looked at each in a picture. The first version of the rule missed the group box from the fifth sample,
+because its buttons draw the caption once more. The second version reported a caption that had lost one row of pixels at
+most.
+
+The core test shows both mistakes, and both kinds of samples have such a text now. Version 0.7.2 misses it.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
    the action after a change in the settings, and that is for the owner to decide.
 2. A box for each letter of GDI+ text, if a wrong report shows up in a real program (decision 20).
-3. Text that a window or a group box writes itself and that lies under its own controls, see the result of the fifth
-   sample. First find out in the saved snapshots how often programs do this on purpose.
+3. Decision 34 has only seen the snapshots it was made with. The next sample can go on at package 2,518 of the list of the
+   fifth one, where 889 packages are left.
 
 ## Limits to state in the README
 

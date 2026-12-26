@@ -1,5 +1,10 @@
 # Changes
 
+## 0.7.3, 26 December 2026
+
+- A text that a window or a group box writes itself is reported when one of its own controls lies on it at the higher
+  scale and none did at 100%. Before, only controls beside the window counted as covering its text.
+
 ## 0.7.2, 26 December 2026
 
 - A text of nothing but spaces is no longer reported as cut off or covered, and it does not count as a checked text.
