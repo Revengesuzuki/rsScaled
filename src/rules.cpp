@@ -20,7 +20,10 @@ constexpr std::uint32_t wsExTransparent = 0x00000020;
 constexpr std::uint32_t wsExComposited = 0x02000000;
 constexpr std::uint32_t bsTypeMask = 0x0000000F;
 constexpr std::uint32_t bsGroupBox = 0x00000007;
+constexpr std::uint32_t bsPicture = 0x000000C0;     // BS_ICON | BS_BITMAP
 constexpr std::uint32_t ssTypeMask = 0x0000001F;
+constexpr std::uint32_t ssIcon = 0x00000003;
+constexpr std::uint32_t ssBitmap = 0x0000000E;
 constexpr std::uint32_t dtSingleLine = 0x00000020;
 constexpr std::uint32_t dtNoClip = 0x00000100;
 constexpr std::uint32_t dtEllipsis = 0x0004C000;   // DT_PATH_ELLIPSIS | DT_END_ELLIPSIS | DT_WORD_ELLIPSIS
@@ -38,6 +41,25 @@ bool isLine(const Window& w)
     const std::uint32_t type = w.style & ssTypeMask;
     const std::string c = plainClass(w.className);
     return (c == "static" || c.ends_with(".static")) && ((type >= 7 && type <= 9) || (type >= 16 && type <= 18));
+}
+
+// A label, button, check box or group box with a caption that Windows or the program writes on it. With an icon or a
+// bitmap the caption is only a name for screen readers.
+bool hasCaption(const Window& w)
+{
+    const std::string c = plainClass(w.className);
+    if (w.text.empty() || (c == "static" && ((w.style & ssTypeMask) == ssIcon || (w.style & ssTypeMask) == ssBitmap)) || (c == "button" && w.style & bsPicture))
+        return false;
+    return c == "button" || c == "static" || c.ends_with(".button") || c.ends_with(".static");
+}
+
+// The part of a control that its containers do not cut off, screen pixels.
+Rect visiblePart(const Snapshot& s, const Window& w)
+{
+    Rect r = w.client;
+    for (const Window* p = s.parentOf(w); p; p = s.parentOf(*p))
+        r = intersect(r, p->client);
+    return r;
 }
 
 // Controls that scroll, or that show a part of their content on purpose.
@@ -99,8 +121,16 @@ std::string format(const char* f, ...)
 
 class Finder {
 public:
-    explicit Finder(const Snapshot& s) : s_(s), work_(s.work), keys_(stableKeys(s))
+    Finder(const Snapshot& s, const Snapshot* base) : s_(s), work_(s.work), keys_(stableKeys(s))
     {
+        for (const Drawn& d : s.drawn)
+            drew_.insert(d.handle);
+        if (base) {
+            const auto keys = stableKeys(*base);
+            for (const Drawn& d : base->drawn)
+                if (const Window* w = base->find(d.handle); w && base->shown(*w) && !visiblePart(*base, *w).empty())
+                    seenBefore_.insert(keys.at(d.handle));
+        }
         // In a fake run the taskbar still has its 100% size.
         if (s.fake) {
             const auto grow = [&](int margin) { return margin * s.scale / 100; };
@@ -127,6 +157,8 @@ public:
                 outside(w);
                 overlaps(w);
             }
+            if (w.parent)
+                vanished(w);
         }
         return std::move(found_);
     }
@@ -311,6 +343,39 @@ private:
                 format("%dx%d of it is inside its container, its size is %dx%d", in.width(), in.height(), w.frame.width(), w.frame.height()));
     }
 
+    // Windows does not paint what nobody can see. A text that was there at 100% and has no visible part is lost.
+    void vanished(const Window& w)
+    {
+        const std::string& place = keys_.at(w.handle);
+        if (drew_.contains(w.handle) || !seenBefore_.contains(place) || !hasCaption(w) || s_.topOf(w).awareness == Awareness::unaware
+            || std::any_of(found_.begin(), found_.end(), [&](const Finding& f) { return f.place == place && f.rule == Rule::outside; }))
+            return;
+        Rect visible = w.client;
+        for (const Window* p = s_.parentOf(w); p && !visible.empty(); p = s_.parentOf(*p)) {
+            if (!p->followed || scrolls(*p))
+                return;
+            visible = intersect(visible, p->client);
+            if (visible.empty())
+                add(Rule::cutText, w, place + ' ' + w.text, w.text, w.frame, "all of it is past the edge of its container");
+        }
+        if (visible.empty())
+            return;
+        if (!(w.style & wsClipSiblings) || composited(w))
+            return;
+        for (const Window& other : s_.windows) {
+            if (other.handle == w.handle)
+                return;
+            if (other.parent != w.parent || !s_.shown(other) || other.exStyle & wsExTransparent)
+                continue;
+            const Rect both = intersect(visible, other.frame);
+            if (both.width() == visible.width() && both.height() == visible.height()) {
+                add(Rule::coveredText, w, place + ' ' + w.text + " under " + keys_.at(other.handle), w.text, w.frame,
+                    "all of it is under " + describe(other));
+                return;
+            }
+        }
+    }
+
     void wholeWindow(const Window& w)
     {
         if (w.style & (wsMaximize | wsChild))
@@ -345,6 +410,8 @@ private:
     Rect work_;
     std::unordered_map<std::uint64_t, std::string> keys_;
     std::set<std::string> seen_;
+    std::set<std::uint64_t> drew_;
+    std::set<std::string> seenBefore_;      // controls whose text was in sight at 100%
     std::vector<Finding> found_;
 };
 
@@ -366,7 +433,7 @@ const char* ruleName(Rule rule)
 
 bool isNote(Rule rule) { return rule == Rule::shortened || rule == Rule::offScreen; }
 
-std::vector<Finding> findProblems(const Snapshot& s) { return Finder(s).run(); }
+std::vector<Finding> findProblems(const Snapshot& s, const Snapshot* base) { return Finder(s, base).run(); }
 
 std::vector<std::string> dropUnscaled(const Snapshot& base, Snapshot& scaled)
 {
@@ -420,9 +487,13 @@ Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled)
     return v;
 }
 
-Coverage coverage(const Snapshot& s)
+Coverage coverage(const Snapshot& s, const std::vector<Finding>& found)
 {
     Coverage c;
+    std::set<std::string> known;
+    for (const Finding& f : found)
+        known.insert(f.place);
+    const auto keys = stableKeys(s);
     std::set<std::uint64_t> drew, topsThatDrew;
     for (const Drawn& d : s.drawn) {
         const Window* w = s.find(d.handle);
@@ -448,15 +519,10 @@ Coverage coverage(const Snapshot& s)
                 c.notChecked.push_back(name + ": no text that could be checked was seen");
             continue;
         }
-        const std::string cls = plainClass(w.className);
-        const bool caption = cls == "button" || cls == "static" || cls.ends_with(".button") || cls.ends_with(".static");
-        if (!caption || w.text.empty() || drew.contains(w.handle) || !topsThatDrew.contains(top.handle) || top.awareness == Awareness::unaware)
+        if (!hasCaption(w) || known.contains(keys.at(w.handle)) || drew.contains(w.handle) || !topsThatDrew.contains(top.handle) || top.awareness == Awareness::unaware)
             continue;
         // Windows does not paint what is scrolled out of its container.
-        Rect visible = w.client;
-        for (const Window* p = s.parentOf(w); p; p = s.parentOf(*p))
-            visible = intersect(visible, p->client);
-        (visible.empty() ? c.hidden : c.unseen).push_back(w.text);
+        (visiblePart(s, w).empty() ? c.hidden : c.unseen).push_back(w.text);
     }
     return c;
 }

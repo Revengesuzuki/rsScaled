@@ -19,6 +19,14 @@ namespace {
 
 std::vector<DrawnText> g_drawn;
 SRWLOCK g_lock = SRWLOCK_INIT;
+
+// A bitmap that a program draws into while no window is being painted. Which window it is for shows when it is copied.
+struct Canvas {
+    HGDIOBJ bitmap;
+    bool copied;                    // the next text begins a new picture
+    std::vector<DrawnText> texts;   // in pixels of the bitmap
+};
+std::vector<Canvas> g_canvases;     // behind g_lock
 volatile long g_count = 0;
 long g_order = 0;     // behind g_lock
 
@@ -48,6 +56,7 @@ decltype(&ExtTextOutA) realExtTextOutA;
 decltype(&TextOutW) realTextOutW;
 decltype(&TextOutA) realTextOutA;
 decltype(&DrawStateW) realDrawStateW;
+decltype(&BitBlt) realBitBlt;
 
 // What the DrawText functions of Windows have in common. The labels and buttons of user32 call it without them.
 using DrawTextCall = int __fastcall(HDC, LPCWSTR, int, LPRECT, UINT, LPDRAWTEXTPARAMS, UINT);
@@ -293,9 +302,9 @@ bool replaces(const DrawnText& now, const DrawnText& old)
         && half(both.bottom - both.top, now.ink.bottom - now.ink.top, old.ink.bottom - old.ink.top);
 }
 
-void keep(DrawnText&& d)
+// Call it while holding the lock.
+void insert(DrawnText&& d)
 {
-    AcquireSRWLockExclusive(&g_lock);
     d.order = ++g_order;
     if (!d.text.empty())
         std::erase_if(g_drawn, [&](const DrawnText& x) { return replaces(d, x); });
@@ -306,8 +315,94 @@ void keep(DrawnText&& d)
         *same = std::move(d);
     else if (g_drawn.size() < 20000)
         g_drawn.push_back(std::move(d));
+}
+
+void keep(DrawnText&& d)
+{
+    AcquireSRWLockExclusive(&g_lock);
+    insert(std::move(d));
     ReleaseSRWLockExclusive(&g_lock);
     InterlockedIncrement(&g_count);
+}
+
+void moveText(DrawnText& d, LONG x, LONG y)
+{
+    OffsetRect(&d.room, x, y);
+    OffsetRect(&d.ink, x, y);
+    for (RECT& box : d.boxes)
+        OffsetRect(&box, x, y);
+}
+
+// The text goes to its window, or stays with the bitmap until that is copied to one.
+void settle(HDC dc, DrawnText&& d)
+{
+    if (d.window) {
+        place(dc, d);
+        keep(std::move(d));
+        return;
+    }
+    const auto pixels = [&](RECT& r) { LPtoDP(dc, reinterpret_cast<POINT*>(&r), 2); };
+    pixels(d.room);
+    pixels(d.ink);
+    std::for_each(d.boxes.begin(), d.boxes.end(), pixels);
+    const HGDIOBJ bitmap = GetCurrentObject(dc, OBJ_BITMAP);
+    AcquireSRWLockExclusive(&g_lock);
+    auto canvas = std::find_if(g_canvases.begin(), g_canvases.end(), [&](const Canvas& c) { return c.bitmap == bitmap; });
+    if (canvas == g_canvases.end()) {
+        if (g_canvases.size() == 100)
+            g_canvases.erase(g_canvases.begin());
+        canvas = g_canvases.insert(g_canvases.end(), {bitmap, false, {}});
+    }
+    if (std::exchange(canvas->copied, false))
+        canvas->texts.clear();
+    if (canvas->texts.size() < 2000)
+        canvas->texts.push_back(std::move(d));
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+// A part of a bitmap is copied to a window and takes the place of everything that was there.
+void copied(HDC to, int x, int y, int width, int height, HDC from, int fromX, int fromY)
+{
+    const HWND window = WindowFromDC(to);
+    if (!window || GetObjectType(from) != OBJ_MEMDC)
+        return;
+    const HGDIOBJ bitmap = GetCurrentObject(from, OBJ_BITMAP);
+    RECT target{x, y, x + width, y + height};
+    POINT source{fromX, fromY}, origin{}, client{};
+    LPtoDP(to, reinterpret_cast<POINT*>(&target), 2);
+    LPtoDP(from, &source, 1);
+    GetDCOrgEx(to, &origin);
+    ClientToScreen(window, &client);
+    OffsetRect(&target, origin.x - client.x, origin.y - client.y);
+
+    AcquireSRWLockExclusive(&g_lock);
+    const auto canvas = std::find_if(g_canvases.begin(), g_canvases.end(), [&](const Canvas& c) { return c.bitmap == bitmap; });
+    bool news = false;
+    if (canvas != g_canvases.end()) {
+        canvas->copied = true;
+        std::vector<DrawnText> texts;
+        for (DrawnText d : canvas->texts) {
+            moveText(d, target.left - source.x, target.top - source.y);
+            RECT both{};
+            if (!IntersectRect(&both, &d.ink, &target))
+                continue;
+            d.window = window;
+            d.placed = true;
+            texts.push_back(std::move(d));
+        }
+        const long before = g_order;
+        for (DrawnText& d : texts) {
+            news |= std::none_of(g_drawn.begin(), g_drawn.end(), [&](const DrawnText& o) { return o.window == window && o.text == d.text && EqualRect(&o.ink, &d.ink); });
+            insert(std::move(d));
+        }
+        std::erase_if(g_drawn, [&](const DrawnText& o) {
+            RECT both{};
+            return o.window == window && o.order <= before && !o.text.empty() && o.placed && IntersectRect(&both, &o.ink, &target) && EqualRect(&both, &o.ink);
+        });
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+    if (news)
+        InterlockedIncrement(&g_count);
 }
 
 // What a window draws replaces everything that was there in the painted region.
@@ -347,7 +442,7 @@ void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const 
     if (t_inside || !room || (flags & DT_CALCRECT) || text.empty() || text.size() > 4000)
         return;
     const HWND window = windowOf(dc);
-    if (!window)
+    if (!window && GetObjectType(dc) != OBJ_MEMDC)
         return;
 
     const Inside inside;
@@ -376,8 +471,7 @@ void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const 
         d.boxes = linesOf(dc, text, *room, (flags & ~leaveOut) | DT_CALCRECT, flags, p, margins, metrics);
     }
     shrinkToLetters(dc, text, metrics, d.ink);
-    place(dc, d);
-    keep(std::move(d));
+    settle(dc, std::move(d));
 }
 
 // TextOut and ExtTextOut draw one line at a point. Only a clip rectangle or the window itself cuts it.
@@ -388,7 +482,7 @@ void noteLine(HDC dc, int x, int y, UINT options, const RECT* clip, const std::w
         || std::all_of(text.begin(), text.end(), [](wchar_t c) { return c == L' '; }))
         return;
     const HWND window = windowOf(dc);
-    if (!window)
+    if (!window && GetObjectType(dc) != OBJ_MEMDC)
         return;
     const Inside inside;
     SIZE size{};
@@ -416,8 +510,7 @@ void noteLine(HDC dc, int x, int y, UINT options, const RECT* clip, const std::w
     const bool clipped = clip && (options & ETO_CLIPPED);
     DrawnText d{window, clipped ? *clip : ink, ink, static_cast<UINT>(clipped ? DT_SINGLELINE : DT_SINGLELINE | DT_NOCLIP), false,
         caption.empty() ? text : caption, letters};
-    place(dc, d);
-    keep(std::move(d));
+    settle(dc, std::move(d));
 }
 
 // The few GDI+ functions that are needed, declared by hand. Every handle is an opaque pointer.
@@ -634,6 +727,14 @@ BOOL WINAPI watchTextOutA(HDC dc, int x, int y, LPCSTR s, int n)
     return realTextOutA(dc, x, y, s, n);
 }
 
+BOOL WINAPI watchBitBlt(HDC to, int x, int y, int width, int height, HDC from, int fromX, int fromY, DWORD how)
+{
+    const BOOL done = realBitBlt(to, x, y, width, height, from, fromX, fromY, how);
+    if (done && !t_inside && from && (how & 0x00FFFFFF) == SRCCOPY)
+        copied(to, x, y, width, height, from, fromX, fromY);
+    return done;
+}
+
 int __fastcall watchDrawTextCall(HDC dc, LPCWSTR s, int n, LPRECT r, UINT f, LPDRAWTEXTPARAMS p, UINT charset)
 {
     note(dc, wide(s, n), r, f, p);
@@ -712,6 +813,7 @@ void watchDrawing()
     hook(L"gdi32", "TextOutW", &watchTextOutW, realTextOutW);
     hook(L"gdi32", "TextOutA", &watchTextOutA, realTextOutA);
     hook(L"user32", "DrawStateW", &watchDrawStateW, realDrawStateW);
+    hook(L"gdi32", "BitBlt", &watchBitBlt, realBitBlt);
     hookAt(shared, &watchDrawTextCall, realDrawTextCall);
 }
 

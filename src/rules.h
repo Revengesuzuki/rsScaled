@@ -33,7 +33,8 @@ struct Finding {
     std::string picture;    // file name, filled in later
 };
 
-std::vector<Finding> findProblems(const Snapshot& s);
+// With a snapshot at 100% it also finds texts that were there and are out of sight now.
+std::vector<Finding> findProblems(const Snapshot& s, const Snapshot* base = nullptr);
 
 // A fake run does not reach everything: menus and some system fonts keep their 100% size.
 // Takes texts that did not grow out of the snapshot and returns them, and marks such windows.
@@ -56,4 +57,5 @@ struct Coverage {
     std::vector<std::string> notChecked;    // whole windows, each with the reason
 };
 
-Coverage coverage(const Snapshot& s);
+// Leaves out the controls that a finding is about.
+Coverage coverage(const Snapshot& s, const std::vector<Finding>& found = {});
