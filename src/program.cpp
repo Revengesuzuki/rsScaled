@@ -5,6 +5,7 @@
 #include "picture.h"
 #include "utf8.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -237,6 +238,8 @@ void Program::photographAll(TopWindows& list, bool fake) const
         list[i].inside = Rect{client.left, client.top, client.right, client.bottom}.moved(-frame.left, -frame.top);
         taken[i].push_back(photograph(w));
     }
+    if (std::all_of(taken.begin(), taken.end(), [](const auto& pictures) { return pictures.empty(); }))
+        return;
     // Asking for a picture makes Windows erase the window, and what the program draws by a timer comes back a moment later.
     // The pauses are uneven, so that they do not always meet the same moment of it.
     constexpr DWORD pauses[] = {230, 370, 310, 430, 270, 530};

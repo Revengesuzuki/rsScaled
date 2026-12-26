@@ -14,7 +14,6 @@
 #include <set>
 
 namespace {
-void T(const char*n){static ULONGLONG l=GetTickCount64(); ULONGLONG t=GetTickCount64(); std::printf("T %5llu %s\n",t-l,n); std::fflush(stdout); l=t;}
 
 struct Shot {
     std::string name;
@@ -50,17 +49,15 @@ std::string measure(const Options& o, int scale, std::vector<Shot>& shots, std::
     Program program;
     if (std::string e = program.start(o.program, o.arguments, o.mode == Mode::fake ? 96 * scale / 100 : 0); !e.empty())
         return e;
-    T("started");
     std::string name = "start";
     for (std::size_t step = 0;; ++step) {
         gone = true;
         if (std::string e = program.waitForWindows(o.timeout, o.settle); !e.empty())
             return e;
-        T("wait");
         Shot shot{name, {}, {}, {}};
         if (std::string e = program.capture(shot.snapshot); !e.empty())
             return e;
-        gone = false; T("capture");
+        gone = false;
         shot.snapshot.scale = scale;
         shot.snapshot.fake = o.mode == Mode::fake;
         if (!o.keep.empty()) {
@@ -74,16 +71,13 @@ std::string measure(const Options& o, int scale, std::vector<Shot>& shots, std::
             for (const HWND w : program.windows())
                 shot.pictures[reinterpret_cast<ULONG_PTR>(w)] = photograph(w);
         shot.windows = program.topWindows();
-        T("pictures/top");
         if (scale == scaleToCompare(o))
             program.photographAll(shot.windows, shot.snapshot.fake);
-        T("photographAll");
         shots.push_back(std::move(shot));
         if (step == o.press.size())
             break;
         if (std::string e = press(program.id(), o.press[step]); !e.empty())
             return e;
-        T("press");
         name = step ? name + " > " + o.press[step] : o.press[step];
         Sleep(300);
     }
@@ -98,19 +92,18 @@ std::string lookAlone(const Options& o, std::vector<TopWindows>& steps)
     Program program;
     if (std::string e = program.startAlone(o.program, o.arguments); !e.empty())
         return e;
-    T("alone started");
     for (std::size_t step = 0;; ++step) {
         if (std::string e = program.waitForWindows(o.timeout, o.settle); !e.empty())
             return e;
-        T("alone wait"); program.redraw();
+        program.redraw();
         Sleep(700);
         steps.push_back(program.topWindows());
-        T("alone redraw"); program.photographAll(steps.back(), o.mode == Mode::fake); T("alone photographAll");
+        program.photographAll(steps.back(), o.mode == Mode::fake);
         if (step == o.press.size())
             return {};
         if (std::string e = press(program.id(), o.press[step]); !e.empty())
             return e;
-        T("alone press"); Sleep(300);
+        Sleep(300);
     }
 }
 
@@ -328,8 +321,8 @@ Report check(const Options& o)
     if (!base.empty()) {
         report.screen = base.front().snapshot.screen;
         for (const int scale : o.scales) {
-            std::vector<Shot> shots; T("before scale");
-            std::string error = o.mode == Mode::real ? display.setScale(scale) : std::string(); T("setScale");
+            std::vector<Shot> shots;
+            std::string error = o.mode == Mode::real ? display.setScale(scale) : std::string();
             if (error.empty()) {
                 bool goneHere = false;
                 error = measure(o, scale, shots, remarks, goneHere);
@@ -339,7 +332,7 @@ Report check(const Options& o)
             }
             if (o.mode == Mode::real && scale == scaleToCompare(o) && !gone && !shots.empty())
                 compareAlone(o, shots, report, remarks);
-            T("compare rest"); report.scales.push_back(judge(o, base, shots, scale));
+            report.scales.push_back(judge(o, base, shots, scale));
             report.scales.back().error = error;
         }
         if (o.mode == Mode::fake && !gone)
@@ -369,7 +362,7 @@ int wmain(int argc, wchar_t** argv)
         return nothingFound;
     }
 
-    T("begin"); const Report report = check(options); T("end");
+    const Report report = check(options);
     std::fputs(textReport(report).c_str(), stdout);
     std::fflush(stdout);
     if (!options.json.empty() && !save(fromUtf8(options.json), jsonReport(report))) {
