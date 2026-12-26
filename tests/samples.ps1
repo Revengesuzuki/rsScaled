@@ -20,6 +20,8 @@ $expected['sample-old-planted'] = $expected['sample-planted']
 $press = @{ sample = @('More settings', 'Export'); forms = @('Schedule') }
 $bad = 0
 foreach ($name in $expected.Keys | Sort-Object | ForEach-Object { $_, "${_}32" }) {
+    # The probe for 32 bits is the same in both modes, so two programs are enough for the slower one.
+    if ($Mode -eq 'real' -and $name -like '*32' -and $name -notin 'sample-planted32', 'forms-planted32') { continue }
     $folder = "$Out/$Mode/$name"
     New-Item -ItemType Directory -Force $folder | Out-Null
     $arguments = @('--mode', $Mode, '--scales', $Scale, '--json', "$folder/report.json", '--pictures', $folder, '--keep', $folder)
