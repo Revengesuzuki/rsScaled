@@ -424,6 +424,40 @@ void keys()
     CHECK(k.at(3) == "/main(Main window).0/windowsforms10.static.1");
 }
 
+// Windows does not paint what nobody can see, so there is no text to judge. That it was there at 100% is enough.
+void vanished()
+{
+    const auto scene = [](Rect label, std::uint32_t panel = 0) {
+        Scene s;
+        s.add(2, "Panel", "", {10, 10, 210, 110}, 1, panel);
+        s.add(3, "Static", "Language", label, 2, clipSiblings);
+        return s;
+    };
+    Scene before = scene({10, 70, 90, 86});
+    before.draw(3, "Language", {0, 0, 80, 16}, {0, 0, 60, 16});
+    CHECK(before.clean());
+
+    const auto judge = [&](const Scene& now) { return findProblems(now.s, &before.s); };
+    const auto out = judge(scene({15, 105, 135, 129}));
+    CHECK(out.size() == 1 && out[0].rule == Rule::cutText && out[0].text == "Language");
+    CHECK(coverage(scene({15, 105, 135, 129}).s, out).hidden.empty());
+    CHECK(judge(scene({15, 105, 135, 129}, scrollBar)).empty());
+
+    // A field that lies above it and hides all of it
+    Scene under = scene({15, 60, 135, 84});
+    under.s.windows.pop_back();
+    under.add(4, "Edit", "", {10, 55, 150, 90}, 2);
+    under.add(3, "Static", "Language", {15, 60, 135, 84}, 2, clipSiblings);
+    const auto covered = judge(under);
+    CHECK(covered.size() == 1 && covered[0].rule == Rule::coveredText);
+
+    // In sight, but painted some other way. That is for the list of what was not checked.
+    CHECK(judge(scene({15, 40, 135, 64})).empty());
+    // Nobody saw it at 100% either.
+    before.s.drawn.clear();
+    CHECK(judge(scene({15, 105, 135, 129})).empty());
+}
+
 void reading()
 {
     const std::string good = "rsscaled 1\nwork\t0\t0\t1920\t1032\nscreen\t0\t0\t1920\t1080\n"
@@ -509,6 +543,11 @@ void seen()
     const Coverage scrolled = coverage(s.s);
     CHECK(scrolled.unseen.size() == 2 && scrolled.unseen[1] == "Half in view");
     CHECK(scrolled.hidden.size() == 1 && scrolled.hidden[0] == "Further down");
+
+    // The caption of an icon is a name for screen readers and never drawn.
+    s.add(7, "Static", "Printer", {300, 10, 332, 42}, 1, 3);
+    s.add(8, "Button", "Settings", {340, 10, 372, 42}, 1, 0x40);
+    CHECK(coverage(s.s).unseen.size() == 2);
 }
 
 void commandLine()
@@ -546,6 +585,7 @@ int main()
     reading();
     results();
     seen();
+    vanished();
     commandLine();
     std::puts(failures ? "failed" : "all good");
     return failures ? 1 : 0;

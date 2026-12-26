@@ -6,7 +6,7 @@ $expected = @{
     'sample-clean'   = @()
     'sample-planted' = @(
         'cut-text: Download && restart', 'cut-text: Last check: today at 14:32', 'covered-text: Printing region',
-        'overlap: Apply', 'cut-text: Reset everything', 'cut-text: Ink left: 40 percent',
+        'overlap: Apply', 'cut-text: Reset everything', 'cut-text: There is no way back', 'cut-text: 14 pages are left', 'cut-text: Ink left: 40 percent',
         "covered-text: How many more`ncopies at the end", 'covered-text: Paper size', 'window-too-big: More settings',
         'cut-text: ')    # an edit field, whose text is not reported
     'forms-clean'    = @()
