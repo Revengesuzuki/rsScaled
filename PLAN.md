@@ -725,6 +725,21 @@ A run with version 0.8.0 damaged the first ten programs with five texts or more.
 In the others all four cases that hid something were found, one was harmless, and 25 were put back by the program at once.
 Windows from Lazarus arrange their controls again after every change, so this run says little.
 
+## Comparing pictures: the trial
+
+Written on 26 December 2026 before any of these pictures was taken. The question is whether rsScaled can see that a
+control breaks without a message, by comparing the pictures of the same window with and without the probe at the same scale.
+
+1. The samples can now draw one control as a red cross while the probe is inside. Version 0.8.1 says "nothing found"
+   about both.
+2. Every program is started four times at 150%, in turns with and without the probe. The pictures of all its windows are
+   kept, also after pressing the same name as in its earlier run.
+3. The programs of the ninth sample are for finding the rule and its limits. The programs of the seventh and eighth sample
+   test it, and the rule does not change after I have seen them.
+4. A warning is wrong if the program is not broken. A window that looks different on every start is no excuse.
+5. The program that version 0.7.5 broke, with the mistake put back, has to give a warning.
+6. If more than one program of the test gets a wrong warning, the comparison is not added, and the README keeps the limit.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
