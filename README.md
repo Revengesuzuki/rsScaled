@@ -98,7 +98,8 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
 - Programs that ask for administrator rights.
 - Text in lists and trees, and the width of text in edit fields. They scroll, so text that is cut there is normal.
 - A picture that runs into the text of the same button.
-- Text that a window or a group box writes itself, when its own controls lie on it.
+- Text that a window or a group box writes itself, when one of its own controls lies on it at 100% too, or when the
+  window scrolls. Many programs do that on purpose.
 - Text that is scrolled out of a panel. The report lists it as not checked.
 - Buttons on which the program draws a picture itself. Their caption is only a name for screen readers, but rsScaled
   cannot know that, so the report lists it as not checked. The same goes for a label that is used as a drawing area.

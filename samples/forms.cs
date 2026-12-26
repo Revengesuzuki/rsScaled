@@ -14,6 +14,7 @@ class SampleForm : Form
     }
 
     Label idle, size;
+    GroupBox old;
 
     SampleForm()
     {
@@ -22,7 +23,7 @@ class SampleForm : Form
         Font = new Font("Segoe UI", 9f);
         AutoScaleDimensions = new SizeF(96f, 96f);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(480, 284);
+        ClientSize = new Size(660, 284);
 
         Put(this, new Label(), "Folder", 16, 18, 90, 20);
         Put(this, new TextBox(), "D:\\Backup", 116, 14, 200, 24);
@@ -50,6 +51,9 @@ class SampleForm : Form
         Put(first, new Label(), "Everything is copied.", 10, 14, 200, 20);
         idle = Put(second, new Label(), "Starts when the computer has been idle for ten minutes", 10, 14, 270, 40);
 
+        // Writes its caption itself, and its controls come in OnLoad. Labels and tabs grow twice here, so it is not near them.
+        old = Put(this, new GroupBox(), "Keep old copies", 490, 14, 150, 60);
+
         // Asks Windows for the menu font with a structure from before Windows Vista.
         StatusStrip status = new StatusStrip();
         status.Items.Add("Ready");
@@ -65,8 +69,14 @@ class SampleForm : Form
         if (Planted)
             size.Width = 126;
         // bug: a control that is added after the form was scaled has to be scaled by hand
-        float f = Planted ? 1f : CurrentAutoScaleDimensions.Width / 96f;
-        Put(this, new Button(), "Back up now", (int)(340 * CurrentAutoScaleDimensions.Width / 96f), (int)(14 * f), (int)(84 * f), (int)(26 * f));
+        float s = CurrentAutoScaleDimensions.Width / 96f, f = Planted ? 1f : s;
+        Put(this, new Button(), "Back up now", (int)(340 * s), (int)(14 * f), (int)(84 * f), (int)(26 * f));
+
+        // bug: the button stays where it was at 100% and covers the lower part of the caption
+        Put(old, new Button(), "For a year", (int)(8 * s), (int)(18 * f), (int)(120 * s), (int)(26 * s));
+        // Correct in both: the caption runs into a see-through label, which draws it once more behind itself.
+        Label note = Put(old, new Label(), "", 105, 0, 30, 12);
+        note.BackColor = Color.Transparent;
     }
 
 #if PLANTED

@@ -20,10 +20,13 @@ constexpr std::uint32_t wsExTransparent = 0x00000020;
 constexpr std::uint32_t wsExComposited = 0x02000000;
 constexpr std::uint32_t bsTypeMask = 0x0000000F;
 constexpr std::uint32_t bsGroupBox = 0x00000007;
+constexpr std::uint32_t bsDefault = 0x00000001;     // BS_DEFPUSHBUTTON, and BS_PUSHBUTTON is 0
+constexpr std::uint32_t bsOwnerDraw = 0x0000000B;
 constexpr std::uint32_t bsPicture = 0x000000C0;     // BS_ICON | BS_BITMAP
 constexpr std::uint32_t ssTypeMask = 0x0000001F;
 constexpr std::uint32_t ssIcon = 0x00000003;
 constexpr std::uint32_t ssBitmap = 0x0000000E;
+constexpr std::uint32_t dtCenter = 0x00000001;
 constexpr std::uint32_t dtSingleLine = 0x00000020;
 constexpr std::uint32_t dtNoClip = 0x00000100;
 constexpr std::uint32_t dtEllipsis = 0x0004C000;   // DT_PATH_ELLIPSIS | DT_END_ELLIPSIS | DT_WORD_ELLIPSIS
@@ -149,8 +152,11 @@ public:
             for (const Drawn& d : base->drawn)
                 if (const Window* w = base->find(d.handle); w && base->shown(*w) && !visiblePart(*base, *w).empty()) {
                     seenBefore_.insert(keys.at(d.handle));
+                    const std::string key = keys.at(d.handle) + ' ' + d.text;
                     if (inSight(d, *w))
-                        readBefore_.insert(keys.at(d.handle) + ' ' + d.text);
+                        readBefore_.insert(key);
+                    if (ownCover(*base, d, *w).by)
+                        underOwnBefore_.insert(key);
                 }
         }
         // In a fake run the taskbar still has its 100% size.
@@ -262,14 +268,98 @@ private:
         }
         if (!d.placed || d.text.empty())
             return;
-        if (outOfContainers(where, w, spare, key, d.text))
+        if (outOfContainers(where, w, spare, key, d.text) || underOwn(d, where, w, key))
             return;
+        covered(letters(d, w), where, w, key, d.text);
+    }
+
+    // Screen pixels. The whole text where the places of the letters are not known.
+    static std::vector<Rect> letters(const Drawn& d, const Window& w)
+    {
         std::vector<Rect> boxes;
         for (const Rect& box : d.boxes)
             boxes.push_back(box.moved(w.client.left, w.client.top));
         if (boxes.empty())
-            boxes.push_back(where);
-        covered(boxes, where, w, key, d.text);
+            boxes.push_back(d.ink.moved(w.client.left, w.client.top));
+        return boxes;
+    }
+
+    // The part of the letters that lies under a control. Empty when it is too little to matter.
+    static Rect hiddenPart(const std::vector<Rect>& boxes, const Rect& frame)
+    {
+        Rect hidden;
+        for (const Rect& box : boxes) {
+            const Rect part = intersect(box, frame);
+            if (part.empty() || part.height() < 2)
+                continue;
+            hidden = hidden.empty() ? part : Rect{std::min(hidden.left, part.left), std::min(hidden.top, part.top),
+                std::max(hidden.right, part.right), std::max(hidden.bottom, part.bottom)};
+        }
+        return hidden.width() > 1 ? hidden : Rect{};
+    }
+
+    static bool hidesNothing(const Window& w) { return isGroupBox(w) || isLine(w) || w.exStyle & wsExTransparent; }
+
+    // A push button. In Windows Forms a check box has the same style, but only a button writes its text in the middle.
+    static bool hasFace(const Snapshot& s, const Window& w)
+    {
+        const std::string c = plainClass(w.className);
+        const std::uint32_t type = w.style & bsTypeMask;
+        if (c != "button" && !c.ends_with(".button"))
+            return false;
+        return type <= bsDefault || (type == bsOwnerDraw && std::any_of(s.drawn.begin(), s.drawn.end(), [&](const Drawn& d) {
+            return d.handle == w.handle && d.text == w.text && d.flags & dtCenter; }));
+    }
+
+    struct Cover {
+        const Window* by = nullptr;
+        Rect hidden;
+    };
+
+    // Looks for a control that lies on a text of the window it is in. Windows paints a window before what is in it.
+    static Cover ownCover(const Snapshot& s, const Drawn& d, const Window& w)
+    {
+        if (!d.placed || d.text.empty())
+            return {};
+        std::vector<Rect> boxes = letters(d, w);
+        for (Rect& box : boxes)
+            box = intersect(box, w.client);
+        Cover cover;
+        for (const Window& other : s.windows) {
+            if (other.parent != w.handle || !s.shown(other))
+                continue;
+            // With a scroll bar of its own the window scrolls, and what lies under its controls can be moved.
+            if (contains(plainClass(other.className), "scrollbar"))
+                return {};
+            if (cover.by || hidesNothing(other) || !other.followed)
+                continue;
+            // A see-through control has the window draw its text once more, behind the control. A button in Windows
+            // Forms does too, and paints its face over all of it but one pixel at the edges.
+            Rect over = other.frame;
+            if (std::any_of(s.drawn.begin(), s.drawn.end(), [&](const Drawn& o) { return o.handle == other.handle && o.text == d.text; })) {
+                if (!hasFace(s, other))
+                    continue;
+                over = {over.left + 1, over.top + 1, over.right - 1, over.bottom - 1};
+            }
+            if (const Rect hidden = hiddenPart(boxes, over); !hidden.empty())
+                cover = {&other, hidden};
+        }
+        return cover;
+    }
+
+    // Many programs put controls on a text of their own window on purpose. It is a problem only when the same text
+    // was free at 100%.
+    bool underOwn(const Drawn& d, const Rect& where, const Window& w, const std::string& key)
+    {
+        if (!w.followed || !readBefore_.contains(key) || underOwnBefore_.contains(key))
+            return false;
+        const Cover cover = ownCover(s_, d, w);
+        if (!cover.by || std::any_of(s_.drawn.begin(), s_.drawn.end(), [&](const Drawn& o) {
+                return o.handle == d.handle && o.text == d.text && inSight(o, w) && !ownCover(s_, o, w).by; }))
+            return false;
+        add(Rule::coveredText, w, key + " under " + keys_.at(cover.by->handle), d.text, where,
+            format("%dx%d of it is under %s", cover.hidden.width(), cover.hidden.height(), describe(*cover.by).c_str()));
+        return true;
     }
 
     bool outOfContainers(const Rect& where, const Window& w, int spare, const std::string& key, const std::string& text)
@@ -307,19 +397,11 @@ private:
                     above = false;
                     continue;
                 }
-                if (other.parent != level->parent || !s_.shown(other) || isGroupBox(other) || isLine(other) || other.exStyle & wsExTransparent)
+                if (other.parent != level->parent || !s_.shown(other) || hidesNothing(other))
                     continue;
                 if (last ? !above : above ? !(level->style & wsClipSiblings) : (other.style & wsClipSiblings) != 0)
                     continue;
-                Rect hidden;
-                for (const Rect& box : boxes) {
-                    const Rect part = intersect(box, other.frame);
-                    if (part.empty() || part.height() < 2)
-                        continue;
-                    hidden = hidden.empty() ? part : Rect{std::min(hidden.left, part.left), std::min(hidden.top, part.top),
-                        std::max(hidden.right, part.right), std::max(hidden.bottom, part.bottom)};
-                }
-                if (hidden.width() > 1) {
+                if (const Rect hidden = hiddenPart(boxes, other.frame); !hidden.empty()) {
                     add(Rule::coveredText, w, key + " under " + keys_.at(other.handle), text, where,
                         format("%dx%d of it is under %s", hidden.width(), hidden.height(), describe(other).c_str()));
                     return;
@@ -447,6 +529,7 @@ private:
     std::set<std::uint64_t> drew_;
     std::set<std::string> seenBefore_;      // controls whose text was in sight at 100%
     std::set<std::string> readBefore_;      // the texts in them that were in sight
+    std::set<std::string> underOwnBefore_;  // the texts that lay under a control of their own window at 100%
     std::vector<Finding> found_;
 };
 

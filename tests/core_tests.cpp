@@ -499,6 +499,74 @@ void drawnOutside()
     CHECK(findProblems(folded.s, &base.s).empty());
 }
 
+// A group box that writes its caption itself, with a button of its own below the caption.
+struct Group {
+    explicit Group(int height, int buttonTop, std::uint32_t style = 0)
+    {
+        scene.add(2, "Group", "Install for all users", {10, 10, 210, 90}, 1, style);
+        scene.draw(2, "Install for all users", {8, 0, 192, 40}, {8, 1, 150, 1 + height}, 0);
+        scene.add(3, "Button", "Install", {8, buttonTop, 100, buttonTop + 24}, 2);
+    }
+    Scene scene;
+};
+
+void ownText()
+{
+    const auto found = [](const Group& before, const Group& now) { return findProblems(now.scene.s, &before.scene.s); };
+    const Group before(14, 18);
+
+    CHECK(found(before, before).empty());
+    const auto f = found(before, Group(26, 18));
+    CHECK(f.size() == 1 && f[0].rule == Rule::coveredText && f[0].text == "Install for all users");
+    CHECK(f.size() == 1 && f[0].message == "92x9 of it is under Button \"Install\"");
+    CHECK(found(before, Group(18, 18)).empty());                    // a single row of pixels
+    CHECK(findProblems(Group(26, 18).scene.s).empty());             // nobody knows what it was like at 100%
+    CHECK(found(Group(26, 18), Group(30, 18)).empty());             // covered at 100% too, so it is on purpose
+    CHECK(found(Group(14, 18, scrollBar), Group(26, 18, scrollBar)).empty());
+
+    Group letters(26, 18);                                          // the button lies between the two letters
+    letters.scene.s.drawn[0].boxes = {{2, 1, 7, 27}, {101, 1, 108, 27}};
+    CHECK(found(before, letters).empty());
+
+    Group otherText(26, 18);
+    otherText.scene.s.drawn[0].text = "Not there at 100%";
+    CHECK(found(before, otherText).empty());
+
+    Group hidden(26, 18);
+    hidden.scene.s.windows[2].visible = false;
+    CHECK(found(before, hidden).empty());
+
+    // A see-through control draws what is behind it once more.
+    Group seeThrough(26, 18);
+    seeThrough.scene.s.windows[2].className = "WindowsForms10.BUTTON.app.0.1_r1_ad1";
+    seeThrough.scene.s.windows[2].style |= 0xB;
+    seeThrough.scene.draw(3, "Install for all users", {0, -18, 184, 22}, {0, -17, 142, 9}, 0);
+    CHECK(found(before, seeThrough).empty());
+    seeThrough.scene.draw(3, "Install", {16, 0, 92, 24}, {16, 4, 60, 20}, 0x24);
+    CHECK(found(before, seeThrough).empty());                       // a check box
+
+    // A button does that as well, for its round corners, and then paints its face over it.
+    seeThrough.scene.s.drawn.back().flags = 0x25;
+    CHECK(found(before, seeThrough).size() == 1);
+    seeThrough.scene.s.drawn[0].ink.bottom = 20;                    // two rows, and one of them lies on the blank edge
+    CHECK(found(before, seeThrough).empty());
+
+    // The old picture of the text may be left behind when the program draws it again at another place.
+    Group moved(26, 18);
+    moved.scene.draw(2, "Install for all users", {8, 50, 192, 76}, {8, 50, 150, 76}, 0);
+    CHECK(found(before, moved).empty());
+
+    // A view that scrolls with a scroll bar of its own.
+    Group view(26, 18);
+    view.scene.add(4, "ScrollBar", "", {180, 0, 200, 80}, 2);
+    CHECK(found(before, view).empty());
+
+    // A button that kept its size in a fake run is not where it would really be.
+    Group fake(26, 18);
+    fake.scene.s.windows[2].followed = false;
+    CHECK(found(before, fake).empty());
+}
+
 void reading()
 {
     const std::string good = "rsscaled 1\nwork\t0\t0\t1920\t1032\nscreen\t0\t0\t1920\t1080\n"
@@ -636,6 +704,7 @@ int main()
     seen();
     vanished();
     drawnOutside();
+    ownText();
     commandLine();
     std::puts(failures ? "failed" : "all good");
     return failures ? 1 : 0;
