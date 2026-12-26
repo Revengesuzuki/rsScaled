@@ -13,7 +13,7 @@ constexpr bool planted = true;
 constexpr bool planted = false;
 #endif
 
-enum Id { idDownload = 10, idStatus, idRegion, idRegionValue, idApply, idCancel, idPath, idOldCut, idList, idWide, idExport, idPanel, idReset, idKeep, idName, idNameValue, idInk, idCopies, idCopiesValue, idMargin, idTurned, idPaper, idPaperValue, idSearch, idFound, idUndo, idIcon, idPages };
+enum Id { idDownload = 10, idStatus, idRegion, idRegionValue, idApply, idCancel, idPath, idOldCut, idList, idWide, idExport, idPanel, idReset, idKeep, idName, idNameValue, idInk, idCopies, idCopiesValue, idMargin, idTurned, idPaper, idPaperValue, idSearch, idFound, idUndo, idIcon, idPages, idLink };
 
 UINT g_dpi = 96;
 HFONT g_font;
@@ -103,6 +103,9 @@ void fill(HWND w)
     child(w, L"EDIT", L"2", WS_BORDER | WS_TABSTOP, idCopiesValue, planted ? 40 : s(60), s(272) + 2 * line.tmHeight - line.tmDescent + 1, s(60), s(24));
     child(w, L"STATIC", L"How many more\ncopies at the end", WS_CLIPSIBLINGS, idCopies, s(16), s(272), s(200), 2 * line.tmHeight);
 
+    // bug: this control has a fixed width too. Its second part moves to the next line, and the control has only one.
+    child(w, L"SampleLink", L"", 0, idLink, s(140), s(172), planted ? 170 : s(180), line.tmHeight);
+
     // bug: the field covers the end of the label. In a window with this style the topmost control is painted last.
     // Correct in both: the empty control below them hides nothing.
     const HWND turned = child(w, L"SamplePanel", L"", 0, idTurned, s(230), s(268), s(240), s(40), WS_EX_COMPOSITED);
@@ -148,6 +151,33 @@ LRESULT CALLBACK marginProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
     SetBkMode(dc, TRANSPARENT);
     DRAWTEXTPARAMS margins{sizeof margins, 0, scaled(3), scaled(4), 0};     // as Windows Forms does it
     DrawTextExW(dc, text, n, &r, DT_SINGLELINE | DT_NOPREFIX, &margins);
+    EndPaint(w, &p);
+    return 0;
+}
+
+// Draws like a link control: a part that does not fit goes to the next line.
+LRESULT CALLBACK linkProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    if (message != WM_PAINT)
+        return DefWindowProcW(w, message, wParam, lParam);
+    PAINTSTRUCT p;
+    const HDC dc = BeginPaint(w, &p);
+    RECT r;
+    GetClientRect(w, &r);
+    SelectObject(dc, g_font);
+    SetBkMode(dc, TRANSPARENT);
+    int x = 0, y = 0;
+    for (const wchar_t* part : {L"Ink is sold at ", L"the help desk"}) {
+        RECT size{};
+        DrawTextW(dc, part, -1, &size, DT_SINGLELINE | DT_CALCRECT);
+        if (x && x + size.right > r.right) {
+            x = 0;
+            y += size.bottom;
+        }
+        OffsetRect(&size, x, y);
+        DrawTextW(dc, part, -1, &size, DT_SINGLELINE);
+        x = size.right;
+    }
     EndPaint(w, &p);
     return 0;
 }
@@ -288,6 +318,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     RegisterClassW(&cls);
     cls.lpfnWndProc = searchProc;
     cls.lpszClassName = L"SampleSearch";
+    RegisterClassW(&cls);
+    cls.lpfnWndProc = linkProc;
+    cls.lpszClassName = L"SampleLink";
     RegisterClassW(&cls);
     cls.lpfnWndProc = pagesProc;
     cls.lpszClassName = L"SamplePages";
