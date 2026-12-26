@@ -30,6 +30,25 @@ constexpr std::uint32_t dtEllipsis = 0x0004C000;   // DT_PATH_ELLIPSIS | DT_END_
 
 bool contains(const std::string& s, std::string_view part) { return s.find(part) != std::string::npos; }
 
+// Only spaces of some kind, so there is no letter that could be lost. Not for the empty text of an edit field.
+bool isBlank(const std::string& text)
+{
+    std::size_t i = 0;
+    while (i < text.size()) {
+        const std::string_view rest = std::string_view(text).substr(i);
+        const auto c = static_cast<unsigned char>(rest[0]);
+        if (c <= ' ')
+            i += 1;
+        else if (rest.starts_with("\xC2\xA0"))
+            i += 2;     // no-break space
+        else if (rest.starts_with("\xE3\x80\x80") || (rest.size() > 2 && rest.starts_with("\xE2\x80") && static_cast<unsigned char>(rest[2]) <= 0x8B))
+            i += 3;     // the wide space of East Asian text, and U+2000 to U+200B
+        else
+            return false;
+    }
+    return !text.empty();
+}
+
 bool isGroupBox(const Window& w)
 {
     return plainClass(w.className) == "button" && (w.style & bsTypeMask) == bsGroupBox;
@@ -48,7 +67,7 @@ bool isLine(const Window& w)
 bool hasCaption(const Window& w)
 {
     const std::string c = plainClass(w.className);
-    if (w.text.empty() || (c == "static" && ((w.style & ssTypeMask) == ssIcon || (w.style & ssTypeMask) == ssBitmap)) || (c == "button" && w.style & bsPicture))
+    if (w.text.empty() || isBlank(w.text) || (c == "static" && ((w.style & ssTypeMask) == ssIcon || (w.style & ssTypeMask) == ssBitmap)) || (c == "button" && w.style & bsPicture))
         return false;
     return c == "button" || c == "static" || c.ends_with(".button") || c.ends_with(".static");
 }
@@ -143,7 +162,7 @@ public:
     {
         for (const Drawn& d : s_.drawn) {
             const Window* w = s_.find(d.handle);
-            if (!w || !s_.shown(*w) || skipped(s_.topOf(*w)) || s_.topOf(*w).awareness == Awareness::unaware)
+            if (!w || isBlank(d.text) || !s_.shown(*w) || skipped(s_.topOf(*w)) || s_.topOf(*w).awareness == Awareness::unaware)
                 continue;
             if (d.text.empty() || (!scrolls(*w) && !belongsToParent(d, *w)))
                 text(d, *w);
@@ -500,7 +519,7 @@ Coverage coverage(const Snapshot& s, const std::vector<Finding>& found)
         if (!w || !s.shown(*w))
             continue;
         drew.insert(d.handle);
-        if (scrolls(*w) || s.topOf(*w).awareness == Awareness::unaware)
+        if (isBlank(d.text) || scrolls(*w) || s.topOf(*w).awareness == Awareness::unaware)
             continue;
         topsThatDrew.insert(s.topOf(*w).handle);
         ++c.texts;
