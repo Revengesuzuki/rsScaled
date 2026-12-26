@@ -32,7 +32,7 @@ Known gaps:
 
 - DirectWrite (WPF, Avalonia, WinUI, Qt) is not seen, see decision 11.
 - A see-through control repaints its parent's text. That text is skipped, otherwise it is a false alarm.
-- GDI+ text has no exact letter box, a part of the line height stands in for it.
+- The letters of GDI+ text are known to one or two pixels only, see decision 35.
 
 ## Decisions
 
@@ -118,6 +118,17 @@ Known gaps:
     its round corners, and then paints its face over it. So a push button covers, all but one pixel at its edges.
     Windows Forms gives check boxes and buttons the same style, and I tell them apart by the text, which only a button
     has in the middle. A see-through button would be reported wrongly. No program so far has one on such a text.
+35. GDI+ gives the outlines of a text as a path. The probe asks for the path with the layout of the call and takes a box
+    around each closed line of it. This replaces the guess from the line height, and the letter boxes that decision 20
+    left out. The drawn letters are fitted to the pixels and the outlines are not, so a pixel that the outline only partly
+    fills does not count. One lost row can be missed because of that, sometimes two. Compared with the pixels of 204 drawn
+    texts in five fonts, the edge was one row too low in 8 and never more. With `StringFormatFlagsLineLimit` the
+    height of the lines still counts, because GDI+ leaves out a line that does not fit.
+36. With `DT_EDITCONTROL` Windows draws a second or later line only when its whole height fits, also when just the blank
+    part under the letters is missing. Measured with three fonts, five sets of flags, and Latin and Chinese text. Windows
+    Forms sets this flag for labels and buttons. So the line height counts there, not the letters.
+37. `DrawText` breaks Chinese and Japanese text between any two characters, and with `DT_EDITCONTROL` a long word too. The
+    probe asks for the height of longer and shorter parts of the text until it has the first letter of each line.
 
 ## Schedule
 
@@ -136,6 +147,7 @@ Known gaps:
 | 20 January | The captions that nobody saw being drawn | Done on 26 December |
 | 20 January | A sample for version 0.7.1 from a list of Scoop buckets | Done on 26 December |
 | 20 January | Text of a window under its own controls | Done on 26 December |
+| 20 January | The rest of the list as a sample for version 0.7.3, the letters of GDI+ text | Done on 26 December |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -475,13 +487,40 @@ snapshots it was made with.
    the seeds 801 to 810.
 6. A rule may only be changed after all reports of the first run have been counted.
 
+### The result
+
+The list ended after 13 programs, 7 with GDI+ and 6 without, 6 of them 32-bit. Of the 889 packages 413 had no program with
+windows, 87 were for attacking, cracking or cheating, 61 were too big, 40 could not be downloaded, 10 had another hash and
+8 were installers that innoextract cannot open. Four programs had fewer than 20 stars and two had a name that was there
+before.
+
+- 8 drew text that can be checked, 154 texts at both scales together. Three opened no window, one opened none at the higher
+  scales, and one is not DPI aware. Only that one had an element with the name to press.
+- 6 reports, 4 of them not there at 100%. The two that were are wrong: a check mark, which is a letter of a symbol font
+  drawn with GDI+. For such text the lower edge was a guess from the line height, and the check mark ends far above it
+  (decision 35).
+- The other 4 are real: three windows that do not fit, and a button whose text goes to a second line and loses it.
+- None of them comes from decision 34.
+- That button lost its second line at 150% too, and nothing was reported. Its letters would have fitted, but the blank
+  space under them did not (decision 36). While looking at it I saw that the probe had put both of its Chinese letters on the
+  second line (decision 37).
+
+The samples have a case for each of the three. Version 0.7.3 misses two of the planted ones and reports one of the clean
+ones.
+
+A tenth run damaged the five programs with five texts or more. Two had nothing that could be damaged. In the other three
+17 of 17 were found, and there was no wrong report in one harmless case.
+
+The eight programs ran again with the new probe, with 16 from earlier samples that draw with GDI+ or break lines. The
+check mark is gone, the button is reported at both scales, and no other report changed through decisions 35 to 37.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
    the action after a change in the settings, and that is for the owner to decide.
-2. A box for each letter of GDI+ text, if a wrong report shows up in a real program (decision 20).
-3. Decision 34 has only seen the snapshots it was made with. The next sample can go on at package 2,518 of the list of the
-   fifth one, where 889 packages are left.
+2. Decision 34 gave no report in the sixth sample, so it still has only seen the snapshots it was made with. Decisions
+   35 to 37 have been tried on 24 programs, but only one report comes from them. The list of the fifth sample is used up,
+   so the next sample needs another list or another seed.
 
 ## Limits to state in the README
 
