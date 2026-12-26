@@ -14,6 +14,7 @@
 #include <set>
 
 namespace {
+void T(const char*n){static ULONGLONG l=GetTickCount64(); ULONGLONG t=GetTickCount64(); std::printf("T %5llu %s\n",t-l,n); std::fflush(stdout); l=t;}
 
 struct Shot {
     std::string name;
@@ -49,15 +50,17 @@ std::string measure(const Options& o, int scale, std::vector<Shot>& shots, std::
     Program program;
     if (std::string e = program.start(o.program, o.arguments, o.mode == Mode::fake ? 96 * scale / 100 : 0); !e.empty())
         return e;
+    T("started");
     std::string name = "start";
     for (std::size_t step = 0;; ++step) {
         gone = true;
         if (std::string e = program.waitForWindows(o.timeout, o.settle); !e.empty())
             return e;
+        T("wait");
         Shot shot{name, {}, {}, {}};
         if (std::string e = program.capture(shot.snapshot); !e.empty())
             return e;
-        gone = false;
+        gone = false; T("capture");
         shot.snapshot.scale = scale;
         shot.snapshot.fake = o.mode == Mode::fake;
         if (!o.keep.empty()) {
@@ -71,13 +74,16 @@ std::string measure(const Options& o, int scale, std::vector<Shot>& shots, std::
             for (const HWND w : program.windows())
                 shot.pictures[reinterpret_cast<ULONG_PTR>(w)] = photograph(w);
         shot.windows = program.topWindows();
+        T("pictures/top");
         if (scale == scaleToCompare(o))
             program.photographAll(shot.windows, shot.snapshot.fake);
+        T("photographAll");
         shots.push_back(std::move(shot));
         if (step == o.press.size())
             break;
         if (std::string e = press(program.id(), o.press[step]); !e.empty())
             return e;
+        T("press");
         name = step ? name + " > " + o.press[step] : o.press[step];
         Sleep(300);
     }
@@ -92,18 +98,19 @@ std::string lookAlone(const Options& o, std::vector<TopWindows>& steps)
     Program program;
     if (std::string e = program.startAlone(o.program, o.arguments); !e.empty())
         return e;
+    T("alone started");
     for (std::size_t step = 0;; ++step) {
         if (std::string e = program.waitForWindows(o.timeout, o.settle); !e.empty())
             return e;
-        program.redraw();
+        T("alone wait"); program.redraw();
         Sleep(700);
         steps.push_back(program.topWindows());
-        program.photographAll(steps.back(), o.mode == Mode::fake);
+        T("alone redraw"); program.photographAll(steps.back(), o.mode == Mode::fake); T("alone photographAll");
         if (step == o.press.size())
             return {};
         if (std::string e = press(program.id(), o.press[step]); !e.empty())
             return e;
-        Sleep(300);
+        T("alone press"); Sleep(300);
     }
 }
 
@@ -135,11 +142,14 @@ std::string describe(const Redrawn& r, const Snapshot& s)
 // The probe can break a program, and then the report is about something nobody else sees. So the program is started once
 // more without it. If the two open different windows, or draw them differently, both starts are repeated twice, because
 // some programs greet only the first time, others are not always equally fast, and some have pictures that move.
+// Pictures need the same scale in both. A fake run has that at 100% only on a display at 100%. Elsewhere the program gets
+// another start with the probe and without a fake scale.
 void compareAlone(const Options& o, const std::vector<Shot>& shots, Report& report, std::set<std::string>& remarks)
 {
     constexpr int pairs = 3;
-    std::vector<std::vector<TopWindows>> with(shots.size()), without(shots.size());
-    const auto add = [](const auto& steps, std::vector<std::vector<TopWindows>>& to, auto windowsOf) {
+    using Starts = std::vector<std::vector<TopWindows>>;    // for each step
+    Starts with(shots.size()), drawn(shots.size()), without(shots.size());
+    const auto add = [](const auto& steps, Starts& to, auto windowsOf) {
         to.resize(std::min(to.size(), steps.size()));
         for (std::size_t i = 0; i < to.size(); ++i)
             to[i].push_back(windowsOf(steps[i]));
@@ -149,33 +159,52 @@ void compareAlone(const Options& o, const std::vector<Shot>& shots, Report& repo
     Options quiet = o;
     quiet.pictures.clear();
     quiet.keep.clear();
+    Options real = quiet;       // the scale of the display as it is
+    const int own = static_cast<int>(GetDpiForSystem()) * 100 / 96;
+    const bool elsewhere = o.mode == Mode::fake && own != 100;
+    if (elsewhere) {
+        real.mode = Mode::real;
+        real.scales = {own};
+    }
+    std::vector<Shot> first;    // of the starts whose pictures are compared
     for (int pair = 1; pair <= pairs; ++pair) {
-        std::vector<Shot> again;
+        std::vector<Shot> again, atOwn;
         std::vector<TopWindows> alone;
         std::set<std::string> ignored;
         bool gone = false;
-        quiet.settle = o.settle * pair;     // more time for programs that are still starting
+        quiet.settle = real.settle = o.settle * pair;   // more time for programs that are still starting
         if (pair > 1)
             measure(quiet, scaleToCompare(o), again, ignored, gone);
         add(pair > 1 ? again : shots, with, ofShot);
-        const std::string e = lookAlone(quiet, alone);
+        if (elsewhere) {
+            measure(real, own, atOwn, ignored, gone);
+            add(atOwn, drawn, ofShot);
+            if (pair == 1)
+                first = std::move(atOwn);
+        }
+        const std::string e = lookAlone(real, alone);
         if (pair == 1 && alone.size() < shots.size())
             remarks.insert("without rsScaled, " + e);
         add(alone, without, itself);
         bool same = true;
         for (std::size_t i = 0; i < with.size() && i < without.size(); ++i)
-            same &= apart(with[i], without[i]).empty() && redrawn(with[i], without[i]).empty();
+            same &= apart(with[i], without[i]).empty();
+        const Starts& pictures = elsewhere ? drawn : with;
+        for (std::size_t i = 0; i < pictures.size() && i < without.size(); ++i)
+            same &= redrawn(pictures[i], without[i]).empty();
         if (same)
             return;
     }
     std::set<std::string> found;
-    int number = 0;
-    for (std::size_t i = 0; i < with.size() && i < without.size(); ++i) {
+    for (std::size_t i = 0; i < with.size() && i < without.size(); ++i)
         for (const std::string& difference : apart(with[i], without[i]))
             if (found.insert(difference).second)
                 report.disturbed.push_back(difference);
-        for (const Redrawn& r : redrawn(with[i], without[i])) {
-            std::string difference = describe(r, shots[i].snapshot) + " looks different while rsScaled looks at the program";
+    const Starts& pictures = elsewhere ? drawn : with;
+    int number = 0;
+    for (std::size_t i = 0; i < pictures.size() && i < without.size(); ++i)
+        for (const Redrawn& r : redrawn(pictures[i], without[i])) {
+            std::string difference = describe(r, (elsewhere ? first : shots)[i].snapshot) + " looks different while rsScaled looks at the program";
             if (!found.insert(difference).second)
                 continue;
             if (!o.pictures.empty()) {
@@ -185,7 +214,6 @@ void compareAlone(const Options& o, const std::vector<Shot>& shots, Report& repo
             }
             report.disturbed.push_back(difference);
         }
-    }
 }
 
 // Says whether a program that ended or opened no window does the same on its own.
@@ -300,8 +328,8 @@ Report check(const Options& o)
     if (!base.empty()) {
         report.screen = base.front().snapshot.screen;
         for (const int scale : o.scales) {
-            std::vector<Shot> shots;
-            std::string error = o.mode == Mode::real ? display.setScale(scale) : std::string();
+            std::vector<Shot> shots; T("before scale");
+            std::string error = o.mode == Mode::real ? display.setScale(scale) : std::string(); T("setScale");
             if (error.empty()) {
                 bool goneHere = false;
                 error = measure(o, scale, shots, remarks, goneHere);
@@ -311,7 +339,7 @@ Report check(const Options& o)
             }
             if (o.mode == Mode::real && scale == scaleToCompare(o) && !gone && !shots.empty())
                 compareAlone(o, shots, report, remarks);
-            report.scales.push_back(judge(o, base, shots, scale));
+            T("compare rest"); report.scales.push_back(judge(o, base, shots, scale));
             report.scales.back().error = error;
         }
         if (o.mode == Mode::fake && !gone)
@@ -341,7 +369,7 @@ int wmain(int argc, wchar_t** argv)
         return nothingFound;
     }
 
-    const Report report = check(options);
+    T("begin"); const Report report = check(options); T("end");
     std::fputs(textReport(report).c_str(), stdout);
     std::fflush(stdout);
     if (!options.json.empty() && !save(fromUtf8(options.json), jsonReport(report))) {
