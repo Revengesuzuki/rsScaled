@@ -29,6 +29,7 @@ struct Finding {
     std::string text;
     std::string message;
     Rect where;             // screen pixels
+    int lost = 0, size = 0; // for cut-text, pixels of the text in the direction in which it is cut
     std::uint64_t top = 0;  // handle of the top-level window, for the picture
     std::string picture;    // file name, filled in later
 };
