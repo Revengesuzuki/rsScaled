@@ -574,7 +574,6 @@ struct GdiPlus {
     int(WINAPI* getTrimming)(const void*, int*);
     int(WINAPI* setTrimming)(void*, int);
     int(WINAPI* getFamily)(const void*, void**);
-    int(WINAPI* deleteFamily)(void*);
     int(WINAPI* getStyle)(const void*, int*);
     int(WINAPI* emHeight)(const void*, int, UINT16*);
     int(WINAPI* lineSpacing)(const void*, int, UINT16*);
@@ -597,7 +596,7 @@ struct GdiPlus {
             && get(getFlags, "GdipGetStringFormatFlags") && get(setFlags, "GdipSetStringFormatFlags") && get(getAlign, "GdipGetStringFormatAlign")
             && get(setAlign, "GdipSetStringFormatAlign") && get(getLineAlign, "GdipGetStringFormatLineAlign")
             && get(setLineAlign, "GdipSetStringFormatLineAlign") && get(getTrimming, "GdipGetStringFormatTrimming")
-            && get(setTrimming, "GdipSetStringFormatTrimming") && get(getFamily, "GdipGetFamily") && get(deleteFamily, "GdipDeleteFontFamily")
+            && get(setTrimming, "GdipSetStringFormatTrimming") && get(getFamily, "GdipGetFamily")
             && get(getStyle, "GdipGetFontStyle") && get(emHeight, "GdipGetEmHeight") && get(lineSpacing, "GdipGetLineSpacing")
             && get(createPath, "GdipCreatePath") && get(deletePath, "GdipDeletePath") && get(addString, "GdipAddPathString")
             && get(flatten, "GdipFlattenPath") && get(countPoints, "GdipGetPointCount") && get(getPoints, "GdipGetPathPoints")
@@ -640,8 +639,7 @@ std::vector<RECT> outlinesOf(void* graphics, const std::wstring& text, const voi
     }
     if (path)
         g_plus.deletePath(path);
-    if (family)
-        g_plus.deleteFamily(family);
+    // The family is not deleted. It belongs to the font, and with a font that only this program knows, that would end it.
     return boxes;
 }
 
@@ -727,7 +725,6 @@ void notePlus(void* graphics, const wchar_t* s, int n, const void* font, const R
         d.flags |= DT_SINGLELINE;
     if (flags & noClip || (wide && high))
         d.flags |= DT_NOCLIP;
-    d.flags |= 0x40000000;      // no meaning in Windows, tells in a kept snapshot that GDI+ drew it
     d.flags |= 0x40000000;      // no meaning in Windows, tells in a kept snapshot that GDI+ drew it
     keep(std::move(d));
 }
