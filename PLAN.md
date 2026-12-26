@@ -98,6 +98,17 @@ Known gaps:
 28. What sticks out of a container is never in the region that Windows asks to paint. So decision 23 looks only at the
     part of a text that lies inside all containers. Before, a label that was too long for its window kept its old texts.
 
+29. A caption that was seen at 100% and has no visible part at the higher scale is a problem, although nobody saw it being
+    drawn. It is `cut-text` when a container cuts all of it off, and `covered-text` when one control hides all of it. If a
+    container on the way scrolls, or kept its 100% size in a fake run, nothing is reported.
+30. Text in a bitmap belongs to no window until the bitmap is copied to one. So the probe keeps it with the bitmap and hooks
+    `BitBlt`. A copy takes the place of all texts that were in that part of the window. The first text after a copy
+    begins a new picture, and what was in the bitmap before is forgotten. A program that redraws only a part of its
+    bitmap can lose texts this way. I prefer that to reports about texts that are gone. Copies that change the size are
+    left out. During `WM_PAINT` everything is as before.
+31. The caption of a static control with `SS_ICON` or `SS_BITMAP`, and of a button with `BS_ICON` or `BS_BITMAP`, is not
+    counted as a text.
+
 ## Schedule
 
 | Until | Work | State |
@@ -112,6 +123,7 @@ Known gaps:
 | 20 January | Wrong reports in a sample chosen by a rule, the last two misses, a CHANGELOG | Done on 25 December |
 | 20 January | A sample from another list, the damage of the sixth run repeated | Done on 26 December |
 | 20 January | The labels of the old controls, a sample for version 0.7.0 | Done on 26 December |
+| 20 January | The captions that nobody saw being drawn | Done on 26 December |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -337,7 +349,27 @@ run its labels count too: all nine damages of a label that hid a letter are foun
 two pixels, the colon at its end. `score.cpp` calls that a wrong report, because it asks for three.
 
 Another program, whose labels were listed as not seen in the third sample, had scrolled them out of sight (decision 27).
-Four more programs have one label or button each that nobody saw. I have not looked into these.
+
+## Captions that nobody saw
+
+Version 0.7.0 still listed one label or button as not seen in eight programs of all runs:
+
+- Two had an icon with a caption, see decision 31.
+- In two damaged programs a button was completely out of sight, one part behind the edge of its container and the other
+  under its neighbour. Windows paints nothing then. The report had the button as `outside-container`, and as not seen too.
+- One draws its whole window into a bitmap from a thread (decision 30). At 150% and at 175% 14 texts are checked now, and
+  there is no report. This is the only real program with such texts so far.
+- Three draw a picture there: two buttons with an icon and a label with the colours of a palette. For the palette and one
+  of the buttons the source code says so, the other one is in a picture. The probe cannot tell this from text that it
+  missed, so they stay in the list, and the README says why.
+
+Looking for the second kind in all saved pairs showed something worse. In one program two labels are in sight at 100% and
+far below their panel at 175%. Version 0.7.0 only said that they were not checked. Of 923 saved pairs decision 29 adds
+reports to two, both of this program. A fake run of another program has three such labels because one of its dialogs does
+not grow there. At the real scale they are in sight, which is why a container that kept its size is left out.
+
+The samples have a lost label, an icon with a caption and a text in a bitmap. Version 0.7.0 misses the first and the third
+and lists the second.
 
 ## Next
 

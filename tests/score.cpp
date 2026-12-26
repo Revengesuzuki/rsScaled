@@ -68,7 +68,7 @@ int main(int argc, char** argv)
             break;
         const auto keys = stableKeys(scaled);
         auto baseKeys = stableKeys(base);
-        const Verdict v = compare(findProblems(base), findProblems(scaled));
+        const Verdict v = compare(findProblems(base), findProblems(scaled, &base));
         std::set<std::string> known;
         for (Planted& p : planted) {
             const Window* w = scaled.find(p.window);

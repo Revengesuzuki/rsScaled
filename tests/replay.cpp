@@ -31,8 +31,9 @@ int main(int argc, char** argv)
     state.name = "snapshot";
     for (const Window& w : s[1].windows)
         state.windows += !w.parent;
-    state.verdict = compare(findProblems(s[0]), findProblems(s[1]));
-    state.coverage = coverage(s[1]);
+    const auto found = findProblems(s[1], &s[0]);
+    state.verdict = compare(findProblems(s[0]), found);
+    state.coverage = coverage(s[1], found);
     state.coverage.unscaled = unscaled;
     r.scales.push_back({s[1].scale, "", {state}});
     std::fputs(textReport(r).c_str(), stdout);

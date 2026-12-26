@@ -134,8 +134,9 @@ ScaleResult judge(const Options& o, const std::vector<Shot>& base, std::vector<S
         state.name = scaled[i].name;
         for (const Window& w : s.windows)
             state.windows += !w.parent && s.shown(w);
-        state.verdict = compare(findProblems(base[i].snapshot), findProblems(s));
-        state.coverage = coverage(s);
+        const auto found = findProblems(s, &base[i].snapshot);
+        state.verdict = compare(findProblems(base[i].snapshot), found);
+        state.coverage = coverage(s, found);
         state.coverage.unscaled = unscaled;
         dropKnown(state.verdict.problems);
         dropKnown(state.verdict.before);

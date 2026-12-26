@@ -1,5 +1,13 @@
 # Changes
 
+## 0.7.1, 26 December 2026
+
+- A label that is in sight at 100% and lies completely outside its container or under another control at the higher
+  scale is reported. Before, it was only listed as not checked, because Windows does not paint such a label.
+- Text that a program draws into a bitmap and copies to its window is checked, also when that happens outside
+  `WM_PAINT`. Media players do this.
+- The caption of an icon or a bitmap is no longer listed as not checked. It is only a name for screen readers.
+
 ## 0.7.0, 26 December 2026
 
 - Labels, buttons, check boxes and group boxes in the old Windows look are checked. Before, the report listed them as
