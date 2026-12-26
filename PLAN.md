@@ -761,6 +761,11 @@ Written on 26 December 2026 after the first result and before any program was ru
 3. The test is the fifth and the sixth sample, 48 programs that had no part in this. The rest is as in points 4 to 6 above:
    if more than one program gets a wrong warning, the comparison is not added.
 
+Two of the three programs were quiet in all three runs. The one with the progress bar got a warning in two of them, but not
+about its look: without the probe its title was already another one. Version 0.8.1 compares titles in the same way, so this
+is a wrong warning there too. Now the second and the third pair of starts wait two and three times as long for the windows
+to settle. The program runs three times again before the test.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
