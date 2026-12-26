@@ -1,5 +1,11 @@
 # Changes
 
+## 0.8.1, 26 December 2026
+
+- A text that a window writes itself is also reported under one of the window's own controls when the window got its
+  scroll bars only at the higher scale, because it no longer fits the screen. Before, every window with a scroll bar was
+  left out. Delphi programs with a large window do this.
+
 ## 0.8.0, 26 December 2026
 
 - rsScaled starts the program once more without looking inside. If a window opens only with rsScaled or only without it,

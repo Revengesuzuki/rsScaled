@@ -109,7 +109,7 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
 - Text in lists and trees, and the width of text in edit fields. They scroll, so text that is cut there is normal.
 - A picture that runs into the text of the same button.
 - Text that a window or a group box writes itself, when one of its own controls lies on it at 100% too, or when the
-  window scrolls. Many programs do that on purpose.
+  window scrolls at 100% too. Many programs do that on purpose.
 - Text that is scrolled out of a panel. The report lists it as not checked.
 - Buttons on which the program draws a picture itself. Their caption is only a name for screen readers, but rsScaled
   cannot know that, so the report lists it as not checked. The same goes for a label that is used as a drawing area.
@@ -138,13 +138,16 @@ I ran it on real programs at the real scale, among them parts of Windows itself,
 | 13, the rest of that list | 150%, 175% | 6 | 2 |
 | 23 with an installer, by a similar rule | 150%, 175% | 33 | 0 |
 | 35 for Chinese or Japanese users, by a similar rule | 150%, 175% | 13 | 0 |
+| 30 made with Delphi or Lazarus, by a similar rule | 150%, 175% | 34 | 0 |
 
-For the last seven rows I wrote down how to choose the programs and what counts as wrong before I ran any of them, see
-[PLAN.md](PLAN.md). In these samples 15, 20, 21, 23, 8, 21 and 23 programs draw text that rsScaled can check. Most of
+For the last eight rows I wrote down how to choose the programs and what counts as wrong before I ran any of them, see
+[PLAN.md](PLAN.md). In these samples 15, 20, 21, 23, 8, 21, 23 and 26 programs draw text that rsScaled can check. Most of
 the others opened no window, are not DPI aware, or draw in a way it does not see.
 
-A program in the last row brings its own font, and version 0.7.5 broke it: some of its controls showed an error instead of
-their text. Version 0.7.6 leaves the font alone, and the same program shows all of its texts.
+A program for Chinese or Japanese users brings its own font, and version 0.7.5 broke it: some of its controls showed an
+error instead of their text. Version 0.7.6 leaves the font alone, and the same program shows all of its texts. Version
+0.8.0 would have said that something is wrong. It gave no such warning for the 27 programs in the last row that opened a
+window. In one of these it missed a label under a field, which version 0.8.1 reports.
 
 The 67 wrong reports come from three programs. In one, version 0.5.0 took 28 labels for covered, because it did not know
 a window style that turns the order of painting around. In another it reported a progress text again for every number
@@ -166,18 +169,18 @@ program draws below the edge of the window.
 
 `tests/plant.cpp` breaks the layout of a running program on purpose. While rsScaled looks at the program at 150%, it
 makes controls smaller or moves them, by 3 px up to about half of their size. Then it compares the pixels, because a
-control can lose some space without losing a letter. These are the last eight runs, with 77 programs. For 56 of them it
+control can lose some space without losing a letter. These are the last nine runs, with 87 programs. For 66 of them it
 was the first time.
 
 | What was done | Found |
 | --- | --- |
-| Control too narrow | 74 of 79 |
+| Control too narrow | 75 of 80 |
 | Control too low | 83 of 84 |
 | Edit field too low | 3 of 3 |
 | Neighbour moved over the text | 54 of 54 |
-| Text moved past the edge | 106 of 106 |
+| Text moved past the edge | 108 of 108 |
 | Field or button moved past the edge | 86 of 87 |
-| Field or button moved over another | 26 of 26 |
+| Field or button moved over another | 27 of 27 |
 
 Of the seven it missed, one is a button whose text ran into its own icon. In another button only the icon lost pixels. A
 third text was shortened with "..." by its program, which is a note and not a problem, and the fourth was replaced by a
@@ -186,7 +189,7 @@ reports it. The sixth was a control without a text, a line at the edge of the wi
 that may hide a part of what is in it, so rsScaled does not judge that. Four of the others were found only after a rule
 had been corrected because of them.
 
-In 53 more cases the damage hid no letter. rsScaled reported three of these texts, and all had been cut off before the
+In 54 more cases the damage hid no letter. rsScaled reported three of these texts, and all had been cut off before the
 damage. What the report lists as not checked is not counted here, 20 cases in these runs.
 
 I also gave it two programs whose authors had fixed cut text. It found the text in the versions before the fix, and

@@ -140,6 +140,9 @@ Known gaps:
     compared by class and title, without the numbers in the title. The comparison is made where the program without the
     probe sees the same scale: at the last scale of a real run, and at 100% in a fake one. A difference counts only when a
     second pair of starts has it too. It makes the result 2, and a problem still makes it 1.
+42. Decision 34 leaves out windows that scroll, because a text under a control may come out when somebody scrolls. That is
+    not so for a window that had no scroll bars at 100% and got them because it no longer fits the screen. It moves its
+    texts and its controls together. For such a window only the rule for text under its own controls is applied.
 
 ## Schedule
 
@@ -161,6 +164,7 @@ Known gaps:
 | 20 January | The rest of the list as a sample for version 0.7.3, the letters of GDI+ text | Done on 26 December |
 | 20 January | A sample of programs with an installer for version 0.7.4, texts that get worse | Done on 26 December |
 | 20 January | A sample of Chinese and Japanese programs for version 0.7.5, fonts that a program brings along | Done on 26 December |
+| 20 January | A warning when the probe breaks a program, a sample of Delphi and Lazarus programs for version 0.8.0 | Done on 26 December |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -680,8 +684,8 @@ Lazarus draw every `TLabel` on the window or panel around it, so their programs 
    attacking, cracking or cheating. It also needs a tag, a project file and a form for Delphi or Lazarus. That leaves
    251. They are sorted by name and shuffled by Python's `random` with the seed 20261231.
 2. I ask GitHub for the files of the newest tag in this order. All requests for this list together stay below 300, and I
-   stop at the first sign that GitHub slows me down. The download is chosen as in the eighth sample: x64, or else a file that
-   names no processor, or else x86, and a zip or 7z archive before a program, and a program before an MSI package.
+   stop at the first sign that GitHub slows me down. The download is chosen as in the eighth sample: x64, or else a file
+   that names no processor, or else x86, and a zip or 7z archive before a program, and a program before an MSI package.
 3. Nothing is run at this point. Downloads over 150 MB and those that cannot be unpacked are left out. The main program is
    the one whose name is closest to the name of the repository. It has to be a program with windows, must not ask for
    administrator rights, and its manifest has to say that it is DPI aware. It has to have a form with a `TLabel` in its
@@ -695,12 +699,38 @@ Lazarus draw every `TLabel` on the window or panel around it, so their programs 
    decision 41 I start the program again by hand, with and without rsScaled, and count it as wrong if the two windows are
    not different because of rsScaled.
 
+### The result
+
+179 of the 251 repositories were asked for files, with 235 requests for the whole list, and GitHub did not slow me down.
+101 had a download for Windows, and the sample was full after 94 of them. 20 of the programs I did not take are not DPI
+aware, 12 packages had no program with windows, 12 programs had no form with a `TLabel`, seven packages could not be
+unpacked, four are FireMonkey, three draw with OpenGL or Direct3D, two ask for administrator rights, two were too big,
+one archive had an installer in it, and one was left out by hand. Eleven of the 30 programs are 32-bit.
+
+- 26 drew text that can be checked, 629 texts in their first windows at both scales together. Three opened no window, and
+  one showed a window without text that can be seen. Only one had the element with the name to press.
+- 34 reports in eight programs, none of them there at 100%. All are real.
+- None comes from decisions 34 to 38. At 150% there were 183 texts in 22 programs that a window with controls had written
+  itself.
+- No program gave a warning of decision 41. The three without a window show none without rsScaled either, and the report
+  says so.
+- I went through the snapshots for texts under a control of their own window, without the conditions of decision 34. Four
+  programs have one at 100% too. In one of these, another label was free at 100% and lies under a field and its arrows at
+  150%. Version 0.8.0 said nothing about it, because the window had got scroll bars. Decision 42 comes from this. The core test shows it,
+  and the new version reports the label. In the picture the field covers it.
+- 55 of the 1,087 saved pairs of earlier runs have a window with scroll bars, controls and text of its own. The new rule
+  changes none of them.
+
+A run with version 0.8.0 damaged the first ten programs with five texts or more. Six had nothing that could be damaged.
+In the others all four cases that hid something were found, one was harmless, and 25 were put back by the program at once.
+Windows from Lazarus arrange their controls again after every change, so this run says little.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
    the action after a change in the settings, and that is for the owner to decide.
-2. Decision 34 gave no report in the sixth, seventh and eighth sample, so it has not shown a problem in a program that
-   was new to it. The lists of the third, fifth and seventh sample are used up. The eighth has seven programs left.
+2. Decision 34 gave no report in four samples. The one problem of its kind in them needed decision 42. Another list is
+   not worth the runs for this. The list of the ninth sample has 72 repositories that were not asked for.
 
 ## Limits to state in the README
 
