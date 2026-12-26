@@ -457,6 +457,24 @@ most.
 
 The core test shows both mistakes, and both kinds of samples have such a text now. Version 0.7.2 misses it.
 
+## Sixth sample: the rule
+
+Written on 26 December 2026 before any of these programs was run. It is for version 0.7.3. Decision 34 has only seen the
+snapshots it was made with.
+
+1. The list, its order, the packages that are left out, the way to find the main program and the two groups are those of
+   "Fifth sample: the rule", points 1 to 4. The sample goes on at package 2,518. 889 packages are left, so the groups
+   will probably not get full.
+2. The programs of the fifth sample count as used, so one with the same name is left out here.
+3. The rest is as in points 4 to 6 of "Third sample: the rule": real scale at 100%, 150% and 175%, the first window, and
+   again after pressing the first of "Settings", "Options", "Preferences", "About" that is a text in the program. Every
+   problem is looked at in its picture, and what the picture does not settle counts as wrong.
+4. The result also says which reports come from decision 34: those that `tests/replay.cpp` no longer gives for the same
+   snapshots when that rule is switched off. They are counted like all others.
+5. The first ten programs in this order with five texts or more are then damaged by `tests/plant.cpp` at 150%, with
+   the seeds 801 to 810.
+6. A rule may only be changed after all reports of the first run have been counted.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
