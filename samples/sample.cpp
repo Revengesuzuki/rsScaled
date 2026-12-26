@@ -13,7 +13,7 @@ constexpr bool planted = true;
 constexpr bool planted = false;
 #endif
 
-enum Id { idDownload = 10, idStatus, idRegion, idRegionValue, idApply, idCancel, idPath, idOldCut, idList, idWide, idExport, idPanel, idReset, idKeep, idName, idNameValue, idInk, idCopies, idCopiesValue, idMargin, idTurned, idPaper, idPaperValue, idSearch, idFound };
+enum Id { idDownload = 10, idStatus, idRegion, idRegionValue, idApply, idCancel, idPath, idOldCut, idList, idWide, idExport, idPanel, idReset, idKeep, idName, idNameValue, idInk, idCopies, idCopiesValue, idMargin, idTurned, idPaper, idPaperValue, idSearch, idFound, idUndo, idIcon, idPages };
 
 UINT g_dpi = 96;
 HFONT g_font;
@@ -60,6 +60,10 @@ void fill(HWND w)
     if (planted)
         child(w, L"STATIC", L"This line is cut at every scale", SS_LEFTNOWORDWRAP, idOldCut, s(16), s(172), s(110), s(20));
 
+    // Correct in both: an icon has a caption for screen readers, which nobody ever sees.
+    const HWND icon = child(w, L"STATIC", L"About the printer", SS_ICON, idIcon, s(420), s(14), 0, 0);
+    SendMessageW(icon, STM_SETICON, reinterpret_cast<WPARAM>(LoadIconW(nullptr, IDI_INFORMATION)), 0);
+
     // Correct in both: a list may show less than it holds.
     const HWND list = child(w, L"LISTBOX", L"", WS_BORDER | WS_VSCROLL | WS_TABSTOP | LBS_NOINTEGRALHEIGHT, idList, s(330), s(52), s(140), s(90));
     for (const wchar_t* item : {L"A4, both sides, black and white", L"A4, one side", L"A3", L"Letter", L"Legal", L"Envelope", L"Label"})
@@ -68,9 +72,15 @@ void fill(HWND w)
     // bug: the container keeps its height and the button in it does not fit any more
     const HWND panel = child(w, L"SamplePanel", L"", WS_CLIPCHILDREN, idPanel, s(16), s(200), s(454), planted ? 60 : s(60));
     child(panel, L"BUTTON", L"Reset everything", WS_TABSTOP, idReset, s(10), planted ? s(36) : s(16), s(140), s(24));
+    // bug: its place is scaled twice, so nothing of this label is left in the container and Windows does not even paint it
+    const HWND note = child(panel, L"SamplePanel", L"", 0, 0, s(170), s(4), s(200), s(47));
+    child(note, L"STATIC", L"There is no way back", 0, idUndo, s(8), planted ? s(s(32)) : s(16), s(180), s(15));
 
     // bug: this control draws its text itself and keeps its width
     child(w, L"SampleInk", L"Ink left: 40 percent", 0, idInk, s(330), s(150), planted ? 134 : s(140), s(20));
+
+    // bug: this control has a fixed width as well. It draws into a bitmap now and then, without waiting for WM_PAINT.
+    child(w, L"SamplePages", L"", 0, idPages, s(330), s(174), planted ? 112 : s(120), s(20));
 
     // Correct in both: the text ends where the control ends, and only the margin that the call asks for is beyond it.
     const HDC paper = GetDC(w);
@@ -78,7 +88,7 @@ void fill(HWND w)
     SIZE text{};
     GetTextExtentPoint32W(paper, L"Tray 2 is empty", 15, &text);
     ReleaseDC(w, paper);
-    child(w, L"SampleMargin", L"Tray 2 is empty", 0, idMargin, s(330), s(174), s(3) + text.cx, s(20));
+    child(w, L"SampleMargin", L"Tray 2 is empty", 0, idMargin, s(130), s(318), s(3) + text.cx, s(20));
 
     // bug: the field moves over the lower part of the "p", because it does not move away from the longer text.
     // Correct in the other one: it lies beside the "p", where no letter reaches below the line.
@@ -136,6 +146,32 @@ LRESULT CALLBACK marginProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
     DRAWTEXTPARAMS margins{sizeof margins, 0, scaled(3), scaled(4), 0};     // as Windows Forms does it
     DrawTextExW(dc, text, n, &r, DT_SINGLELINE | DT_NOPREFIX, &margins);
     EndPaint(w, &p);
+    return 0;
+}
+
+// Draws like a media player: a timer paints a picture of the window and copies it there.
+LRESULT CALLBACK pagesProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    if (message == WM_CREATE)
+        SetTimer(w, 1, 100, nullptr);
+    if (message != WM_TIMER)
+        return DefWindowProcW(w, message, wParam, lParam);
+    RECT r;
+    GetClientRect(w, &r);
+    const HDC dc = GetDC(w), memory = CreateCompatibleDC(dc);
+    const HBITMAP picture = CreateCompatibleBitmap(dc, r.right + 40, r.bottom + 40);
+    const HGDIOBJ before = SelectObject(memory, picture);
+    RECT there = r;
+    OffsetRect(&there, 20, 20);
+    FillRect(memory, &there, GetSysColorBrush(COLOR_BTNFACE));
+    SelectObject(memory, g_font);
+    SetBkMode(memory, TRANSPARENT);
+    DrawTextW(memory, L"14 pages are left", -1, &there, DT_SINGLELINE | DT_VCENTER);
+    BitBlt(dc, 0, 0, r.right, r.bottom, memory, 20, 20, SRCCOPY);
+    SelectObject(memory, before);
+    DeleteObject(picture);
+    DeleteDC(memory);
+    ReleaseDC(w, dc);
     return 0;
 }
 
@@ -249,6 +285,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     RegisterClassW(&cls);
     cls.lpfnWndProc = searchProc;
     cls.lpszClassName = L"SampleSearch";
+    RegisterClassW(&cls);
+    cls.lpfnWndProc = pagesProc;
+    cls.lpszClassName = L"SamplePages";
     RegisterClassW(&cls);
 
     RECT r{0, 0, scaled(486), scaled(394)};
