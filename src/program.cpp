@@ -206,10 +206,8 @@ std::vector<HWND> Program::windows() const
     return list;
 }
 
-TopWindows Program::topWindows(bool fake) const
+TopWindows Program::topWindows() const
 {
-    const auto toRect = [](const RECT& r) { return Rect{r.left, r.top, r.right, r.bottom}; };
-    const HWND active = GetForegroundWindow();
     TopWindows list;
     for (const HWND w : windows()) {
         wchar_t className[256] = L"", title[256] = L"";
@@ -217,21 +215,43 @@ TopWindows Program::topWindows(bool fake) const
         GetClassNameW(w, className, 256);
         GetWindowTextW(w, title, 256);      // does not wait for a program that hangs
         // A tooltip comes and goes with the mouse.
-        if (!GetWindowRect(w, &r) || IsRectEmpty(&r) || !wcscmp(className, L"tooltips_class32"))
-            continue;
-        TopWindow top{toUtf8(className), toUtf8(title), reinterpret_cast<ULONG_PTR>(w), w == active, toRect(r), {}, {}};
-        // Windows stretches a program that is not DPI aware, and its pictures have other pixels than the screen.
-        const auto awareness = GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(w));
-        if (awareness != DPI_AWARENESS_UNAWARE && (!fake || GetDpiForWindow(w) == 96)) {
-            RECT client{};
-            GetClientRect(w, &client);
-            MapWindowPoints(w, nullptr, reinterpret_cast<POINT*>(&client), 2);
-            top.inside = toRect(client).moved(-r.left, -r.top);
-            top.picture = photograph(w);
-        }
-        list.push_back(std::move(top));
+        if (GetWindowRect(w, &r) && !IsRectEmpty(&r) && wcscmp(className, L"tooltips_class32"))
+            list.push_back({toUtf8(className), toUtf8(title), reinterpret_cast<ULONG_PTR>(w), w == GetForegroundWindow()});
     }
     return list;
+}
+
+void Program::photographAll(TopWindows& list, bool fake) const
+{
+    constexpr int most = 6, pause = 500;
+    for (TopWindow& top : list) {
+        const HWND w = reinterpret_cast<HWND>(static_cast<ULONG_PTR>(top.handle));
+        // Windows stretches a program that is not DPI aware, and rsScaled does not look into such a window.
+        if (GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(w)) == DPI_AWARENESS_UNAWARE || (fake && GetDpiForWindow(w) != 96))
+            continue;
+        RECT frame{}, client{};
+        GetWindowRect(w, &frame);
+        GetClientRect(w, &client);
+        MapWindowPoints(w, nullptr, reinterpret_cast<POINT*>(&client), 2);
+        top.frame = {frame.left, frame.top, frame.right, frame.bottom};
+        top.inside = Rect{client.left, client.top, client.right, client.bottom}.moved(-frame.left, -frame.top);
+        std::vector<Picture> earlier{photograph(w)};
+        for (;;) {
+            Sleep(pause);
+            top.picture = photograph(w);
+            if (top.picture.pixels == earlier.back().pixels)
+                break;
+            if (top.picture.pixels.size() != earlier.back().pixels.size()) {
+                top.picture = {};
+                break;
+            }
+            if (earlier.size() + 1 == most) {
+                markRestless(top.picture, earlier);
+                break;
+            }
+            earlier.push_back(top.picture);
+        }
+    }
 }
 
 // Has the windows drawn again, as the probe does before it writes down what it sees.

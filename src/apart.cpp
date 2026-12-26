@@ -83,6 +83,8 @@ Rect stableDifference(const std::vector<const TopWindow*>& windows, std::size_t 
     const Rect in = intersect(windows.front()->inside, {0, 0, a.width, a.height});
     const auto same = [&](std::size_t from, std::size_t to, int x, int y) {
         const std::uint32_t c = windows[from]->picture.at(x, y);
+        if (c == restless)
+            return false;
         for (std::size_t i = from + 1; i < to; ++i)
             if (windows[i]->picture.at(x, y) != c)
                 return false;
@@ -110,6 +112,13 @@ Rect stableDifference(const std::vector<const TopWindow*>& windows, std::size_t 
 }
 
 } // namespace
+
+void markRestless(Picture& last, const std::vector<Picture>& earlier)
+{
+    for (std::size_t i = 0; i < last.pixels.size(); ++i)
+        if (std::any_of(earlier.begin(), earlier.end(), [&](const Picture& p) { return p.pixels[i] != last.pixels[i]; }))
+            last.pixels[i] = restless;
+}
 
 std::vector<Redrawn> redrawn(const std::vector<TopWindows>& with, const std::vector<TopWindows>& without)
 {

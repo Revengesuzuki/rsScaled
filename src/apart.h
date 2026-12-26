@@ -16,9 +16,14 @@ struct TopWindow {
     bool active = false;        // it has the title bar and the focus of the window that is used
     Rect frame = {};            // screen pixels
     Rect inside = {};           // the client area, in pixels of the picture
-    Picture picture = {};       // empty when it says nothing about the scale of the measurement
+    Picture picture = {};       // empty when nobody took one, pixels that never came to rest are "restless"
 };
 using TopWindows = std::vector<TopWindow>;
+
+inline constexpr std::uint32_t restless = 0xFF000000;   // no color of a picture
+
+// Marks the pixels in which the pictures of one window differ. All of them have the same size.
+void markRestless(Picture& last, const std::vector<Picture>& earlier);
 
 // One line for each window that every start in "with" has more often than any start in "without", and the other way round.
 // Titles are compared without their numbers, which may be a clock or a size. A window without a title does not count,
@@ -32,5 +37,5 @@ struct Redrawn {
     Rect where;                             // in pixels of the picture
 };
 
-// A cursor that blinks is not enough, and neither is a clock.
+// A cursor that blinks is not enough, and neither is a clock or a part that moves.
 std::vector<Redrawn> redrawn(const std::vector<TopWindows>& with, const std::vector<TopWindows>& without);
