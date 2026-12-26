@@ -720,6 +720,7 @@ void notePlus(void* graphics, const wchar_t* s, int n, const void* font, const R
         d.flags |= DT_SINGLELINE;
     if (flags & noClip || (wide && high))
         d.flags |= DT_NOCLIP;
+    d.flags |= 0x40000000;      // no meaning in Windows, tells in a kept snapshot that GDI+ drew it
     keep(std::move(d));
 }
 
