@@ -518,6 +518,38 @@ One planted sample was no bug either. The GDI+ label of the Windows Forms sample
 The test had expected a report, and got one because of the guessed height. The label is lower now, and its second
 line is really lost.
 
+## Seventh sample: the rule
+
+Written on 26 December 2026 before any of these programs was run. It is for version 0.7.4. Decisions 35 to 37 have only
+been tried on programs that rsScaled had seen before, and decision 34 has not given a report in a new one yet.
+
+1. The list is again winget's at commit 98fdc5fa, but this time the packages that the third and fourth sample could not
+   use: an NSIS or MSI installer on GitHub for x64 or x86, highest version only. A repository is left out if it is in
+   Scoop Extras, has a package in the list of the third or fifth sample, or was used in any earlier run. It counts once.
+   That leaves 2,684. They are sorted by name and shuffled by Python's `random` with the seed 20261229.
+2. Nothing is run at this point. Downloads over 150 MB, downloads with another hash than in the list, and installers that
+   cannot be unpacked are left out. The main program is the one whose name is closest to the name of the package. It has to
+   be a program with windows, must not ask for administrator rights, and it, its manifest or its `.config` file has to say
+   that it is DPI aware. A program with the name of one from an earlier run, or of one that is already in this sample, is
+   left out.
+3. The groups are those of "Third sample: the rule", point 3: the first 20 of "GDI+" and the first 15 of "GDI". If the
+   list ends before a group is full, the group stays smaller.
+4. No installer runs. 7-Zip unpacks NSIS, and `msiexec /a` unpacks MSI. The program then starts from its folder. One that
+   needs what its installer would have set up counts as a program that does not start.
+5. The rest is as in points 5 and 6 there: real scale at 100%, 150% and 175%, the first window, and again after pressing
+   the first of "Settings", "Options", "Preferences", "About" that is a text in the program. Every problem is looked at in
+   its picture, and what the picture does not settle counts as wrong. A program that does not start or draws nothing that
+   can be checked is counted, and nothing takes its place.
+6. The result also says which reports come from decisions 34 to 37. They are counted like all others.
+   - 34: those that `tests/replay.cpp` no longer gives for the same snapshots when that rule is switched off.
+   - 35: those about a text that was drawn with GDI+. The probe marks such a text in the saved snapshot for this, and does
+     nothing else that version 0.7.4 does not do.
+   - 36: those that say that Windows leaves out the whole line.
+   - 37: those about a text with a line that starts inside a word, or between two Chinese or Japanese letters.
+7. The first ten programs in this order with five texts or more are then damaged by `tests/plant.cpp` at 150%, with
+   the seeds 901 to 910.
+8. A rule may only be changed after all reports of the first run have been counted.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
