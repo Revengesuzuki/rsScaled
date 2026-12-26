@@ -371,6 +371,35 @@ not grow there. At the real scale they are in sight, which is why a container th
 The samples have a lost label, an icon with a caption and a text in a bitmap. Version 0.7.0 misses the first and the third
 and lists the second.
 
+## Fifth sample: the rule
+
+Written on 26 December 2026 before any of these programs was run. It is for version 0.7.1. Decisions 29 and 30 have only
+seen programs that they were made with, or the saved snapshots of earlier runs.
+
+1. The list is [kkzzhizhou/scoop-apps](https://github.com/kkzzhizhou/scoop-apps) at commit aac3f9bb, which collects 18,789
+   package files from many Scoop buckets. A package is used if its first file for 64-bit Windows, or else for 32-bit, is a
+   download on GitHub with a SHA-256 hash and is a program, an archive that 7-Zip opens, or an Inno Setup installer. Its
+   repository must not be in the lists of the earlier samples (Scoop Extras and all of winget) or in any earlier run,
+   and counts once, with its highest version. That leaves 3,406. They are sorted by repository and shuffled by Python's
+   `random` with the seed 20261228.
+2. Nobody checks this list the way winget is checked, so three kinds of packages are left out: those whose name or
+   description says that they are for attacking, cracking or cheating, those whose repository has fewer than 20 stars,
+   and those whose download does not have the hash in the list.
+3. The main program is the one that the package starts first, or the one whose name is closest to the name of the
+   repository. A program with the name of one from an earlier run is left out. The other conditions are those of "Third
+   sample: the rule", point 2.
+4. The groups are those of point 3 there: the first 20 of "GDI+" and the first 15 of "GDI". If the list ends before a
+   group is full, the group stays smaller.
+5. The rest is as in points 4 to 6 there: real scale at 100%, 150% and 175%, the first window, and again after
+   pressing the first of "Settings", "Options", "Preferences", "About" that is a text in the program. Every problem is
+   looked at in its picture, and what the picture does not settle counts as wrong.
+6. The result also says how many texts came from a bitmap (decision 30) and which reports come from decision 29. They are
+   counted like all others. The probe marks a text from a bitmap in the saved snapshot for this, and does nothing else
+   that version 0.7.1 does not do.
+7. The first ten programs in this order with five texts or more are then damaged by `tests/plant.cpp` at 150%, with
+   the seeds 701 to 710.
+8. A rule may only be changed after all reports of the first run have been counted.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
