@@ -132,6 +132,10 @@ Known gaps:
 38. A text that is cut off at 100% too is a problem when the part it loses is more than twice as large, and larger by more
     than a scale of 200% and two pixels explain. A row of pixels that is missing at 100% is easy to overlook, and a
     text that is cut in half at 150% is not. This is only for `cut-text`. The other rules also find what is meant to be so.
+39. The probe asks GDI+ for the family of a font and does not delete it afterwards. The family belongs to the font. With a
+    font from a `PrivateFontCollection`, each deletion brings its end nearer, and then every call with it fails.
+40. Decision 29 has one exception less: a container that can scroll matters only when it cuts off a part of the caption.
+    Every tab control counts as one that can scroll, so a covered label on a tab page was only listed as not checked.
 
 ## Schedule
 
@@ -152,6 +156,7 @@ Known gaps:
 | 20 January | Text of a window under its own controls | Done on 26 December |
 | 20 January | The rest of the list as a sample for version 0.7.3, the letters of GDI+ text | Done on 26 December |
 | 20 January | A sample of programs with an installer for version 0.7.4, texts that get worse | Done on 26 December |
+| 20 January | A sample of Chinese and Japanese programs for version 0.7.5, fonts that a program brings along | Done on 26 December |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -614,13 +619,42 @@ Japanese text, and almost no program in the earlier samples had any.
    - 37: those about a text with a line that starts inside a word, or between two Chinese or Japanese letters.
    - 38: those that give the number at 100% too.
 
+### The result
+
+All 766 packages were read. 229 programs came with one of the toolkits that are left out, 149 belong to neither group, 63
+are not DPI aware, 22 ask for administrator rights, 11 do not have the words, 7 draw with OpenGL or Direct3D, and 4 had
+a name that was there before. 156 packages had no program with windows, 51 were too big, 29 could not be unpacked and one
+could not be downloaded. Both groups got full: 35 programs, 12 of them 32-bit.
+
+- 23 drew text that can be checked, 807 texts in their first windows at both scales together. About two thirds of what they
+  drew has Chinese or Japanese letters. Nine opened no window. One started itself a second time and ended, one opened a
+  window only on its first start, and one showed a window without text that can be seen. Two had an element with the name
+  to press.
+- 13 reports in seven programs, none of them there at 100%. All are real.
+- One comes from decision 37. It is the first in a program that was new to the rule: a label breaks its Chinese text
+  between two letters at 150%, needs two more lines, and the last one is cut off by the edge of the window.
+- None comes from decisions 34, 35, 36 or 38. One program draws with GDI+, 52 texts at both scales together.
+- The probe broke that program. It has its own font, and after a few texts it showed an error, and red crosses in place
+  of many of its controls. Without rsScaled it does not (decision 39). The report itself had nothing wrong in it, and only the
+  picture gave it away. The Windows Forms samples have such a font now, and with version 0.7.5 they end by themselves.
+  With the correction the program shows everything, and 46 texts per scale are checked instead of 30.
+- I also started the nine programs without a window on their own, without rsScaled. Eight show no window there either. The
+  ninth does, and it has one under the corrected version too, with 38 texts at 150%. I did not look for the reason.
+
+A twelfth run damaged the first ten programs with five texts or more, still with version 0.7.5. One had nothing that
+could be damaged. In the others 72 of 73 were found, five cases were harmless, one label was listed as not checked, and
+one was put back by its program. The miss was a label on a tab page that lay under a field (decision 40). With the new
+rule it is found. The core test has such a label, and the old rule misses it. The saved snapshots of all runs have 99 pairs
+with a caption that nobody saw being drawn. The new rule changes one of them, and that is the damaged label.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
    the action after a change in the settings, and that is for the owner to decide.
-2. Decision 34 gave no report in the sixth and seventh sample, and decision 37 none in the seventh, so neither
-   has shown a problem in a program that was new to it. The lists of the third, fifth and seventh sample are used up. The
-   next one needs another list, and programs in Chinese or Japanese would be the best test for decision 37.
+2. Decision 34 gave no report in the sixth, seventh and eighth sample, so it has not shown a problem in a program that
+   was new to it. The lists of the third, fifth and seventh sample are used up. The eighth has seven programs left.
+3. The probe should notice when it breaks a program. A dialog with an error that comes only while rsScaled looks is
+   easy to overlook.
 
 ## Limits to state in the README
 
