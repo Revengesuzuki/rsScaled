@@ -198,6 +198,24 @@ LRESULT CALLBACK linesProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
     return 0;
 }
 
+// Stands for a program that breaks when somebody looks at it closely.
+bool watched() { return GetModuleHandleW(L"rsscaled-probe.dll") || GetModuleHandleW(L"rsscaled-probe32.dll"); }
+
+bool g_crossed = false;     // the argument "cross"
+
+// Draws like a control of Windows Forms after an exception: a red cross in a red frame, and nothing says why.
+void drawCross(HDC dc, const RECT& r)
+{
+    const HGDIOBJ pen = SelectObject(dc, CreatePen(PS_SOLID, 2, RGB(255, 0, 0)));
+    SelectObject(dc, GetStockObject(WHITE_BRUSH));
+    Rectangle(dc, r.left, r.top, r.right, r.bottom);
+    MoveToEx(dc, r.left, r.top, nullptr);
+    LineTo(dc, r.right, r.bottom);
+    MoveToEx(dc, r.left, r.bottom, nullptr);
+    LineTo(dc, r.right, r.top);
+    DeleteObject(SelectObject(dc, pen));
+}
+
 LRESULT CALLBACK markProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
 {
     if (message != WM_PAINT)
@@ -208,7 +226,9 @@ LRESULT CALLBACK markProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
     const int n = GetWindowTextW(w, text, 64);
     RECT r;
     GetClientRect(w, &r);
-    {
+    if (g_crossed)
+        drawCross(dc, r);
+    else {
         Gdiplus::Graphics graphics(dc);
         const Gdiplus::Font font(dc, g_font);
         const Gdiplus::SolidBrush black(Gdiplus::Color(0, 0, 0));
@@ -342,9 +362,6 @@ void openWide(HWND owner)
     ShowWindow(window, SW_SHOW);
 }
 
-// Stands for a program that breaks when somebody looks at it closely.
-bool watched() { return GetModuleHandleW(L"rsscaled-probe.dll") || GetModuleHandleW(L"rsscaled-probe32.dll"); }
-
 LRESULT CALLBACK windowProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
 {
     if (message == WM_TIMER && KillTimer(w, wParam))
@@ -360,13 +377,14 @@ LRESULT CALLBACK windowProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
 
 } // namespace
 
-// Arguments, one at a time: "error" shows a message while rsScaled looks, "end" ends then, "less" opens a second window
-// only when nobody looks, and "once=FILE" opens one only as long as FILE is not there, like a greeting on the first start.
+// Arguments, one at a time: "error" shows a message while rsScaled looks, "end" ends then, "cross" draws one control wrong
+// then, "less" opens a second window only when nobody looks, and "once=FILE" opens one only as long as FILE is not there, like a greeting on the first start.
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR line, int)
 {
     const std::wstring_view argument = line;
     if (argument == L"end" && watched())
         return 7;
+    g_crossed = argument == L"cross" && watched();
     g_instance = instance;
     InitCommonControls();
     const Gdiplus::GdiplusStartupInput input;

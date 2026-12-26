@@ -27,8 +27,24 @@ class OwnFont : Control
     }
 }
 
+// Fails to draw itself while rsScaled looks. The program says nothing about it, and Windows Forms leaves a red cross.
+class Breaks : Control
+{
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr GetModuleHandle(string name);
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if (SampleForm.Cross && (GetModuleHandle("rsscaled-probe.dll") != IntPtr.Zero || GetModuleHandle("rsscaled-probe32.dll") != IntPtr.Zero))
+            throw new InvalidOperationException();
+        TextRenderer.DrawText(e.Graphics, Text, Font, Point.Empty, ForeColor);
+    }
+}
+
 class SampleForm : Form
 {
+    public static bool Cross;
+
     static T Put<T>(Control parent, T control, string text, int x, int y, int w, int h) where T : Control
     {
         control.Text = text;
@@ -67,6 +83,8 @@ class SampleForm : Form
 
         // Correct in both. If looking at the program harms its font, it ends with an exception.
         Put(this, new OwnFont(), "Next run: 20:00", 490, 130, 130, 20);
+
+        Put(this, new Breaks(), "One disk is full", 490, 160, 130, 20);
 
         TabControl tabs = Put(this, new TabControl(), "", 16, 140, 300, 100);
         TabPage first = new TabPage("Files"), second = new TabPage("Schedule");
@@ -114,9 +132,11 @@ class SampleForm : Form
 #endif
 
     [STAThread]
-    static void Main()
+    static void Main(string[] arguments)
     {
-        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+        Cross = arguments.Length == 1 && arguments[0] == "cross";
+        Application.SetUnhandledExceptionMode(Cross ? UnhandledExceptionMode.CatchException : UnhandledExceptionMode.ThrowException);
+        Application.ThreadException += delegate { };
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         Application.Run(new SampleForm());
