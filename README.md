@@ -59,12 +59,15 @@ The program and everything it started are closed at the end, so do not run rsSca
 It loads a DLL into the program and changes how a few Windows functions behave there. Virus scanners may dislike that.
 
 A program can also break because of the DLL. So rsScaled starts it once more without it, presses the same names, and
-compares the titles of the windows. If a window is there only with the DLL or only without it, two more starts have to
-show the same before the report says so:
+compares the windows, their titles and how they look. If a window is there only with the DLL or only without it, or a part
+of it looks different, four more starts have to show the same before the report says so:
 
 ```
 warning: the window "Printer error" is there only while rsScaled looks at the program
+warning: the control "Toner is new" in the window "Printer settings" looks different while rsScaled looks at the program, see disturbed-1.png
 ```
+
+At a fake scale the look is compared only if your display is set to 100%.
 
 ## In a workflow
 
@@ -82,7 +85,8 @@ The job has to run on `windows-latest`. The action builds rsScaled, sets the scr
 display scale, and puts everything back at the end. At that size the runner offers 100% to 175%. I have not tried more.
 
 `press` names buttons, tabs or menu items to press one after the other, and the windows are checked again after each
-one. The step fails when something is found. The report and the pictures are kept as an artifact. More inputs are
+one. The step fails when something is found or could not be
+checked. The report and the pictures are kept as an artifact. More inputs are
 described in [action.yml](action.yml). So far the action has only run inside this repository.
 
 ## Exit codes
@@ -91,7 +95,7 @@ described in [action.yml](action.yml). So far the action has only run inside thi
 | --- | --- |
 | 0 | Nothing found |
 | 1 | At least one problem |
-| 2 | Could not check: the program did not start or ended early, a window has no text that rsScaled can see, there is no element with a name given to `press`, or the program opens other windows without rsScaled |
+| 2 | Could not check: the program did not start or ended early, a window has no text that rsScaled can see, there is no element with a name given to `press`, the program opens other windows or looks different without rsScaled, or an option is wrong |
 
 `--json FILE` writes the report for other tools.
 
@@ -105,7 +109,7 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
 - Programs that are not DPI aware. Windows enlarges them like a picture, so nothing inside moves. Again only the
   window size is checked.
 - Programs that ask for administrator rights.
-- Programs that start themselves a second time and end. The report only says that they ended.
+- Programs that start themselves a second time and end. The report only says that they ended, with and without rsScaled.
 - Text in lists and trees, and the width of text in edit fields. They scroll, so text that is cut there is normal.
 - A picture that runs into the text of the same button.
 - Text that a window or a group box writes itself, when one of its own controls lies on it at 100% too, or when the
@@ -117,7 +121,8 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
   it can also miss one or two rows at the bottom.
 - The line under a letter that marks a shortcut key. It may be cut off while the letter is whole.
 - Windows that need more than pressing a named element to open.
-- A control that breaks because of rsScaled while the program shows no message about it. Only the picture shows that.
+- A control that breaks because of rsScaled without a message, if it is smaller than about 16 pixels, if it moves all the
+  time, or if the window has another size on every start. Only the picture shows that.
 
 A control that lies on the blank end of a line, or beside the lower part of a "p", hides nothing and is not reported.
 Where rsScaled cannot tell the places of the letters it still is: in bitmap fonts and in scripts that join their letters.
@@ -148,6 +153,10 @@ A program for Chinese or Japanese users brings its own font, and version 0.7.5 b
 error instead of their text. Version 0.7.6 leaves the font alone, and the same program shows all of its texts. Version
 0.8.0 would have said that something is wrong. It gave no such warning for the 27 programs in the last row that opened a
 window. In one of these it missed a label under a field, which version 0.8.1 reports.
+
+Since version 0.9.0 rsScaled also warns when a program only looks different without it. The first way I tried this gave
+wrong warnings in three of 47 programs, for a moving progress bar, a moving picture and a window that was not painted yet.
+The way it works now gave none in those three, and none in 32 programs from the fifth and sixth of these samples.
 
 The 67 wrong reports come from three programs. In one, version 0.5.0 took 28 labels for covered, because it did not know
 a window style that turns the order of painting around. In another it reported a progress text again for every number
@@ -199,7 +208,7 @@ What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Building it
 
-You need CMake 3.24 and Visual Studio 2022 or newer.
+You need Visual Studio 2026 and CMake 4.2 or newer. I have not tried older versions of Visual Studio.
 
 ```
 cmake -S . -B build
@@ -210,8 +219,8 @@ ctest --test-dir build -C Release
 The programs are in `build/bin`, together with samples that have planted bugs. `tests/samples.ps1` checks that each of
 those bugs is found and that the clean samples stay clean.
 
-MinGW-w64 works too. The part for 32-bit programs is then a second build with the 32-bit compiler and
-`-DRSSCALED_BIN` set to the `bin` folder of the first one.
+MinGW-w64 works too, I use it with CMake 3.28. The part for 32-bit programs is then a second build with the 32-bit
+compiler and `-DRSSCALED_BIN` set to the `bin` folder of the first one.
 
 ## License
 

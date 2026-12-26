@@ -139,10 +139,18 @@ Known gaps:
 41. The program is started once more without the probe, takes the same steps, and has to open the same windows. They are
     compared by class and title, without the numbers in the title. The comparison is made where the program without the
     probe sees the same scale: at the last scale of a real run, and at 100% in a fake one. A difference counts only when a
-    second pair of starts has it too. It makes the result 2, and a problem still makes it 1.
+    second and a third pair of starts have it too, with two and three times as long for the windows to settle. It makes the
+    result 2, and a problem still makes it 1.
 42. Decision 34 leaves out windows that scroll, because a text under a control may come out when somebody scrolls. That is
     not so for a window that had no scroll bars at 100% and got them because it no longer fits the screen. It moves its
     texts and its controls together. For such a window only the rule for text under its own controls is applied.
+43. In the same starts the pictures of the windows are compared, pixel by pixel and without the frame. Each window is
+    photographed four times with uneven pauses, and up to three times more until two in a row are the same. Pixels that
+    were not the same in all of these pictures are left out. A pixel is different when it is the same in all starts with
+    the probe, the same in all without it, and not the same in both. A quarter of the pixels in squares of 8x8 has to be
+    different, in more than one column of squares, because a cursor is a narrow line. Windows of another size, or in
+    front in one start and not in the other, are not compared. In a fake run it needs a display at 100%, because the
+    program without the probe sees the real scale.
 
 ## Schedule
 
@@ -165,6 +173,7 @@ Known gaps:
 | 20 January | A sample of programs with an installer for version 0.7.4, texts that get worse | Done on 26 December |
 | 20 January | A sample of Chinese and Japanese programs for version 0.7.5, fonts that a program brings along | Done on 26 December |
 | 20 January | A warning when the probe breaks a program, a sample of Delphi and Lazarus programs for version 0.8.0 | Done on 26 December |
+| 20 January | A warning when a control breaks without a message | Done on 26 December |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -669,7 +678,8 @@ listed two windows instead of one, and nothing else gave it away. Decision 41 ca
 - With the start at 100%, which is the first one, 12 more programs opened other windows than later. Most of these are
   greetings, licenses and lists of changes that a program shows only once. That is why a second pair of starts has to
   agree.
-- A control can also break without a message. Then the windows are the same, and only the picture shows it.
+- A control can also break without a message. Then the windows are the same, and only the picture shows it. See
+  "Comparing pictures: the trial".
 
 ## Ninth sample: the rule
 
@@ -724,6 +734,67 @@ one archive had an installer in it, and one was left out by hand. Eleven of the 
 A run with version 0.8.0 damaged the first ten programs with five texts or more. Six had nothing that could be damaged.
 In the others all four cases that hid something were found, one was harmless, and 25 were put back by the program at once.
 Windows from Lazarus arrange their controls again after every change, so this run says little.
+
+## Comparing pictures: the trial
+
+Written on 26 December 2026 before any of these pictures was taken. The question is whether rsScaled can see that a
+control breaks without a message, by comparing the pictures of the same window with and without the probe at the same scale.
+
+1. The samples can now draw one control as a red cross while the probe is inside. Version 0.8.1 says "nothing found"
+   about both.
+2. Every program is started four times at 150%, in turns with and without the probe. The pictures of all its windows are
+   kept, also after pressing the same name as in its earlier run.
+3. The programs of the ninth sample are for finding the rule and its limits. The programs of the seventh and eighth sample
+   test it, and the rule does not change after I have seen them.
+4. A warning is wrong if the program is not broken. A window that looks different on every start is no excuse.
+5. The program that version 0.7.5 broke, with the mistake put back, has to give a warning.
+6. If more than one program of the test gets a wrong warning, the comparison is not added, and the README keeps the limit.
+
+### The first result
+
+In the programs of the ninth sample the pictures with and without the probe were the same to the pixel, but for a few that
+change on every start. The largest difference that came twice was a cursor of 21 pixels. In both samples the red cross was
+found. So the rule was: squares of 8x8 pixels in which a quarter of the pixels is the same in both starts of a kind and
+different in the other kind, in more than one column of squares.
+
+47 of the 58 programs of the test opened a window, and three got a wrong warning. A progress bar runs from side to side, a cat
+moves its paws, and the picture of one window was taken before the program had painted its lowest rows. That is more than
+one, so this rule is not added.
+
+### The second trial
+
+Written on 26 December 2026 after the first result and before any program was run with the new rule.
+
+1. A picture now counts when two in a row, half a second apart, are the same. After six the pixels that still change are left
+   out. A difference has to come in three pairs of starts instead of two.
+2. The three programs with the wrong warnings run three times each. They must not get one.
+3. The test is the fifth and the sixth sample, 48 programs that had no part in this. The rest is as in points 4 to 6 above:
+   if more than one program gets a wrong warning, the comparison is not added.
+
+Two of the three programs were quiet in all three runs. The one with the progress bar got a warning in two of them, but not
+about its look: without the probe its title was already another one. Version 0.8.1 compares titles in the same way, so this
+is a wrong warning there too. Now the second and the third pair of starts wait two and three times as long for the windows
+to settle. The program runs three times again before the test.
+
+### The second result
+
+The program with the progress bar was quiet in all three runs. Of the 48 programs of the test 32 opened a window, and none
+got a warning, neither about its title nor about its look. So decision 43 is added.
+
+- The program that version 0.7.5 broke, with the mistake put back, gets the warning about its message, as before. The
+  picture of its main window is not compared, because the message is in front of it. In the first pictures 139,424 pixels
+  of that window were different, and none with the mistake taken out.
+- The samples have four new cases: the red cross in Win32, built for 64 and 32 bits, and in Windows Forms, and a program
+  that needs two seconds longer to start while the probe is inside. Version 0.8.1 says "nothing found" about the first
+  three and gives a wrong warning for the last one.
+- The full test on Windows then showed a mistake that no program of the trial had: a wrong warning for the clean sample. One
+  of its controls is drawn by a timer. Asking Windows for a picture erases the window, and the control stays empty until
+  the timer runs again. With pauses of half a second and a timer of 100 ms, the pictures of one start were always taken at
+  the same moment of it. Now there are at least four pictures with uneven pauses, and what differs between them is left
+  out. For the same pictures this rule can only give fewer warnings than the one of the trial, so I did not run the 48
+  programs again.
+- When nothing is different, the comparison costs about a second for each step in two of the starts. When something is, up to
+  four more starts follow.
 
 ## Next
 

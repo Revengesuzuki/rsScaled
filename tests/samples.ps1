@@ -59,19 +59,23 @@ foreach ($name in $expected.Keys | Sort-Object | ForEach-Object { $_, "${_}32" }
 $first = Join-Path ([IO.Path]::GetTempPath()) "rsscaled-first-$PID"
 $cases = @(
     @('sample-clean', 'error', 2, 'the window "Printer error" is there only while rsScaled looks at the program'),
+    @('sample-clean', 'cross', 2, 'the control "Toner is new" in the window "Printer settings" looks different while rsScaled looks at the program'),
+    @('forms-clean', 'cross', 2, 'the control "One disk is full" in the window "Backup settings" looks different while rsScaled looks at the program'),
     @('sample-clean', "once=$first", 0, ''))
 if ($Mode -eq 'fake') {
     $cases += @(
         @('sample-clean32', 'error', 2, 'the window "Printer error" is there only while rsScaled looks at the program'),
+        @('sample-clean32', 'cross', 2, 'the control "Toner is new" in the window "Printer settings" looks different while rsScaled looks at the program'),
+        @('sample-clean', 'late', 0, ''),
         @('sample-clean', 'less', 2, 'the window "More settings" is there only without rsScaled'),
         @('sample-clean', 'end', 2, 'the program ended by itself with code 7. Without rsScaled it opens a window'))
 }
 foreach ($case in $cases) {
     $name, $argument, $wantCode, $wantText = $case
-    $text = & "$Bin/rsscaled.exe" --mode $Mode --scales $Scale "$Bin/$name.exe" $argument 2>&1 | Out-String
+    $text = & "$Bin/rsscaled.exe" --mode $Mode --scales $Scale --settle 700 "$Bin/$name.exe" $argument 2>&1 | Out-String
     $code = $LASTEXITCODE
     $label = "$Mode $name $($argument -replace '=.*')"
-    if ($code -eq $wantCode -and $text.Contains($wantText) -and $text.Contains('warning:') -eq $wantText.StartsWith('the window')) {
+    if ($code -eq $wantCode -and $text.Contains($wantText) -and $text.Contains('warning:') -eq ($wantText -match '^the (window|control) ')) {
         "ok    $label"
     } else {
         $bad++
