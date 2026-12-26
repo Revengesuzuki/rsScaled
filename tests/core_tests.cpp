@@ -523,6 +523,12 @@ void looksDifferent()
     unknown.picture = {};
     for (const TopWindow& other : {behind, larger, unknown})
         CHECK(redrawn({{other}}, {{good}}).empty());
+    // A part that moves is not the same twice, even if the last pictures say so.
+    TopWindow moving = cross;
+    markRestless(moving.picture, {good.picture});
+    CHECK(moving.picture.at(60, 50) == restless && moving.picture.at(20, 50) == 0xF0F0F0);
+    CHECK(redrawn({{moving}, {moving}}, {{good}, {good}}).empty());
+    CHECK(redrawn({{good}, {good}}, {{moving}, {moving}}).empty());
     // The second of two windows with the same title
     CHECK(redrawn({{good, cross}}, {{good, good}}).size() == 1);
     CHECK(redrawn({{good, cross}}, {{good}}).empty());
