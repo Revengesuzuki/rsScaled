@@ -58,7 +58,7 @@ foreach ($case in $cases) {
         command = @($tool, '--mode', $Mode, '--scales', $Scale, '--settle', 700, "$Bin/$name.exe", $argument) }
 }
 
-# The look of a window is compared only when the same window is in front in every start. So a run that is about the look, or
+# The look of a window is compared only between starts in which the same window is in front. So a run that is about the look, or
 # has to show that nothing looks different, is alone on the screen. A real scale is the same for all, so nothing runs beside it.
 $run = {
     $program, $arguments = $_.command
