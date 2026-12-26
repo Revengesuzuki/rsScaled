@@ -382,12 +382,13 @@ seen programs that they were made with, or the saved snapshots of earlier runs.
    repository must not be in the lists of the earlier samples (Scoop Extras and all of winget) or in any earlier run,
    and counts once, with its highest version. That leaves 3,406. They are sorted by repository and shuffled by Python's
    `random` with the seed 20261228.
-2. Nobody checks this list the way winget is checked, so three kinds of packages are left out: those whose name or
-   description says that they are for attacking, cracking or cheating, those whose repository has fewer than 20 stars,
-   and those whose download does not have the hash in the list.
+2. Nobody checks this list the way winget is checked, so some packages are left out: those whose name or description
+   says that they are for attacking, cracking or cheating, those whose repository has fewer than 20 stars, and those
+   whose download does not have the hash in the list. While reading the programs, before the first run, I also left out
+   one that controls other computers and is known from attacks.
 3. The main program is the one that the package starts first, or the one whose name is closest to the name of the
-   repository. A program with the name of one from an earlier run is left out. The other conditions are those of "Third
-   sample: the rule", point 2.
+   repository. A program with the name of one from an earlier run, or of one that is already in this sample, is left
+   out. The other conditions are those of "Third sample: the rule", point 2.
 4. The groups are those of point 3 there: the first 20 of "GDI+" and the first 15 of "GDI". If the list ends before a
    group is full, the group stays smaller.
 5. The rest is as in points 4 to 6 there: real scale at 100%, 150% and 175%, the first window, and again after
