@@ -99,6 +99,8 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
 - Text in lists and trees, and the width of text in edit fields. They scroll, so text that is cut there is normal.
 - A picture that runs into the text of the same button.
 - Text that is scrolled out of a panel. The report lists it as not checked.
+- Buttons on which the program draws a picture itself. Their caption is only a name for screen readers, but rsScaled
+  cannot know that, so the report lists it as not checked. The same goes for a label that is used as a drawing area.
 - A single column of pixels at the left or right end of a text. That much is allowed for rounding.
 - The line under a letter that marks a shortcut key. It may be cut off while the letter is whole.
 - Windows that need more than pressing a named element to open.
