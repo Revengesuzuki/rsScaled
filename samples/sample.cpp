@@ -82,6 +82,9 @@ void fill(HWND w)
     // bug: this control has a fixed width as well. It draws into a bitmap now and then, without waiting for WM_PAINT.
     child(w, L"SamplePages", L"", 0, idPages, s(330), s(174), planted ? 112 : s(120), s(20));
 
+    // Correct in both: there is nothing to cut off from a blank. Status bars draw one into their empty parts.
+    child(w, L"SampleMargin", L" ", 0, 0, s(456), s(174), 14, 18);
+
     // Correct in both: the text ends where the control ends, and only the margin that the call asks for is beyond it.
     const HDC paper = GetDC(w);
     SelectObject(paper, g_font);
