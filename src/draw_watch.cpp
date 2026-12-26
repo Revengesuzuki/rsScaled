@@ -207,6 +207,8 @@ std::vector<RECT> lettersOf(HDC dc, const std::wstring& line, POINT at, LONG wid
 // Scripts without spaces, which are broken between any two letters.
 bool breaksAnywhere(wchar_t c) { return c >= 0x2E80 && !(c >= 0xD800 && c < 0xE000); }
 
+thread_local bool t_midWord = false;      // for the kept snapshot: a line starts inside a word
+
 // Finds out where DrawText starts new lines, by asking for the height of longer and shorter parts of the text.
 // Gives a box for each letter, or for a whole line where that is not possible.
 std::vector<RECT> linesOf(HDC dc, const std::wstring& text, const RECT& room, UINT flags, UINT align, DRAWTEXTPARAMS& params, const Margins& margins, const TEXTMETRICW& metrics)
@@ -244,6 +246,8 @@ std::vector<RECT> linesOf(HDC dc, const std::wstring& text, const RECT& room, UI
             at = word;
         if (at <= starts.back().at || at >= size)
             break;
+        if (!wcschr(L" \r\n", text[at - 1]))
+            t_midWord = true;
         starts.push_back({at, row});
     }
     std::vector<RECT> boxes;
@@ -488,7 +492,10 @@ void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const 
         d.flags |= DT_SINGLELINE;   // also when the call would have allowed more
         d.boxes = lettersOf(dc, withoutMarks(text, flags), {d.ink.left, d.ink.top}, d.ink.right - d.ink.left, metrics);
     } else if (text.size() < 1000) {
+        t_midWord = false;
         d.boxes = linesOf(dc, text, *room, (flags & ~leaveOut) | DT_CALCRECT, flags, p, margins, metrics);
+        if (t_midWord)
+            d.flags |= 0x20000000;      // no meaning in Windows, tells in a kept snapshot that a line starts inside a word
     }
     shrinkToLetters(dc, text, metrics, d.ink);
     // With this flag, which Windows Forms uses, a line below the first one is drawn only when there is room for all of it.
@@ -720,6 +727,7 @@ void notePlus(void* graphics, const wchar_t* s, int n, const void* font, const R
         d.flags |= DT_SINGLELINE;
     if (flags & noClip || (wide && high))
         d.flags |= DT_NOCLIP;
+    d.flags |= 0x40000000;      // no meaning in Windows, tells in a kept snapshot that GDI+ drew it
     d.flags |= 0x40000000;      // no meaning in Windows, tells in a kept snapshot that GDI+ drew it
     keep(std::move(d));
 }
