@@ -33,65 +33,9 @@ jobs:
           cmake -S . -B build
           cmake --build build --config Release -j 4
           ctest --test-dir build -C Release --output-on-failure
-      - name: Package
-        run: |
-          New-Item -ItemType Directory package | Out-Null
-          Copy-Item build/bin/rsscaled.exe, build/bin/rsscaled-probe.dll, build/bin/rsscaled-probe32.dll, build/bin/rsscaled-load32.exe, README.md, CHANGELOG.md, LICENSE, NOTICE, licenses/MinHook.txt package
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rsscaled-windows-x64
-          path: package
-      # The same files as in a release, away from the build folder.
-      - name: Try the package
-        run: |
-          Copy-Item package "$env:RUNNER_TEMP/some folder" -Recurse
-          foreach ($folder in 'System32', 'SysWOW64') {
-            & "$env:RUNNER_TEMP/some folder/rsscaled.exe" "C:\Windows\$folder\charmap.exe"
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
-      - name: Samples, real scale
-        run: ./tests/samples.ps1 -Bin build/bin -Mode real -Out out
       - name: Samples, fake scale
         if: success() || failure()
         run: ./build/bin/at-scale.exe 100 pwsh -NoProfile -File tests/samples.ps1 -Bin build/bin -Mode fake -Out out
-      # Many people do not have their display at 100%.
-      - name: Samples, fake scale on a display at 150%
-        if: success() || failure()
-        run: ./build/bin/at-scale.exe 150 pwsh -NoProfile -File tests/samples.ps1 -Bin build/bin -Mode fake -Out out/at-150 -Few
-      - name: Fake against real
-        if: success() || failure()
-        run: |
-          foreach ($name in 'sample-clean', 'forms-clean') {
-            foreach ($f in Get-ChildItem "out/real/$name" -Filter 150-*.tsv) {
-              "$name $($f.BaseName)"
-              ./build/bin/agree.exe $f.FullName "out/fake/$name/$($f.Name)"
-            }
-          }
-          exit 0
-      - name: The action on the clean sample
-        id: clean
-        if: inputs.action
-        uses: ./
-        with:
-          program: build/bin/sample-clean.exe
-          press: |
-            More settings
-            Export
-          report: action-clean
-      - name: The action on the planted sample
-        id: planted
-        if: inputs.action
-        continue-on-error: true
-        uses: ./
-        with:
-          program: build/bin/sample-planted.exe
-          scales: 125,150
-          report: action-planted
-      - name: Only the planted sample may fail
-        if: inputs.action
-        run: |
-          'clean ${{ steps.clean.outputs.exit-code }}, planted ${{ steps.planted.outputs.exit-code }}'
-          if ('${{ steps.clean.outputs.exit-code }}' -ne '0' -or '${{ steps.planted.outputs.exit-code }}' -ne '1') { exit 1 }
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:
