@@ -1,6 +1,8 @@
 # Runs the sample programs, each built for 64 and for 32 bits, and compares the result with the bugs that are planted in them.
 # samples.ps1 -Bin build\bin -Mode real -Out out
-param([string]$Bin, [string]$Mode = 'fake', [int]$Scale = 150, [string]$Out = 'out')
+# With -Few only what may depend on the scale of the display, for a fake run under at-scale.exe.
+#requires -Version 7
+param([string]$Bin, [string]$Mode = 'fake', [int]$Scale = 150, [string]$Out = 'out', [switch]$Few)
 
 $expected = @{
     'sample-clean'   = @()
@@ -18,70 +20,85 @@ $expected = @{
 $expected['sample-old-clean'] = $expected['sample-clean']
 $expected['sample-old-planted'] = $expected['sample-planted']
 $press = @{ sample = @('More settings', 'Export'); forms = @('Schedule') }
-$bad = 0
+$tool = "$Bin/rsscaled.exe"
+$runs = @()
+
 foreach ($name in $expected.Keys | Sort-Object | ForEach-Object { $_, "${_}32" }) {
     # The probe for 32 bits is the same in both modes, so two programs are enough for the slower one.
     if ($Mode -eq 'real' -and $name -like '*32' -and $name -notin 'sample-planted32', 'forms-planted32') { continue }
+    if ($Few -and $name -notin 'sample-clean', 'sample-planted') { continue }
     $folder = "$Out/$Mode/$name"
     New-Item -ItemType Directory -Force $folder | Out-Null
-    $arguments = @('--mode', $Mode, '--scales', $Scale, '--json', "$folder/report.json", '--pictures', $folder, '--keep', $folder)
+    $arguments = @($tool, '--mode', $Mode, '--scales', $Scale, '--settle', 700, '--json', "$folder/report.json", '--pictures', $folder, '--keep', $folder)
     foreach ($p in $press[$name.Split('-')[0]]) { $arguments += '--press', $p }
-    $text = & "$Bin/rsscaled.exe" @arguments "$Bin/$name.exe" 2>&1
-    $code = $LASTEXITCODE
-    $found = @()
-    if (Test-Path "$folder/report.json") {
-        $report = Get-Content "$folder/report.json" -Raw -Encoding utf8 | ConvertFrom-Json
-        $found = @($report.scales.states.problems | Where-Object { $_ } | ForEach-Object { "$($_.rule): $($_.text)" })
-        # What a clean sample has at 100% is wrong too.
-        if (-not $expected[$name -replace '32$']) {
-            $found += @($report.scales.states.alsoAt100 | Where-Object { $_ } | ForEach-Object { "at 100%, $($_.rule): $($_.text)" })
-        }
-        # A fake run has to reach every text of these programs.
-        $found += @($report.scales.states.notScaled | Where-Object { $_ } | ForEach-Object { "not scaled: $_" })
-        # Every label and button of these programs can be seen being drawn.
-        $found += @($report.scales.states.notSeen | Where-Object { $_ } | ForEach-Object { "not seen: $_" })
-    }
-    $want = $expected[$name -replace '32$']
-    $wantCode = if ($want.Count) { 1 } else { 0 }
-    $missing = @($want | Where-Object { $_ -notin $found })
-    $extra = @($found | Where-Object { $_ -notin $want })
-    if ($code -eq $wantCode -and !$missing -and !$extra) {
-        "ok    $Mode $name, $($found.Count) problems"
-    } else {
-        $bad++
-        "WRONG $Mode $name, exit code $code instead of $wantCode"
-        $missing | ForEach-Object { "      missed: $_" }
-        $extra | ForEach-Object { "      false alarm: $_" }
-        $text
-    }
+    $runs += @{ label = $name; folder = $folder; want = $expected[$name -replace '32$']; command = $arguments + "$Bin/$name.exe"
+        alone = $name -like '*clean*' }
 }
+
 # The clean sample behaves differently when it is watched, or only on its first start.
 $first = Join-Path ([IO.Path]::GetTempPath()) "rsscaled-first-$PID"
+$cross = 'the control "Toner is new" in the window "Printer settings" looks different while rsScaled looks at the program'
 $cases = @(
     @('sample-clean', 'error', 2, 'the window "Printer error" is there only while rsScaled looks at the program'),
-    @('sample-clean', 'cross', 2, 'the control "Toner is new" in the window "Printer settings" looks different while rsScaled looks at the program'),
+    @('sample-clean', 'cross', 2, $cross),
     @('forms-clean', 'cross', 2, 'the control "One disk is full" in the window "Backup settings" looks different while rsScaled looks at the program'),
     @('sample-clean', "once=$first", 0, ''))
 if ($Mode -eq 'fake') {
     $cases += @(
         @('sample-clean32', 'error', 2, 'the window "Printer error" is there only while rsScaled looks at the program'),
-        @('sample-clean32', 'cross', 2, 'the control "Toner is new" in the window "Printer settings" looks different while rsScaled looks at the program'),
+        @('sample-clean32', 'cross', 2, $cross),
         @('sample-clean', 'late', 0, ''),
         @('sample-clean', 'less', 2, 'the window "More settings" is there only without rsScaled'),
         @('sample-clean', 'end', 2, 'the program ended by itself with code 7. Without rsScaled it opens a window'))
 }
 foreach ($case in $cases) {
-    $name, $argument, $wantCode, $wantText = $case
-    $text = & "$Bin/rsscaled.exe" --mode $Mode --scales $Scale --settle 700 "$Bin/$name.exe" $argument 2>&1 | Out-String
-    $code = $LASTEXITCODE
-    $label = "$Mode $name $($argument -replace '=.*')"
-    if ($code -eq $wantCode -and $text.Contains($wantText) -and $text.Contains('warning:') -eq ($wantText -match '^the (window|control) ')) {
-        "ok    $label"
+    $name, $argument, $code, $text = $case
+    if ($Few -and "$name $argument" -ne 'sample-clean cross') { continue }
+    $runs += @{ label = "$name $($argument -replace '=.*')"; code = $code; text = $text; alone = $argument -eq 'cross'
+        command = @($tool, '--mode', $Mode, '--scales', $Scale, '--settle', 700, "$Bin/$name.exe", $argument) }
+}
+
+# The look of a window is compared only when the same window is in front in every start. So a run that is about the look, or
+# has to show that nothing looks different, is alone on the screen. A real scale is the same for all, so nothing runs beside it.
+$run = {
+    $program, $arguments = $_.command
+    $_.output = & $program @arguments 2>&1 | Out-String
+    $_.exit = $LASTEXITCODE
+}
+$together = @($runs | Where-Object { $Mode -eq 'fake' -and -not $_.alone })
+$together | ForEach-Object -ThrottleLimit 3 -Parallel $run
+$runs | Where-Object { $_ -notin $together } | ForEach-Object $run
+Remove-Item $first -ErrorAction Ignore
+
+$bad = 0
+foreach ($r in $runs) {
+    if ($r.folder) {
+        $found = @()
+        if (Test-Path "$($r.folder)/report.json") {
+            $states = (Get-Content "$($r.folder)/report.json" -Raw -Encoding utf8 | ConvertFrom-Json).scales.states
+            $found = @($states.problems | Where-Object { $_ } | ForEach-Object { "$($_.rule): $($_.text)" })
+            # What a clean sample has at 100% is wrong too.
+            if (-not $r.want) { $found += @($states.alsoAt100 | Where-Object { $_ } | ForEach-Object { "at 100%, $($_.rule): $($_.text)" }) }
+            # A fake run has to reach every text of these programs.
+            $found += @($states.notScaled | Where-Object { $_ } | ForEach-Object { "not scaled: $_" })
+            # Every label and button of these programs can be seen being drawn.
+            $found += @($states.notSeen | Where-Object { $_ } | ForEach-Object { "not seen: $_" })
+        }
+        $r.code = [int]($r.want.Count -gt 0)
+        $wrong = @($r.want | Where-Object { $_ -notin $found } | ForEach-Object { "missed: $_" }) + @($found | Where-Object { $_ -notin $r.want } | ForEach-Object { "false alarm: $_" })
+        $about = ", $($found.Count) problems"
+    } else {
+        $about = ''
+        $wrong = @(if (-not $r.output.Contains($r.text)) { "missed: $($r.text)" }
+            if ($r.output.Contains('warning:') -ne ($r.text -match '^the (window|control) ')) { 'the warnings' })
+    }
+    if ($r.exit -eq $r.code -and !$wrong) {
+        "ok    $Mode $($r.label)$about"
     } else {
         $bad++
-        "WRONG $label, exit code $code"
-        $text
+        "WRONG $Mode $($r.label), exit code $($r.exit) instead of $($r.code)"
+        $wrong | ForEach-Object { "      $_" }
+        $r.output
     }
 }
-Remove-Item $first -ErrorAction Ignore
 exit [int]($bad -gt 0)

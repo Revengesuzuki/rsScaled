@@ -7,6 +7,8 @@
 
 #include <cstdio>
 #include <process.h>
+#include <string>
+#include <vector>
 
 int wmain(int argc, wchar_t** argv)
 {
@@ -20,5 +22,13 @@ int wmain(int argc, wchar_t** argv)
         std::fprintf(stderr, "at-scale: %s\n", problem.c_str());
         return 2;
     }
-    return static_cast<int>(_wspawnvp(_P_WAIT, argv[2], argv + 2));
+    // The call puts the arguments together again without quotes.
+    std::vector<std::wstring> quoted;
+    for (int i = 2; i < argc; ++i)
+        quoted.push_back(wcschr(argv[i], L' ') ? L'"' + std::wstring(argv[i]) + L'"' : argv[i]);
+    std::vector<const wchar_t*> arguments;
+    for (const std::wstring& a : quoted)
+        arguments.push_back(a.c_str());
+    arguments.push_back(nullptr);
+    return static_cast<int>(_wspawnvp(_P_WAIT, argv[2], arguments.data()));
 }
