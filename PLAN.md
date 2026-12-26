@@ -598,13 +598,17 @@ Japanese text, and almost no program in the earlier samples had any.
    SHA-256 hash a65de4ef2643d607caa60f4db93754c2581164ec81bd39f216529f6ac8cbce51.
 2. Nothing is run at this point. The main program is found as in "Seventh sample: the rule", point 2, and has to meet the
    same conditions. In addition it has to contain at least three of ten words that menus use in Chinese or Japanese, such
-   as 设置 or キャンセル, in UTF-16 or UTF-8.
+   as 设置 or キャンセル, in UTF-16 or UTF-8. While reading the programs, before the first run, I left out two that fit
+   the words of point 1 although they do not use them: one aims in games, and one starts programs past the question of
+   Windows for administrator rights.
 3. The groups are those of "Third sample: the rule", point 3: the first 20 of "GDI+" and the first 15 of "GDI". If the
    list ends before a group is full, the group stays smaller.
 4. NSIS and MSI packages are unpacked and not installed. Inno Setup installs without questions. The others run from
    their folder. The region of the Windows user is set to China first, because some programs choose their language by it.
    The language of Windows stays English.
-5. The rest is as in points 5, 7 and 8 of the seventh sample. The seeds for the damage are 1001 to 1010.
+5. The rest is as in points 5, 7 and 8 of the seventh sample. The name to press is the first of 设置, 选项, 首选项, 关于,
+   設定, 選項, オプション and バージョン情報 that is a text in the program, and only if none is, one of the English names. The
+   seeds for the damage are 1001 to 1010.
 6. The result also says which reports come from decisions 34 to 38. For 34 to 36 it works as in point 6 there. The probe
    marks the texts for 35 and 37 in the saved snapshot, and does nothing else that version 0.7.5 does not do.
    - 37: those about a text with a line that starts inside a word, or between two Chinese or Japanese letters.
