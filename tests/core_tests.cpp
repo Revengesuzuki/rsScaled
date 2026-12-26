@@ -106,6 +106,12 @@ void cutText()
     row.label(2, "Name", {10, 10, 110, 25}, 50);
     CHECK(row.only(Rule::cutText));
     CHECK(row.problems()[0].message == "1 of 16 px are cut off at the bottom");
+    // With DT_EDITCONTROL Windows draws a further line only when all of it fits. The probe counts the whole line then.
+    Scene line;
+    line.add(2, "Button", "two lines", {10, 10, 90, 41});
+    line.draw(2, "two lines", {0, 0, 80, 31}, {4, 3, 60, 32}, 0x2010);
+    CHECK(line.only(Rule::cutText));
+    CHECK(line.problems()[0].message == "1 of 29 px do not fit at the bottom, and Windows leaves out the whole line");
     Scene column;
     column.label(2, "Name", {10, 10, 59, 26}, 50);
     CHECK(column.clean());
