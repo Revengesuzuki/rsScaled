@@ -1,7 +1,31 @@
 // The Windows Forms counterpart of sample.cpp. Written for the C# 5 compiler that comes with Windows.
 using System;
 using System.Drawing;
+using System.Drawing.Text;
+using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
+
+// Draws with a font that only this program knows, as programs do that bring their own.
+class OwnFont : Control
+{
+    readonly PrivateFontCollection fonts = new PrivateFontCollection();
+
+    public OwnFont()
+    {
+        byte[] file = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf"));
+        IntPtr memory = Marshal.AllocCoTaskMem(file.Length);
+        Marshal.Copy(file, 0, memory, file.Length);
+        fonts.AddMemoryFont(memory, file.Length);
+        Font = new Font(fonts.Families[0], 9f);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        for (int i = 0; i < 5; ++i)
+            e.Graphics.DrawString(Text, Font, Brushes.Black, 0, 0);
+    }
+}
 
 class SampleForm : Form
 {
@@ -40,6 +64,9 @@ class SampleForm : Form
         // Drawn with GDI+. bug: anchored by a width in pixels, see OnLoad
         size = Put(this, new Label(), "Free space: 212 GB", 340, 84, 130, 20);
         size.UseCompatibleTextRendering = true;
+
+        // Correct in both. If looking at the program harms its font, it ends with an exception.
+        Put(this, new OwnFont(), "Next run: 20:00", 340, 112, 130, 20);
 
         TabControl tabs = Put(this, new TabControl(), "", 16, 140, 300, 100);
         TabPage first = new TabPage("Files"), second = new TabPage("Schedule");
@@ -89,6 +116,7 @@ class SampleForm : Form
     [STAThread]
     static void Main()
     {
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         Application.Run(new SampleForm());
