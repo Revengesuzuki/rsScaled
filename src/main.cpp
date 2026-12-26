@@ -182,16 +182,10 @@ void compareAlone(const Options& o, const std::vector<Shot>& shots, Report& repo
         add(alone, without, itself);
         bool same = true, unsure = false;
         for (std::size_t i = 0; i < with.size() && i < without.size(); ++i)
-            for (const auto* kind : {elsewhere && i < drawn.size() ? &drawn[i] : &with[i], &without[i]})
-                for (const TopWindow& w : kind->back())
-                    std::printf("W pair %d step %d %s front %d size %dx%d inside %d,%d %dx%d picture %d\n", pair, static_cast<int>(i), kind == &without[i] ? "alone" : "probe",
-                        w.active, w.frame.width(), w.frame.height(), w.inside.left, w.inside.top, w.inside.width(), w.inside.height(), !w.picture.empty());
-        for (std::size_t i = 0; i < with.size() && i < without.size(); ++i)
             same &= apart(with[i], without[i]).empty();
         const Starts& pictures = elsewhere ? drawn : with;
         for (std::size_t i = 0; i < pictures.size() && i < without.size(); ++i)
             for (const Look& look : looks(pictures[i], without[i])) {
-                std::printf("L pair %d step %d starts %d where %dx%d\n", pair, static_cast<int>(i), look.starts, look.where.width(), look.where.height());
                 same &= look.starts && look.where.empty();
                 unsure |= !look.where.empty() && look.starts < enough;
             }
