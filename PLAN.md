@@ -740,6 +740,27 @@ control breaks without a message, by comparing the pictures of the same window w
 5. The program that version 0.7.5 broke, with the mistake put back, has to give a warning.
 6. If more than one program of the test gets a wrong warning, the comparison is not added, and the README keeps the limit.
 
+### The first result
+
+In the programs of the ninth sample the pictures with and without the probe were the same to the pixel, but for a few that
+change on every start. The largest difference that came twice was a cursor of 21 pixels. In both samples the red cross was
+found. So the rule was: squares of 8x8 pixels in which a quarter of the pixels is the same in both starts of a kind and
+different in the other kind, in more than one column of squares.
+
+47 of the 58 programs of the test opened a window, and three got a wrong warning. A progress bar runs from side to side, a cat
+moves its paws, and the picture of one window was taken before the program had painted its lowest rows. That is more than
+one, so this rule is not added.
+
+### The second trial
+
+Written on 26 December 2026 after the first result and before any program was run with the new rule.
+
+1. A picture now counts when two in a row, half a second apart, are the same. After six the pixels that still change are left
+   out. A difference has to come in three pairs of starts instead of two.
+2. The three programs with the wrong warnings run three times each. They must not get one.
+3. The test is the fifth and the sixth sample, 48 programs that had no part in this. The rest is as in points 4 to 6 above:
+   if more than one program gets a wrong warning, the comparison is not added.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
