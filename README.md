@@ -58,6 +58,8 @@ report calls a fake scale. This does not reach everything:
   window can be up to 27 px higher than it would really be at 150%, and a scroll bar leaves 9 px more beside it. So something
   that just reaches the edge may be missed. On a display at 150% one of my sample windows was 38 px too wide.
 - In a program without visual styles the boxes of check boxes keep their size too.
+- The old default font of Windows, `DEFAULT_GUI_FONT`, grows at every fake scale. In a program that is per-monitor aware
+  Windows leaves it as it is for 100% when the scale of the display changes, as in a workflow.
 - Other texts that did not grow are listed as not checked.
 
 I compared fake and real scales in 18 programs at 150%. All but one of the texts that grew had the same size in both.

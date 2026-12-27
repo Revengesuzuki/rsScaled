@@ -1,5 +1,11 @@
 # Changes
 
+## 0.9.6, 27 December 2026
+
+- At a fake 150% the font that Windows Forms uses by itself was 17 px high instead of 16. A form that takes its size from
+  that font was 1029 px wide instead of 928, and text could be reported as cut off although it fits at the real scale. The
+  same goes for every program that asks Windows for `DEFAULT_GUI_FONT`.
+
 ## 0.9.5, 27 December 2026
 
 - At a fake scale the box of a check box or an option kept its size, so the text beside it had more room than at a real

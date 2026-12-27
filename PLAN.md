@@ -185,6 +185,7 @@ Known gaps:
 | 20 January | The same on a display that is not at 100%, a shorter test on Windows | Done on 26 December |
 | 20 January | Read all of the code, change it on purpose, tests for what nobody noticed | Done on 26 December |
 | 20 January | Tests for the two parts of the probe, a shorter test on Windows | Done on 27 December |
+| 20 January | Sizes of all common controls at a fake scale, 32-bit programs, the default font of Windows Forms | Done on 27 December |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -979,7 +980,7 @@ the frame agree within 2 px. All texts that grew have the same size in both runs
 - One finding came up only at the real scale: a field lay on a text by 24 px. The form is as large as the screen, and its
   right part starts 33 px further to the left there, where frame and scroll bars take more room.
 - The window of a .NET program is 1029 px wide instead of 928, and so is everything in it that fills it. Version 0.9.1 had
-  the same difference. Its texts agree and neither run has a finding. I do not know why yet.
+  the same difference. Its texts agree and neither run has a finding. The reason is in the next section.
 
 The README. I took the package of version 0.9.4 into an empty folder and gave it the commands of the README, with the samples
 renamed to `settings.exe`: 64 and 32 bits, two scales, pictures, names to press, JSON, `--strict`, a name that is not there,
@@ -988,13 +989,51 @@ scale. The exit codes, the warnings and the names of the pictures are as describ
 Studio 2026 and CMake 4.5. Only the size of the screen was wrong when the program did not start. The workflow example with
 `@main` was not part of this.
 
+## The font that Windows Forms has by itself
+
+The form with 1029 px takes its size from its font (`AutoScaleMode.Font`) and names none, so .NET asks Windows for
+`DEFAULT_GUI_FONT`. The probe multiplied the 11 px of that font by 1.5, which gives 17 with rounding. Windows takes 8 points
+at every scale, and 8 points are 16 px at 150%. The letters of one are 9 px wide on average, those of the other 10. The form
+grew by 10/6 instead of 9/6.
+
+A small form of my own with the same settings gave the same two numbers. Version 0.9.5, version 0.9.6 and the real scale:
+
+| | 125% | 150% | 175% |
+|---|---|---|---|
+| Width of the form, 620 px at 100% | 823, 823, 823 | 1029, 928, 928 | 1131, 1131, 1131 |
+| Its label, 96 px at 100% | 121, 121, 121 | 153, 144, 144 | 175, 175, 175 |
+
+The program from the list has the real size at all three scales too. The clean sample has a label now with this font and room
+for exactly 8 points. Version 0.9.5 calls it cut off at a fake 150%, by 19 of 409 px on Windows.
+
+I asked for all seven fonts of `GetStockObject` at four real scales and with every kind of DPI awareness:
+
+- Only `DEFAULT_GUI_FONT` changes: 11, 13, 16 and 19 px at 100%, 125%, 150% and 175%. The other six keep their size.
+- It changes only for a thread that is system aware. One that is not aware always gets 11 px, and the probe starts from
+  that now, so the scale of the display no longer matters.
+- One that is per-monitor aware gets 11 px at all four scales. The runner changes the scale without signing in again, and I
+  believe that Windows made this font when somebody signed in. Then it has 16 px for people who sign in at 150%. I cannot
+  try that on a runner, so the probe goes on giving such a program the larger one.
+
+Tests for the changes of version 0.9.5. I changed its new lines one after the other, in Wine and on Windows:
+
+- 26 of 32 changes to the part that tells the common controls from the program stayed unnoticed. `fake_tests.cpp` has a
+  library with the name of the common controls now, which asks for sizes at a scale it names, and code that belongs to no
+  file, as .NET makes it. Seven are left, and none of them changes an answer.
+- `sizes.exe` notices when `OpenThemeData` is not replaced, and `fake_tests.cpp` compares the box of a check box with the theme.
+- No test notices when the probe stops giving the common controls their font after they were created. They ask for it
+  themselves now, at the scale that the probe answers. I left that part in for versions of Windows that I cannot try.
+
+The example of the README with `uses: Revengesuzuki/rsScaled@main` ran in a workflow of this repository. The clean sample, at
+125% and 150% and with two names to press, gave exit code 0. The planted one gave 1 and a failed step. Both left a report.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
    the action after a change in the settings, and that is for the owner to decide.
 2. Decision 34 gave no report in four samples. The one problem of its kind in them needed decision 42. Another list is
    not worth the runs for this. The list of the ninth sample has 72 repositories that were not asked for.
-3. Find out why the window of one .NET program is 101 px wider at a fake 150%.
+3. Compare fake and real scales in programs made with a .NET that is newer than .NET Framework. It has another default font.
 
 ## Limits to state in the README
 
