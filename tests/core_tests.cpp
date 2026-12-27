@@ -451,6 +451,24 @@ void unscaled()
     menu.draw(1, "&File", {6, -20, 30, -4}, {6, -18, 30, -6});
     CHECK(dropUnscaled(small.s, menu.s).empty());
     CHECK(menu.s.drawn.empty());
+
+    // Some programs draw their menu bar themselves, in letters that follow a fake scale. The bar does not, so the
+    // rectangle of the text reaches into the window.
+    Scene bar;
+    bar.draw(1, "&File", {7, -23, 33, 2}, {8, -17, 33, -3});
+    CHECK(bar.clean());
+    bar.s.drawn[0].ink.bottom = 1;
+    CHECK(bar.only(Rule::cutText));
+    Scene control;                                      // in a control there is no menu
+    control.add(2, "Static", "", {100, 100, 200, 120}, 1);
+    control.draw(2, "Name", {0, -20, 50, 2}, {0, -18, 40, -3});
+    CHECK(control.only(Rule::cutText));
+    Scene before;                                       // a text of the window that has moved out of it
+    before.draw(1, "Name", {0, 0, 50, 20}, {0, 2, 40, 15});
+    bar.s.drawn = before.s.drawn;
+    bar.s.drawn[0].room = {0, -20, 50, 2};
+    bar.s.drawn[0].ink = {0, -18, 40, -3};
+    CHECK(findProblems(bar.s, &before.s).size() == 1);
 }
 
 void keys()

@@ -118,13 +118,11 @@ void workArea(const Work& before)
         CHECK(EqualRect(&got, &want));
     }
     // The caption is above the room inside, the borders are outside of the screen.
-    const auto more = [](int index) { return GetSystemMetricsForDpi(index, g_fake) - GetSystemMetricsForDpi(index, g_real); };
-    const RECT &then = before.room[0], &now = after.room[0];
-    const int width = (now.right - now.left) - (then.right - then.left), height = (now.bottom - now.top) - (then.bottom - then.top);
-    CHECK(after.client[0] - before.client[0] == width);
-    CHECK(after.client[1] - before.client[1] == height - more(SM_CYCAPTION));
-    CHECK(after.maximized[0] - before.maximized[0] == width + 2 * (more(SM_CXSIZEFRAME) + more(SM_CXPADDEDBORDER)));
-    CHECK(after.maximized[1] - before.maximized[1] == height + 2 * (more(SM_CYSIZEFRAME) + more(SM_CXPADDEDBORDER)));
+    const auto part = [](int index) { return GetSystemMetricsForDpi(index, g_fake); };
+    const int width = after.room[0].right - after.room[0].left, height = after.room[0].bottom - after.room[0].top;
+    CHECK(after.client[0] == width && after.client[1] == height - part(SM_CYCAPTION));
+    CHECK(after.maximized[0] == width + 2 * (part(SM_CXSIZEFRAME) + part(SM_CXPADDEDBORDER)));
+    CHECK(after.maximized[1] == height + 2 * (part(SM_CYSIZEFRAME) + part(SM_CXPADDEDBORDER)));
 
     MONITORINFO wrong{};        // Windows refuses this size, and nothing may be written
     wrong.cbSize = 12;
@@ -603,7 +601,7 @@ int main(int argc, char** argv)
     CHECK(GetStockObject(WHITE_BRUSH) == brush);
     // Windows lets a program delete a font like this one, and keeps it.
     CHECK(DeleteObject(GetStockObject(DEFAULT_GUI_FONT)) && heightOf(GetStockObject(DEFAULT_GUI_FONT)) == after.gui);
-    const HFONT ordinary = CreateFontIndirectW(&before.metrics.lfMenuFont);
+    const HBITMAP ordinary = CreateBitmap(1, 1, 1, 1, nullptr);
     CHECK(DeleteObject(ordinary) && !GetObjectType(ordinary));
     RECT area{-1, -1, -1, -1};
     CHECK(SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0) && area.right > 0);
