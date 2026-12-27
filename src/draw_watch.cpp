@@ -99,9 +99,8 @@ void shrinkToLetters(HDC dc, const std::wstring& text, const TEXTMETRICW& metric
     // The width of a letter includes a little space on both sides. Only for one line, because it is not known
     // where the others end.
     if (ink.bottom - ink.top < metrics.tmHeight * 3 / 2) {
-        const std::size_t first = text[0] == L'&' && last > 0 ? 1 : 0;
         GLYPHMETRICS left{}, right{};
-        if (GetGlyphOutlineW(dc, text[first], GGO_METRICS, &left, 0, nullptr, &same) != GDI_ERROR
+        if (GetGlyphOutlineW(dc, text[0], GGO_METRICS, &left, 0, nullptr, &same) != GDI_ERROR
             && GetGlyphOutlineW(dc, text[last], GGO_METRICS, &right, 0, nullptr, &same) != GDI_ERROR) {
             const LONG before = std::max(0L, left.gmptGlyphOrigin.x);
             const LONG after = std::max(0L, right.gmCellIncX - right.gmptGlyphOrigin.x - static_cast<LONG>(right.gmBlackBoxX));
@@ -284,7 +283,7 @@ std::vector<RECT> linesOf(HDC dc, const std::wstring& text, const RECT& room, UI
         const auto letters = lettersOf(dc, withoutMarks(line, flags), {box.left, box.top}, box.right - box.left, metrics);
         boxes.insert(boxes.end(), letters.begin(), letters.end());
         if (letters.empty()) {
-            shrinkToLetters(dc, line, metrics, box);
+            shrinkToLetters(dc, withoutMarks(line, flags), metrics, box);
             boxes.push_back(box);
         }
     }
@@ -514,7 +513,7 @@ void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const 
         if (t_midWord)
             d.flags |= 0x20000000;      // no meaning in Windows, tells in a kept snapshot that a line starts inside a word
     }
-    shrinkToLetters(dc, text, metrics, d.ink);
+    shrinkToLetters(dc, withoutMarks(text, flags), metrics, d.ink);
     if (complete)
         shrinkToBoxes(d.ink, d.boxes);
     // With this flag, which Windows Forms uses, a line below the first one is drawn only when there is room for all of it.

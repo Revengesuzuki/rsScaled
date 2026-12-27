@@ -350,6 +350,98 @@ void paintedAgain()
     CHECK(drawing().empty());
 }
 
+// A text is gone when its place is painted again without it, and it stays when a part of its place is left out.
+void partsPaintedAgain()
+{
+    const HFONT usual = g_font;
+    g_font = font(L"Tahoma", 40);
+    const auto left = [](HWND window, HRGN region) {
+        g_paint = [](HDC) {};
+        RedrawWindow(window, nullptr, region, RDW_INVALIDATE | RDW_UPDATENOW);
+        DeleteObject(region);
+        return drawing().size();
+    };
+    const auto text = [](HDC dc) { TextOutW(dc, 40, 40, L"Page 14", 7); };
+    const auto drawn = repaint(text);
+    const RECT r = drawn.empty() ? RECT{} : drawn[0].ink;
+    CHECK(drawn.size() == 1);
+    // One pixel at each side may be left out, because of the smooth edges of the letters.
+    for (int side = 0; side < 4; ++side)
+        for (int less = 0; less < 4; ++less) {
+            repaint(text);
+            const RECT part{r.left + (side == 0 ? less : 0), r.top + (side == 1 ? less : 0), r.right - (side == 2 ? less : 0), r.bottom - (side == 3 ? less : 0)};
+            const std::size_t still = left(g_window, CreateRectRgnIndirect(&part));
+            check(still == (less > 1), "side " + std::to_string(side) + ", " + std::to_string(less) + " px less: " + std::to_string(still) + " texts", __LINE__);
+        }
+    for (int corner = 0; corner < 4; ++corner) {
+        repaint(text);
+        const HRGN region = CreateRectRgn(0, 0, width, height);
+        const LONG x = corner & 1 ? r.right - 5 : r.left, y = corner & 2 ? r.bottom - 5 : r.top;
+        const HRGN hole = CreateRectRgn(x, y, x + 5, y + 5);
+        CombineRgn(region, region, hole, RGN_DIFF);
+        DeleteObject(hole);
+        CHECK(left(g_window, region) == 1);
+    }
+    // The part of a control that sticks out of its container is never painted.
+    const HWND outer = CreateWindowExW(0, L"DrawTest", L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 100, 50, 200, 100, g_window, nullptr, nullptr, nullptr);
+    const HWND inner = CreateWindowExW(0, L"DrawTest", L"", WS_CHILD | WS_VISIBLE, 60, 30, 400, 200, outer, nullptr, nullptr, nullptr);
+    forgetDrawing();
+    g_paint = [](HDC dc) { TextOutW(dc, 20, 10, L"Wider than its container", 24); };
+    RedrawWindow(inner, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
+    CHECK(drawing().size() == 1);
+    CHECK(left(inner, CreateRectRgn(0, 0, 400, 30)) == 1);
+    CHECK(left(inner, CreateRectRgn(0, 0, 400, 200)) == 0);
+    DestroyWindow(outer);
+
+    // Two texts in the same rectangle, one at each end. The second takes the place of the first when more than half of the
+    // smaller one is shared, across and down.
+    const auto both = [](LONG x, LONG y, UINT first, UINT second, const wchar_t* one, const wchar_t* other) {
+        return repaint([&](HDC dc) {
+            RECT room{300, 100, 300 + x, 100 + y};
+            DrawTextW(dc, one, -1, &room, DT_SINGLELINE | DT_NOCLIP | first);
+            DrawTextW(dc, other, -1, &room, DT_SINGLELINE | DT_NOCLIP | second);
+        }).size();
+    };
+    const auto wide = repaint([](HDC dc) { TextOutW(dc, 0, 0, L"HHHHHH", 6); });
+    const LONG w = wide[0].ink.right - wide[0].ink.left, h = wide[0].ink.bottom - wide[0].ink.top;
+    CHECK(both(w * 14 / 10, 60, 0, DT_RIGHT, L"HHHHHH", L"HHHHHN") == 1 && both(w * 16 / 10, 60, 0, DT_RIGHT, L"HHHHHH", L"HHHHHN") == 2);
+    TEXTMETRICW m{};
+    const HDC dc = GetDC(g_window);
+    SelectObject(dc, g_font);
+    GetTextMetricsW(dc, &m);
+    ReleaseDC(g_window, dc);
+    CHECK(both(w, m.tmHeight + h * 4 / 10, 0, DT_BOTTOM, L"HHHHHH", L"HHHHHN") == 1);
+    CHECK(both(w, m.tmHeight + h * 6 / 10, 0, DT_BOTTOM, L"HHHHHH", L"HHHHHN") == 2);
+    DeleteObject(g_font);
+    g_font = usual;
+
+    // The same picture is copied again. That is no news, and what lies outside or sticks out stays.
+    repaint([](HDC target) {
+        TextOutW(target, 20, 200, L"far away", 8);
+        TextOutW(target, 150, 60, L"sticks out", 10);
+        TextOutW(target, 60, 80, L"covered", 7);
+    });
+    const HDC target = GetDC(g_window), memory = CreateCompatibleDC(target);
+    const HBITMAP bitmap = CreateCompatibleBitmap(target, 150, 80);
+    const HGDIOBJ before = SelectObject(memory, bitmap);
+    SelectObject(memory, g_font);
+    PatBlt(memory, 0, 0, 150, 80, WHITENESS);
+    TextOutW(memory, 10, 10, L"in the picture", 14);
+    BitBlt(target, 40, 40, 150, 80, memory, 0, 0, SRCCOPY);
+    const long count = drawingCount();
+    BitBlt(target, 40, 40, 150, 80, memory, 0, 0, SRCCOPY);
+    CHECK(drawingCount() == count);
+    const auto now = drawing();
+    CHECK(now.size() == 3 && now[0].text == L"far away" && now[1].text == L"sticks out" && now[2].text == L"in the picture" && now[2].flags & 0x80000000);
+    // It moves by a pixel, and that is news.
+    BitBlt(target, 41, 40, 150, 80, memory, 0, 0, SRCCOPY);
+    CHECK(drawingCount() == count + 1);
+    SelectObject(memory, before);
+    DeleteObject(bitmap);
+    DeleteDC(memory);
+    ReleaseDC(g_window, target);
+}
+
 void plus()
 {
     using namespace Gdiplus;
@@ -530,6 +622,40 @@ void fonts()
     g_font = usual;
 }
 
+// Large letters, so that a mistake about the space beside, above or below one of them is more than the tolerance.
+// Where the letter U+1E80 is among them, their places are not asked for one by one, and only the ends of the text are known.
+void largeLetters()
+{
+    const HFONT usual = g_font;
+    const RECT room{20, 30, 380, 190};
+    RECT r = room;
+    g_font = font(L"Arial", 110);
+    for (const wchar_t* text : {L"H\u1E80H", L"&H\u1E80H", L"O\u1E80L", L"\u1E80g", L"\u1E80HI   ", L"H&\u1E80H", L"&"}) {
+        const std::size_t boxes = text[1] ? 0 : 1;
+        for (const UINT how : {0u, UINT{DT_CENTER}, UINT{DT_RIGHT}, UINT{DT_VCENTER}, UINT{DT_BOTTOM}})
+            if (text[1] || how != 0)
+                ONE("large letters", {text, room, 1, 0, boxes}, [&](HDC dc) { DrawTextW(dc, text, -1, &r, DT_SINGLELINE | DT_NOPREFIX | how); });
+        ONE("large letters at a point", {text, anywhere, 1, 0, boxes}, [&](HDC dc) { TextOutW(dc, 20, 30, text, lstrlenW(text)); });
+    }
+    // The mark of a shortcut letter takes no room, also when it comes first, and the line under the letter is not noted.
+    const auto noted = [&](const wchar_t* text, UINT flags) {
+        const auto drawn = repaint([&](HDC dc) { DrawTextW(dc, text, -1, &r, DT_SINGLELINE | flags); });
+        return drawn.size() == 1 ? drawn[0].ink : RECT{};
+    };
+    const RECT plain = noted(L"H\u1E80H", DT_NOPREFIX);
+    for (const wchar_t* text : {L"&H\u1E80H", L"H\u1E80&H", L"H\u1E80H  "}) {
+        const RECT marked = noted(text, 0);
+        check(EqualRect(&marked, &plain), "a mark: " + show(marked) + " instead of " + show(plain), __LINE__);
+    }
+    DeleteObject(g_font);
+    // Two lines, where the ends of a line are not known
+    g_font = font(L"Arial", 70);
+    for (const wchar_t* text : {L"H\u1E80\nx", L"x\nH\u1E80"})
+        ONE("two large lines", {text, room, 12, 0}, [&](HDC dc) { DrawTextW(dc, text, -1, &r, DT_NOPREFIX); });
+    DeleteObject(g_font);
+    g_font = usual;
+}
+
 void fields()
 {
     const auto noted = [](DWORD style, const wchar_t* text, HFONT f) {
@@ -591,8 +717,10 @@ int main()
     drawState();
     bitmaps();
     paintedAgain();
+    partsPaintedAgain();
     plus();
     fonts();
+    largeLetters();
     fields();
     std::printf("%d wrong\n", g_failed);
     return g_failed != 0;

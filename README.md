@@ -57,6 +57,8 @@ report calls a fake scale. This does not reach everything:
 - The frames, menus and scroll bars of windows keep the size they have on your display. On a display at 100% the inside of a
   window can be up to 27 px higher than it would really be at 150%, and a scroll bar leaves 9 px more beside it. So something
   that just reaches the edge may be missed. On a display at 150% one of my sample windows was 38 px too wide.
+- The text of menus is not checked for that reason. One of 114 programs draws its menu bar in memory first, and there the
+  report wrongly says that a text is cut off.
 - In a program without visual styles the boxes of check boxes keep their size too.
 - The old default font of Windows, `DEFAULT_GUI_FONT`, grows at every fake scale. In a program that is per-monitor aware
   Windows leaves it as it is for 100% when the scale of the display changes, as in a workflow.
@@ -194,6 +196,11 @@ drawn as a letter with GDI+, and version 0.7.3 only guessed how far down it reac
 
 Version 0.7.4 no longer gives the wrong reports in this table, with two exceptions: that search field, and a text that its
 program draws below the edge of the window.
+
+These runs were at the real scale. On 27 December 2026 I ran 114 programs from the last eight rows again, at a fake 150%.
+Version 0.9.7 reported 47 problems in them. One of these is wrong, the menu bar named under "At your desk". 22 of the
+programs also ran at the real scale. They have 30 of the problems, and 27 came up there too. 16 others came up only there,
+so a fake scale finds less.
 
 ## How much it misses
 
