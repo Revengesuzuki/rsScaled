@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <commctrl.h>
 #include <shellscalingapi.h>
+#include <uxtheme.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -216,32 +217,106 @@ std::vector<Control> controls(HWND parent)
     return out;
 }
 
+// Turns on the controls with visual styles for as long as it is there.
+class VisualStyles {
+public:
+    explicit VisualStyles(bool on) : on_(on && ActivateActCtx(newer(), &cookie_)) {}
+    ~VisualStyles()
+    {
+        if (on_)
+            DeactivateActCtx(0, cookie_);
+    }
+    VisualStyles(const VisualStyles&) = delete;
+    VisualStyles& operator=(const VisualStyles&) = delete;
+
+private:
+    static HANDLE newer()
+    {
+        static const HANDLE context = [] {
+            wchar_t folder[MAX_PATH];
+            GetSystemDirectoryW(folder, MAX_PATH);
+            ACTCTXW a{};
+            a.cbSize = sizeof a;
+            a.dwFlags = ACTCTX_FLAG_RESOURCE_NAME_VALID | ACTCTX_FLAG_ASSEMBLY_DIRECTORY_VALID;
+            a.lpSource = L"shell32.dll";
+            a.lpAssemblyDirectory = folder;
+            a.lpResourceName = MAKEINTRESOURCEW(124);       // asks for version 6 of the common controls
+            return CreateActCtxW(&a);
+        }();
+        CHECK(context != INVALID_HANDLE_VALUE);
+        return context;
+    }
+
+    ULONG_PTR cookie_ = 0;
+    bool on_;
+};
+
 // The height of a status bar as it was just created, with the controls that have visual styles or without
 int statusBar(HWND parent, bool styles)
 {
-    static const HANDLE newer = [] {
-        wchar_t folder[MAX_PATH];
-        GetSystemDirectoryW(folder, MAX_PATH);
-        ACTCTXW a{};
-        a.cbSize = sizeof a;
-        a.dwFlags = ACTCTX_FLAG_RESOURCE_NAME_VALID | ACTCTX_FLAG_ASSEMBLY_DIRECTORY_VALID;
-        a.lpSource = L"shell32.dll";
-        a.lpAssemblyDirectory = folder;
-        a.lpResourceName = MAKEINTRESOURCEW(124);       // asks for version 6 of the common controls
-        return CreateActCtxW(&a);
-    }();
-    CHECK(newer != INVALID_HANDLE_VALUE);
-    ULONG_PTR cookie = 0;
-    if (styles)
-        ActivateActCtx(newer, &cookie);
+    const VisualStyles on(styles);
     LoadLibraryW(L"comctl32.dll");
     const HWND bar = CreateWindowExW(0, L"msctls_statusbar32", L"", WS_CHILD, 0, 0, 100, 20, parent, nullptr, nullptr, nullptr);
     RECT r{};
     GetWindowRect(bar, &r);
     DestroyWindow(bar);
-    if (styles)
-        DeactivateActCtx(0, cookie);
     return r.bottom - r.top;
+}
+
+// The width of the box of a check box, as the theme gives it to a control
+int themedBox(HWND window, UINT dpi = 0)
+{
+    const VisualStyles on(true);
+    static const auto forDpi = reinterpret_cast<HTHEME(WINAPI*)(HWND, LPCWSTR, UINT)>(
+        reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"uxtheme"), "OpenThemeDataForDpi")));      // not in every SDK
+    const HTHEME theme = dpi ? forDpi(window, L"BUTTON", dpi) : OpenThemeData(window, L"BUTTON");
+    SIZE box{};
+    if (theme) {
+        GetThemePartSize(theme, nullptr, 3, 1, nullptr, TS_TRUE, &box);     // BP_CHECKBOX, not checked
+        CloseThemeData(theme);
+    }
+    return box.cx;
+}
+
+// A scale that is named in the call. The common controls mean that of the display, a program means the one it names.
+void namedScale()
+{
+    wchar_t path[MAX_PATH];
+    GetModuleFileNameW(nullptr, path, MAX_PATH);
+    std::wstring library = path;
+    library = library.substr(0, library.rfind(L'\\')) + L"\\caller\\comctl32.dll";
+    const HMODULE controls = LoadLibraryW(library.c_str());
+    const auto metricFor = reinterpret_cast<int (*)(int, UINT)>(reinterpret_cast<void*>(GetProcAddress(controls, "metricFor")));
+    const auto iconFontFor = reinterpret_cast<LONG (*)(UINT)>(reinterpret_cast<void*>(GetProcAddress(controls, "iconFontFor")));
+    CHECK(metricFor && iconFontFor);
+    if (!metricFor || !iconFontFor)
+        return;
+    const auto own = [](UINT dpi) {
+        LOGFONTW font{};
+        return SystemParametersInfoForDpi(SPI_GETICONTITLELOGFONT, sizeof font, &font, 0, dpi) ? font.lfHeight : 0;
+    };
+    // Code that was made while the program runs belongs to no file. .NET calls Windows like this.
+    unsigned char code[] = {0x48, 0x83, 0xEC, 0x28, 0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xD0, 0x48, 0x83, 0xC4, 0x28, 0xC3};
+    const auto target = &GetSystemMetricsForDpi;
+    std::memcpy(code + 6, &target, sizeof target);
+    void* const memory = VirtualAlloc(nullptr, sizeof code, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    std::memcpy(memory, code, sizeof code);
+    const auto made = reinterpret_cast<int (*)(int, UINT)>(memory);
+
+    const UINT third = g_real + g_fake;     // neither the display nor what the program is told
+    for (int twice = 0; twice < 2; ++twice) {
+        const int real = GetSystemMetricsForDpi(SM_CXICON, g_real), fake = GetSystemMetricsForDpi(SM_CXICON, g_fake);
+        CHECK(real == MulDiv(32, static_cast<int>(g_real), 96) && fake == MulDiv(32, static_cast<int>(g_fake), 96));
+        CHECK(made(SM_CXICON, g_real) == real);
+        CHECK(metricFor(SM_CXICON, g_real) == fake && metricFor(SM_CXICON, g_fake) == fake);
+        CHECK(metricFor(SM_CXICON, third) == GetSystemMetricsForDpi(SM_CXICON, third));
+        CHECK(own(g_real) != own(g_fake) && iconFontFor(g_real) == own(g_fake) && iconFontFor(third) == own(third));
+        const auto before = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
+        CHECK(metricFor(SM_CXICON, g_real) == real && iconFontFor(g_real) == own(g_real));
+        SetThreadDpiAwarenessContext(before);
+    }
+    VirtualFree(memory, 0, MEM_RELEASE);
+    FreeLibrary(controls);
 }
 
 } // namespace
@@ -262,6 +337,13 @@ int main(int argc, char** argv)
     const auto own = GetThreadDpiAwarenessContext();
     const Answers before(window), stretched = unaware();
     const auto plain = controls(window);
+    const auto unawareBox = [&] {
+        const auto context = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
+        const int box = themedBox(nullptr);
+        SetThreadDpiAwarenessContext(context);
+        return box;
+    };
+    const int box = themedBox(window), stretchedBox = unawareBox();
     const int bars[] = {statusBar(window, false), statusBar(window, true)};
     const HGDIOBJ brush = GetStockObject(WHITE_BRUSH);
     g_real = before.system;
@@ -296,7 +378,8 @@ int main(int argc, char** argv)
     LOGFONTW title{};
     SystemParametersInfoForDpi(SPI_GETICONTITLELOGFONT, sizeof title, &title, 0, g_fake);
     CHECK(after.title == title.lfHeight && after.title != before.title);
-    CHECK(after.gui == grown(before.gui) && GetStockObject(DEFAULT_GUI_FONT) == GetStockObject(DEFAULT_GUI_FONT));
+    const int points = MulDiv(before.gui, 72, static_cast<int>(g_real));
+    CHECK(after.gui == MulDiv(points, static_cast<int>(g_fake), 72) && GetStockObject(DEFAULT_GUI_FONT) == GetStockObject(DEFAULT_GUI_FONT));
     CHECK(GetStockObject(WHITE_BRUSH) == brush);
     RECT area{-1, -1, -1, -1};
     CHECK(SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0) && area.right > 0);
@@ -306,6 +389,9 @@ int main(int argc, char** argv)
 
     shortStructure();
     dialogs();
+    namedScale();
+    CHECK(box > 0 && themedBox(window) == themedBox(window, g_fake));
+    CHECK(themedBox(window, g_real) == box && unawareBox() == stretchedBox);
 
     for (const bool styles : {false, true}) {
         const int now = statusBar(window, styles);
