@@ -1028,6 +1028,22 @@ Tests for the changes of version 0.9.5. I changed its new lines one after the ot
 The example of the README with `uses: Revengesuzuki/rsScaled@main` ran in a workflow of this repository. The clean sample, at
 125% and 150% and with two names to press, gave exit code 0. The planted one gave 1 and a failed step. Both left a report.
 
+## The samples once more, and forms of a newer .NET: the rule
+
+Written on 27 December 2026, before the run.
+
+1. The lists are those of the third, the fifth, the sixth, the seventh, the eighth and the ninth sample. From each I take
+   every program that drew text that can be checked, or had a report, at 150% in the run for its sample. These are 125 of 171.
+   At 150% they had 82 different reports, when numbers in the texts do not count.
+2. Each runs once at a fake 150% on a display at 100%, up to four at a time, with the name to press that it had then.
+   When its reports differ from those of its sample, it runs once more at a real 150%.
+3. I look at the picture of every report that was not there in the run for the sample. It counts as wrong when a person who
+   looks at the program at 150% sees nothing cut off, covered or outside. A report that is gone counts when the picture still
+   shows the problem.
+4. A small form made with .NET 8 and .NET 10, system aware and per-monitor aware, runs at 125%, 150% and 175%, fake and real.
+   When a control or a text inside the frame has another size, that is a mistake of the fake scale. Without one there is
+   nothing to change.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
