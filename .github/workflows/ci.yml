@@ -1,6 +1,5 @@
 name: ci
 on:
-  pull_request:
   workflow_dispatch:
     inputs:
       windows:
@@ -14,86 +13,66 @@ on:
 permissions:
   contents: read
 jobs:
-  core:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - run: cmake -S . -B build && cmake --build build -j 4 && ctest --test-dir build --output-on-failure
-  # Started by hand, because Windows minutes are scarce while the repository is private.
+  # A trial: only the two parts of the probe, and the height of status bars at each scale
   windows:
-    if: github.event_name == 'workflow_dispatch' && inputs.windows
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Build
+      - name: Trial
         run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          cmake -S . -B build
-          cmake --build build --config Release -j 4
-          ctest --test-dir build -C Release --output-on-failure
-      - name: Package
-        run: |
-          New-Item -ItemType Directory package | Out-Null
-          Copy-Item build/bin/rsscaled.exe, build/bin/rsscaled-probe.dll, build/bin/rsscaled-probe32.dll, build/bin/rsscaled-load32.exe, README.md, CHANGELOG.md, LICENSE, NOTICE, licenses/MinHook.txt package
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rsscaled-windows-x64
-          path: package
-      # The same files as in a release, away from the build folder.
-      - name: Try the package
-        run: |
-          Copy-Item package "$env:RUNNER_TEMP/some folder" -Recurse
-          foreach ($folder in 'System32', 'SysWOW64') {
-            & "$env:RUNNER_TEMP/some folder/rsscaled.exe" "C:\Windows\$folder\charmap.exe"
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
-      - name: Samples, real scale
-        run: ./tests/samples.ps1 -Bin build/bin -Mode real -Out out
-      - name: Samples, fake scale
-        if: success() || failure()
-        run: ./build/bin/at-scale.exe 100 pwsh -NoProfile -File tests/samples.ps1 -Bin build/bin -Mode fake -Out out
-      # Many people do not have their display at 100%.
-      - name: Samples, fake scale on a display at 150%
-        if: success() || failure()
-        run: ./build/bin/at-scale.exe 150 pwsh -NoProfile -File tests/samples.ps1 -Bin build/bin -Mode fake -Out out/at-150 -Few
-      - name: Fake against real
-        if: success() || failure()
-        run: |
-          foreach ($name in 'sample-clean', 'forms-clean') {
-            foreach ($f in Get-ChildItem "out/real/$name" -Filter 150-*.tsv) {
-              "$name $($f.BaseName)"
-              ./build/bin/agree.exe $f.FullName "out/fake/$name/$($f.Name)"
-            }
-          }
+          cmake -S . -B build -DRSSCALED_SAMPLES=OFF | Out-Null
+          cmake --build build --config Release -j 4 --target draw-tests fake-tests at-scale -- /verbosity:quiet /nologo
+          New-Item -ItemType Directory bars | Out-Null
+          Set-Content bars/bars.cpp $env:BARS
+          Set-Content bars/CMakeLists.txt $env:LISTS
+          cmake -S bars -B bars/build | Out-Null
+          cmake --build bars/build --config Release -- /verbosity:quiet /nologo
+          ./build/bin/draw-tests.exe
+          foreach ($a in @(100, 144), @(100, 168), @(100, 120), @(150, 96)) { ./build/bin/at-scale.exe $a[0] ./build/bin/fake-tests.exe $a[1] }
+          foreach ($s in 100, 125, 150, 175) { ./build/bin/at-scale.exe $s ./bars/build/Release/bars.exe }
           exit 0
-      - name: The action on the clean sample
-        id: clean
-        if: inputs.action
-        uses: ./
-        with:
-          program: build/bin/sample-clean.exe
-          press: |
-            More settings
-            Export
-          report: action-clean
-      - name: The action on the planted sample
-        id: planted
-        if: inputs.action
-        continue-on-error: true
-        uses: ./
-        with:
-          program: build/bin/sample-planted.exe
-          scales: 125,150
-          report: action-planted
-      - name: Only the planted sample may fail
-        if: inputs.action
-        run: |
-          'clean ${{ steps.clean.outputs.exit-code }}, planted ${{ steps.planted.outputs.exit-code }}'
-          if ('${{ steps.clean.outputs.exit-code }}' -ne '0' -or '${{ steps.planted.outputs.exit-code }}' -ne '1') { exit 1 }
-      - uses: actions/upload-artifact@v4
-        if: success() || failure()
-        with:
-          name: samples
-          path: out
+        env:
+          LISTS: |
+            cmake_minimum_required(VERSION 3.20)
+            project(bars CXX)
+            set(CMAKE_CXX_STANDARD 20)
+            add_executable(bars bars.cpp)
+            target_compile_definitions(bars PRIVATE UNICODE _UNICODE NOMINMAX WINVER=0x0A00 _WIN32_WINNT=0x0A00 NTDDI_VERSION=0x0A000006)
+            target_link_libraries(bars PRIVATE uxtheme gdi32 user32)
+          BARS: |
+            // Prints how high a status bar is, with the numbers it may come from. Only for a trial on a runner.
+            #include <windows.h>
+            #include <commctrl.h>
+            #include <uxtheme.h>
+            #include <vssym32.h>
+            #include <cstdio>
+            #include <initializer_list>
+            static HANDLE v6(){ wchar_t dir[MAX_PATH]; GetSystemDirectoryW(dir,MAX_PATH); ACTCTXW a{}; a.cbSize=sizeof a; a.dwFlags=ACTCTX_FLAG_RESOURCE_NAME_VALID|ACTCTX_FLAG_SET_PROCESS_DEFAULT*0|ACTCTX_FLAG_ASSEMBLY_DIRECTORY_VALID; a.lpSource=L"shell32.dll"; a.lpAssemblyDirectory=dir; a.lpResourceName=MAKEINTRESOURCEW(124); return CreateActCtxW(&a); }
+            static TEXTMETRICW metrics(HFONT f){ HDC dc=GetDC(nullptr); HGDIOBJ o=SelectObject(dc,f); TEXTMETRICW t{}; GetTextMetricsW(dc,&t); SelectObject(dc,o); ReleaseDC(nullptr,dc); return t; }
+            static HFONT systemFont(UINT dpi){ NONCLIENTMETRICSW m{}; m.cbSize=sizeof m; SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS,sizeof m,&m,0,dpi); return CreateFontIndirectW(&m.lfStatusFont); }
+            static HWND bar(HWND parent){ return CreateWindowExW(0,L"msctls_statusbar32",L"Ready gy",WS_CHILD|WS_VISIBLE|SBARS_SIZEGRIP,0,0,100,20,parent,nullptr,nullptr,nullptr); }
+            static int high(HWND w){ RECT r{}; GetWindowRect(w,&r); return r.bottom-r.top; }
+            int main(){
+                SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+                const UINT real=GetDpiForSystem();
+                HWND window=CreateWindowExW(0,L"STATIC",L"",WS_OVERLAPPEDWINDOW|WS_VISIBLE,50,50,400,300,nullptr,nullptr,nullptr,nullptr);
+                printf("== dpi %u, window %u\n",real,GetDpiForWindow(window));
+                for(int style=0;style<2;++style){
+                    ULONG_PTR cookie=0; HANDLE c=nullptr;
+                    if(style){ c=v6(); ActivateActCtx(c,&cookie);} 
+                    HMODULE m=LoadLibraryW(L"comctl32.dll"); auto init=(decltype(&InitCommonControlsEx))GetProcAddress(m,"InitCommonControlsEx"); INITCOMMONCONTROLSEX all{sizeof all,ICC_WIN95_CLASSES}; init(&all);
+                    HWND b=bar(window); HFONT own=(HFONT)SendMessageW(b,WM_GETFONT,0,0); TEXTMETRICW t=metrics(own); int borders[3]{}; SendMessageW(b,SB_GETBORDERS,0,(LPARAM)borders); RECT part{}; SendMessageW(b,SB_GETRECT,0,(LPARAM)&part);
+                    printf("%s: high %d, font %ld (inside %ld, em %ld), borders %d %d %d, part %ld-%ld, dpi %u\n",style?"new":"old",high(b),t.tmHeight,t.tmInternalLeading,t.tmHeight-t.tmInternalLeading,borders[0],borders[1],borders[2],part.top,part.bottom,GetDpiForWindow(b));
+                    for(int h:{10,30,50}){ SendMessageW(b,SB_SETMINHEIGHT,h,0); SendMessageW(b,WM_SIZE,0,0); printf("  at least %d gives %d\n",h,high(b)); }
+                    DestroyWindow(b);
+                    for(UINT dpi:{96u,120u,144u,168u,192u}){
+                        HFONT f=systemFont(dpi); TEXTMETRICW n=metrics(f); b=bar(window); SendMessageW(b,WM_SETFONT,(WPARAM)f,FALSE); SendMessageW(b,WM_SIZE,0,0); int set=high(b);
+                        static auto openFor=(HTHEME(WINAPI*)(HWND,LPCWSTR,UINT))GetProcAddress(LoadLibraryW(L"uxtheme.dll"),"OpenThemeDataForDpi"); HTHEME h=openFor(b,L"Status",dpi); MARGINS a{-1,-1,-1,-1}; RECT in{0,0,100,n.tmHeight},out{}; SIZE grip{},pane{}; int bh=-1;
+                        if(h){ GetThemeMargins(h,nullptr,SP_PANE,0,TMT_CONTENTMARGINS,nullptr,&a); GetThemeBackgroundExtent(h,nullptr,SP_PANE,0,&in,&out); GetThemePartSize(h,nullptr,SP_GRIPPER,0,nullptr,TS_TRUE,&grip); GetThemePartSize(h,nullptr,SP_PANE,0,nullptr,TS_TRUE,&pane); GetThemeInt(h,SP_PANE,0,TMT_BORDERSIZE,&bh); }
+                        printf("  font for %u: %ld (inside %ld), set %d; theme %d margins %d %d, extent %ld %ld, grip %ld, pane %ld, border %d; edge %d border %d focus %d vscroll %d\n",dpi,n.tmHeight,n.tmInternalLeading,set,h!=nullptr,a.cyTopHeight,a.cyBottomHeight,out.top,out.bottom,grip.cy,pane.cy,bh,GetSystemMetricsForDpi(SM_CYEDGE,dpi),GetSystemMetricsForDpi(SM_CYBORDER,dpi),GetSystemMetricsForDpi(SM_CYFOCUSBORDER,dpi),GetSystemMetricsForDpi(SM_CYVSCROLL,dpi));
+                        DestroyWindow(b);
+                    }
+                    if(style) DeactivateActCtx(0,cookie);
+                }
+            }
