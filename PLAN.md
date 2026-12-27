@@ -928,6 +928,23 @@ instead of 23, because it does not go below a height that belongs to the scale o
 Chinese text and a font made of pixels are in the second window of the samples now. GDI+ text from right to left is only in
 `draw_tests.cpp`, because Wine ignores the direction.
 
+## Controls and 32-bit programs at a fake scale: the rule
+
+Written on 27 December 2026, before the run.
+
+1. `tests/sizes.cpp` creates each kind of common control, with visual styles and without, with the font it has by itself and
+   with the font for messages, and prints how large it makes itself. It runs at a real 125%, 150% and 175%, and at 100% with
+   the same three as fake scales. Each size that differs is a mistake of the fake scale, unless the size belongs to the
+   frame of a window, which the README leaves out already.
+2. The programs are the 32-bit ones of the ninth and the eighth sample, in the order of their lists. A program counts as
+   32-bit if its main file is built for that and, for .NET, asks for it. It must have drawn text in its run for the sample.
+   The first six of the ninth sample and the first four of the eighth are taken, without looking at them before.
+3. Each runs once at a real 150% and once at a fake 150% on a display at 100%, both with its start window only. `agree.cpp`
+   compares the two. I look at every window with another size, every text with another size and every problem or warning
+   that only one of the two runs has.
+4. The fake scale is wrong where a text has grown to another size than in the real run, and where a problem, a warning or an
+   early end is only there. Frames and menus do not count.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
