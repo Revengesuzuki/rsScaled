@@ -602,7 +602,8 @@ int main(int argc, char** argv)
     // Windows lets a program delete a font like this one, and keeps it.
     CHECK(DeleteObject(GetStockObject(DEFAULT_GUI_FONT)) && heightOf(GetStockObject(DEFAULT_GUI_FONT)) == after.gui);
     const HBITMAP ordinary = CreateBitmap(1, 1, 1, 1, nullptr);
-    CHECK(DeleteObject(ordinary) && !GetObjectType(ordinary));
+    BITMAP rest{};
+    CHECK(DeleteObject(ordinary) && !GetObjectW(ordinary, sizeof rest, &rest));
     RECT area{-1, -1, -1, -1};
     CHECK(SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0) && area.right > 0);
 
