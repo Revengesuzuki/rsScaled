@@ -19,7 +19,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -80,6 +80,26 @@ jobs:
             }
           }
           exit 0
+      - name: The example of the README
+        run: |
+          New-Item -ItemType Directory -Force build/Release | Out-Null
+          Copy-Item build/bin/sample-clean.exe build/Release/settings.exe
+          Copy-Item build/bin/sample-planted.exe build/Release/planted.exe
+      - id: example
+        uses: Revengesuzuki/rsScaled@main
+        with:
+          program: build/Release/settings.exe
+          scales: 125,150
+          press: |
+            More settings
+            Export
+      - id: planted
+        continue-on-error: true
+        uses: Revengesuzuki/rsScaled@main
+        with:
+          program: build/Release/planted.exe
+          report: planted
+      - run: "'example ${{ steps.example.outputs.exit-code }} ${{ steps.example.outcome }}, planted ${{ steps.planted.outputs.exit-code }} ${{ steps.planted.outcome }}' | Tee-Object out/action.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
