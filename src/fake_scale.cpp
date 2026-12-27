@@ -77,7 +77,7 @@ int WINAPI fakeGetDeviceCaps(HDC dc, int index)
 
 // The screen keeps its pixels, but the taskbar is as large as at the other scale.
 // Always starts from what Windows says about the monitor, because one of the functions below may use another one.
-bool workArea(HMONITOR monitor, RECT& work, RECT* real = nullptr)
+bool workArea(HMONITOR monitor, RECT& work)
 {
     MONITORINFO m{};
     m.cbSize = sizeof m;
@@ -85,8 +85,6 @@ bool workArea(HMONITOR monitor, RECT& work, RECT* real = nullptr)
         return false;
     const auto grow = [](LONG margin) { return MulDiv(margin, static_cast<int>(g_dpi), static_cast<int>(g_realDpi)); };
     const RECT &s = m.rcMonitor, &w = m.rcWork;
-    if (real)
-        *real = w;
     work = {s.left + grow(w.left - s.left), s.top + grow(w.top - s.top), s.right - grow(s.right - w.right), s.bottom - grow(s.bottom - w.bottom)};
     return true;
 }
@@ -103,20 +101,19 @@ BOOL WINAPI fakeGetMonitorInfoA(HMONITOR monitor, LPMONITORINFO info)
     return realGetMonitorInfoA(monitor, info) && (!aware() || workArea(monitor, info->rcWork));
 }
 
-// A maximized window covers the work area, and its borders lie outside. The other sizes are those of the room inside.
+// A maximized window covers the work area, and its borders lie outside. Inside of it the caption takes some room.
 int maximized(int index)
 {
-    const int size = realGetSystemMetrics(index);
-    RECT now{}, before{};
-    if (!aware() || !workArea(primaryMonitor(), now, &before))
-        return size;
-    const auto more = [](int part) { return realGetSystemMetricsForDpi(part, g_dpi) - realGetSystemMetricsForDpi(part, g_realDpi); };
-    const int width = (now.right - now.left) - (before.right - before.left), height = (now.bottom - now.top) - (before.bottom - before.top);
+    RECT work{};
+    if (!aware() || !workArea(primaryMonitor(), work))
+        return realGetSystemMetrics(index);
+    const auto part = [](int which) { return realGetSystemMetricsForDpi(which, g_dpi); };
+    const int width = work.right - work.left, height = work.bottom - work.top;
     switch (index) {
-    case SM_CXFULLSCREEN: return size + width;
-    case SM_CYFULLSCREEN: return size + height - more(SM_CYCAPTION);
-    case SM_CXMAXIMIZED: return size + width + 2 * (more(SM_CXSIZEFRAME) + more(SM_CXPADDEDBORDER));
-    default: return size + height + 2 * (more(SM_CYSIZEFRAME) + more(SM_CXPADDEDBORDER));
+    case SM_CXFULLSCREEN: return width;
+    case SM_CYFULLSCREEN: return height - part(SM_CYCAPTION);
+    case SM_CXMAXIMIZED: return width + 2 * (part(SM_CXSIZEFRAME) + part(SM_CXPADDEDBORDER));
+    default: return height + 2 * (part(SM_CYSIZEFRAME) + part(SM_CXPADDEDBORDER));
     }
 }
 

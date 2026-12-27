@@ -246,6 +246,9 @@ private:
 
     void text(const Drawn& d, const Window& w)
     {
+        // Above the inside of a main window is its menu bar.
+        if (!w.parent && d.placed && d.ink.bottom <= 0 && !readBefore_.contains(keys_.at(w.handle) + ' ' + d.text))
+            return;
         const Rect own{0, 0, w.client.width(), w.client.height()};
         Rect room = d.room;
         if (d.placed)
