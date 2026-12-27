@@ -3,8 +3,15 @@
 #include "hook.h"
 
 #include <commctrl.h>
+#include <uxtheme.h>
+#ifdef _MSC_VER
+#include <intrin.h>
+#else
+#define _ReturnAddress() __builtin_return_address(0)
+#endif
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <utility>
 #include <vector>
@@ -33,6 +40,10 @@ decltype(&CreateDialogParamW) realCreateDialogParamW;
 decltype(&CreateDialogParamA) realCreateDialogParamA;
 decltype(&DialogBoxParamW) realDialogBoxParamW;
 decltype(&DialogBoxParamA) realDialogBoxParamA;
+decltype(&GetSystemMetricsForDpi) realGetSystemMetricsForDpi;
+decltype(&SystemParametersInfoForDpi) realSystemParametersInfoForDpi;
+decltype(&OpenThemeData) realOpenThemeData;
+HTHEME(WINAPI* openThemeDataForDpi)(HWND, LPCWSTR, UINT);
 
 // A thread that is not DPI aware sees 96 on every screen, so it is left alone.
 bool aware()
@@ -68,7 +79,7 @@ int WINAPI fakeGetSystemMetrics(int index)
     case SM_CXFULLSCREEN: case SM_CYFULLSCREEN: case SM_CXMAXIMIZED: case SM_CYMAXIMIZED:
         return realGetSystemMetrics(index);
     default:
-        return aware() ? GetSystemMetricsForDpi(index, g_dpi) : realGetSystemMetrics(index);
+        return aware() ? realGetSystemMetricsForDpi(index, g_dpi) : realGetSystemMetrics(index);
     }
 }
 
@@ -81,7 +92,7 @@ bool readForDpi(UINT action, void* value)
     std::memcpy(&size, value, sizeof size);
     T full{};
     full.cbSize = sizeof full;
-    if (size > sizeof full || !SystemParametersInfoForDpi(action, sizeof full, &full, 0, g_dpi))
+    if (size > sizeof full || !realSystemParametersInfoForDpi(action, sizeof full, &full, 0, g_dpi))
         return false;
     full.cbSize = size;
     std::memcpy(value, &full, size);
@@ -100,10 +111,48 @@ BOOL WINAPI fakeSystemParametersInfoW(UINT action, UINT param, PVOID value, UINT
         readForDpi<ICONMETRICSW>(action, value);
     else if (action == SPI_GETICONTITLELOGFONT) {
         LOGFONTW font{};
-        if (SystemParametersInfoForDpi(action, sizeof font, &font, 0, g_dpi))
+        if (realSystemParametersInfoForDpi(action, sizeof font, &font, 0, g_dpi))
             std::memcpy(value, &font, sizeof font);
     }
     return result;
+}
+
+// The controls with visual styles ask for sizes at the scale of their window, and learn that scale inside Windows.
+// A program that names a scale itself has it from one of the functions above, or means exactly that one.
+bool fromControls(void* caller)
+{
+    static std::atomic<HMODULE> controls;
+    HMODULE m = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<LPCWSTR>(caller), &m) || !m)
+        return false;
+    if (m == controls)
+        return true;
+    wchar_t path[MAX_PATH];
+    const DWORD n = GetModuleFileNameW(m, path, MAX_PATH);
+    constexpr wchar_t name[] = L"\\comctl32.dll";
+    constexpr DWORD length = static_cast<DWORD>(std::size(name)) - 1;
+    if (n < length || n >= MAX_PATH || lstrcmpiW(path + n - length, name))
+        return false;
+    controls = m;
+    return true;
+}
+
+int WINAPI fakeGetSystemMetricsForDpi(int index, UINT dpi)
+{
+    void* const caller = _ReturnAddress();
+    return realGetSystemMetricsForDpi(index, dpi == g_realDpi && aware() && fromControls(caller) ? g_dpi : dpi);
+}
+
+BOOL WINAPI fakeSystemParametersInfoForDpi(UINT action, UINT param, PVOID value, UINT flags, UINT dpi)
+{
+    void* const caller = _ReturnAddress();
+    return realSystemParametersInfoForDpi(action, param, value, flags, dpi == g_realDpi && aware() && fromControls(caller) ? g_dpi : dpi);
+}
+
+// This is where the box of a check box and the arrow of a list get their size.
+HTHEME WINAPI fakeOpenThemeData(HWND window, LPCWSTR classes)
+{
+    return aware() ? openThemeDataForDpi(window, classes, g_dpi) : realOpenThemeData(window, classes);
 }
 
 HGDIOBJ WINAPI fakeGetStockObject(int index)
@@ -242,12 +291,13 @@ void scaleControlFont(HWND window)
     wchar_t name[32] = L"";
     if (window && aware() && GetClassNameW(window, name, 32)) {
         const bool status = !lstrcmpiW(name, L"msctls_statusbar32");
-        if (status || !lstrcmpiW(name, L"ToolbarWindow32") || !lstrcmpiW(name, L"SysListView32") || !lstrcmpiW(name, L"SysTreeView32"))
-            if (const HFONT font = scaledSystemFont(reinterpret_cast<HFONT>(SendMessageW(window, WM_GETFONT, 0, 0)))) {
+        if (status || !lstrcmpiW(name, L"ToolbarWindow32") || !lstrcmpiW(name, L"SysListView32") || !lstrcmpiW(name, L"SysTreeView32")) {
+            const HFONT now = reinterpret_cast<HFONT>(SendMessageW(window, WM_GETFONT, 0, 0)), font = scaledSystemFont(now);
+            if (font)
                 SendMessageW(window, WM_SETFONT, reinterpret_cast<WPARAM>(font), FALSE);
-                if (status)
-                    fitStatusBar(window, font);
-            }
+            if (status && (font || now))
+                fitStatusBar(window, font ? font : now);
+        }
     }
     SetLastError(error);
 }
@@ -331,6 +381,14 @@ void fakeScale(unsigned dpi)
     if (g_dpi == g_realDpi)
         return;
 
+    // First, because the others use the real ones.
+    realGetSystemMetricsForDpi = &GetSystemMetricsForDpi;
+    realSystemParametersInfoForDpi = &SystemParametersInfoForDpi;
+    hook(L"user32", "GetSystemMetricsForDpi", &fakeGetSystemMetricsForDpi, realGetSystemMetricsForDpi);
+    hook(L"user32", "SystemParametersInfoForDpi", &fakeSystemParametersInfoForDpi, realSystemParametersInfoForDpi);
+    openThemeDataForDpi = reinterpret_cast<decltype(openThemeDataForDpi)>(exported(L"uxtheme", "OpenThemeDataForDpi"));
+    if (openThemeDataForDpi)
+        hook(L"uxtheme", "OpenThemeData", &fakeOpenThemeData, realOpenThemeData);
     hook(L"user32", "GetDpiForSystem", &fakeGetDpiForSystem, realGetDpiForSystem);
     hook(L"user32", "GetDpiForWindow", &fakeGetDpiForWindow, realGetDpiForWindow);
     hook(L"shcore", "GetDpiForMonitor", &fakeGetDpiForMonitor, realGetDpiForMonitor);

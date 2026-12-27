@@ -917,7 +917,7 @@ void wholeReports()
     none.mode = "fake";
     none.strict = true;
     none.error = "no window";
-    CHECK(textReport(none) == "rsScaled , \nfake scale: only the program was told about it, screen 0x0\ncould not check: no window\n\nresult: could not check\n");
+    CHECK(textReport(none) == "rsScaled , \nfake scale: only the program was told about it\ncould not check: no window\n\nresult: could not check\n");
     const std::string json = jsonReport(none);
     CHECK(json.find("\"strict\": true,\n  \"result\": \"could not check\",\n  \"exitCode\": 2,\n  \"error\": \"no window\",\n  \"remarks\": [],") != std::string::npos);
     CHECK(json.ends_with("\"scales\": []\n}\n"));

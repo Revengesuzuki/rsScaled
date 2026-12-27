@@ -281,7 +281,7 @@ that rsScaled is for, so version 0.4.0 checks them.
 20 of 20 programs started with the 32-bit probe at the real scale, eleven of them also at 175%. 14 drew text that can
 be checked, 5 are not DPI aware, 1 drew almost nothing that can be seen. The runs without planted bugs
 gave three reports, all real. The samples are built for both, and all eight give the expected result at the real and the fake
-scale. No other 32-bit program has been tried at the fake scale.
+scale. Nine other 32-bit programs were tried at the fake scale on 27 December, see below.
 
 ## New sample: the rule
 
@@ -928,12 +928,73 @@ instead of 23, because it does not go below a height that belongs to the scale o
 Chinese text and a font made of pixels are in the second window of the samples now. GDI+ text from right to left is only in
 `draw_tests.cpp`, because Wine ignores the direction.
 
+## Controls and 32-bit programs at a fake scale: the rule
+
+Written on 27 December 2026, before the run.
+
+1. `tests/sizes.cpp` creates each kind of common control, with visual styles and without, with the font it has by itself and
+   with the font for messages, and prints how large it makes itself. It runs at a real 125%, 150% and 175%, and at 100% with
+   the same three as fake scales. Each size that differs is a mistake of the fake scale, unless the size belongs to the
+   frame of a window, which the README leaves out already.
+2. The programs are the 32-bit ones of the ninth and the eighth sample, in the order of their lists. A program counts as
+   32-bit if its main file is built for that and, for .NET, asks for it. It must have drawn text in its run for the sample.
+   The first six of the ninth sample and the first four of the eighth are taken, without looking at them before.
+3. Each runs once at a real 150% and once at a fake 150% on a display at 100%, both with its start window only. `agree.cpp`
+   compares the two. I look at every window with another size, every text with another size and every problem or warning
+   that only one of the two runs has.
+4. The fake scale is wrong where a text has grown to another size than in the real run, and where a problem, a warning or an
+   early end is only there. Frames and menus do not count.
+
+### What it showed
+
+Controls. 102 sizes at three scales, in version 0.9.4. All of the older controls are right except for scroll bars, which
+Windows draws itself, and a month with the font it has by itself. That font is made when somebody signs in, so it did not
+grow on the runner. Of those with visual styles the status bar, the toolbar, the tabs, the rows of lists and trees, the
+height of combo boxes and the plain button are right. These were too small:
+
+| Control | Real 125%, 150%, 175% | Fake |
+|---|---|---|
+| Check box and option, width with a text | 88, 105, 120 | 85, 98, 113 |
+| Arrow of a combo box | 19, 24, 28 | 15 |
+| Button of a date picker | 42, 52, 60 | 34 |
+| Split button, width | 114, 138, 161 | 106, 118, 133 |
+| Month | 260x205, 309x250, 351x295 | 225x160 |
+| Slider | 15x24, 17x29, 17x29 | 11x19 |
+| Header of a list | 26, 31, 38 | 24, 29, 34 |
+
+I listened to what these controls ask for. They open their theme with `OpenThemeData`, which gives the pictures for the scale
+of the window, and they call `GetSystemMetricsForDpi` with that scale, which they learn inside Windows. The probe answers
+both for the other scale now, the second only for the controls themselves, because a program may mean the scale it names.
+Then everything in the table is right except for the header. It has 2 px above and below its text at 100%, and I found no
+call that decides about them. The texts in a list are not judged, so this changes no report.
+
+The planted sample has a check box now whose text only fits beside a box that did not grow. Version 0.9.4 misses it at a fake
+150%, and the new one gives the same as the real scale: 5 of 87 px. `tests/sizes.ps1` compares all sizes in every full test.
+
+32-bit programs. The first list gave its six, the second had only three, so nine ran. In seven the windows inside
+the frame agree within 2 px. All texts that grew have the same size in both runs. The differences:
+
+- Five texts of a menu bar, and the frames of three windows. Both are known.
+- One program shows only a message from Windows at its start. It kept its size, the report says so, and the result is 2.
+- One finding came up only at the real scale: a field lay on a text by 24 px. The form is as large as the screen, and its
+  right part starts 33 px further to the left there, where frame and scroll bars take more room.
+- The window of a .NET program is 1029 px wide instead of 928, and so is everything in it that fills it. Version 0.9.1 had
+  the same difference. Its texts agree and neither run has a finding. I do not know why yet.
+
+The README. I took the package of version 0.9.4 into an empty folder and gave it the commands of the README, with the samples
+renamed to `settings.exe`: 64 and 32 bits, two scales, pictures, names to press, JSON, `--strict`, a name that is not there,
+a control that breaks, a program that ends, one that is missing, one that is not DPI aware, a wrong option, and the real
+scale. The exit codes, the warnings and the names of the pictures are as described. Building and `ctest` worked with Visual
+Studio 2026 and CMake 4.5. Only the size of the screen was wrong when the program did not start. The workflow example with
+`@main` was not part of this.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
    the action after a change in the settings, and that is for the owner to decide.
 2. Decision 34 gave no report in four samples. The one problem of its kind in them needed decision 42. Another list is
    not worth the runs for this. The list of the ninth sample has 72 repositories that were not asked for.
+3. Find out why the window of one .NET program is 101 px wider at a fake 150%.
 
 ## Limits to state in the README
 

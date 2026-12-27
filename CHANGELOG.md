@@ -1,5 +1,12 @@
 # Changes
 
+## 0.9.5, 27 December 2026
+
+- At a fake scale the box of a check box or an option kept its size, so the text beside it had more room than at a real
+  scale, and a cut one could be missed. The arrow of a combo box, the date picker, the month, the split button and the
+  slider were too small as well. This goes for programs with visual styles. All of them have the real size now.
+- When a program does not start, the report no longer gives the size of the screen as 0x0.
+
 ## 0.9.4, 27 December 2026
 
 - At a fake scale a status bar with visual styles was lower than at a real one: 33 px instead of 36 at 150%, and 38 instead
