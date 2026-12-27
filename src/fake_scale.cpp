@@ -157,14 +157,16 @@ HTHEME WINAPI fakeOpenThemeData(HWND window, LPCWSTR classes)
 
 HGDIOBJ WINAPI fakeGetStockObject(int index)
 {
-    const HGDIOBJ object = realGetStockObject(index);
     if (index != DEFAULT_GUI_FONT || !aware())
-        return object;
+        return realGetStockObject(index);
     static const HFONT scaled = [&] {
+        // A thread that is not DPI aware gets the font for 100% on every display.
+        const auto before = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
         LOGFONTW font{};
-        GetObjectW(object, sizeof font, &font);
-        // It has 8 points at every scale. 11 px at 100% are a little more than that, so 150% of them would be 17 px instead of 16.
-        const int points = MulDiv(font.lfHeight, 72, static_cast<int>(g_realDpi));
+        GetObjectW(realGetStockObject(index), sizeof font, &font);
+        SetThreadDpiAwarenessContext(before);
+        // Its points are the same at every scale. 11 px are a little more than 8 points, so 150% of them would be 17 px instead of 16.
+        const int points = MulDiv(font.lfHeight, 72, 96);
         font.lfHeight = MulDiv(points, static_cast<int>(g_dpi), 72);
         return CreateFontIndirectW(&font);
     }();
