@@ -209,7 +209,8 @@ still there.
 Fake against real, 18 programs at 150%: of the texts that grew in the fake run all but one have the size of the real run.
 Menus do not grow. Such text is left out and listed as not checked. The common controls read their fonts before the probe
 is there, so a toolbar, status bar, list or tree gets the scaled font right after it was created. In the sample all
-texts then have the size of the real run, and the status bar is 33 px high instead of 36.
+texts then have the size of the real run, and the status bar is 33 px high instead of 36. Version 0.9.4 corrects
+the status bar.
 One Windows Forms program on .NET Framework crashed in the fake run only. `SystemParametersInfoForDpi` refuses the
 font structure from before Windows Vista, which System.Drawing still uses, and the hook passed that refusal on. Fixed,
 and the Forms sample has a status bar now, which takes the same path.
@@ -889,15 +890,40 @@ parts have a test of their own now, and `ctest` runs both on Windows:
   strict, it does not notice 478 of 978 changes to the whole file. 185 of these are in the part for GDI+, which Wine has
   in a version of its own.
 
-What is left are mostly calls that ask for a lock, arguments that nobody reads, and limits that no text reaches. I did not
-look at each one in the part for GDI+.
+What is left are mostly calls that ask for a lock, arguments that nobody reads, and limits that no text reaches.
+
+The part for GDI+ came later the same day. `draw_tests.cpp` had only two texts for it in Wine. It draws them at each place
+in a room and at a point now, with a width or a height missing, on one line that is too long, on two lines, cut in six
+ways, moved, enlarged, turned, and with whole lines only. 61 of these changes make no difference in Wine now. I looked at
+each one. They are start values that are replaced, settings that do not change what is measured, memory that is given back,
+a pixel or less, limits that no text reaches, and texts from right to left, which are only tested on Windows.
+
+The new test found one mistake. A text that is centered around a point or ends there, in a strip with a fixed height, had
+only the space behind the point as its room, so half of it or all of it was noted as outside. The same went for a width
+without a height.
 
 The second test showed that a text of several lines got too much height, and that spaces and wide advances counted as text.
 That is decision 45. Version 0.9.2 says that a label of the clean sample is cut off, which is whole. The saved snapshots of
 ten field runs have 4228 texts with letter boxes. Decision 45 makes 269 of them smaller, and no report changes.
 
 The first test only corrected me. I took the status bar without visual styles for 3 px too high at a fake 150%, but at a real
-150% it has the same 36 px. The one with visual styles has 33 instead of 36.
+150% it has the same 36 px. The one with visual styles had 33 instead of 36. On a runner I created status bars at four real
+scales, and at 100% with the fonts of the other scales:
+
+| Scale | Font, with the space inside | Real height, without styles | With visual styles | Version 0.9.3 with styles |
+|---|---|---|---|---|
+| 100% | 15 px, 3 px | 22 | 23 | |
+| 125% | 20 px, 5 px | 29 | 29 | 27 |
+| 150% | 25 px, 7 px | 36 | 36 | 33 |
+| 175% | 30 px, 9 px | 43 | 43 | 38 |
+
+So the height is that of the font, the space inside it once more, and two borders of 2 px. A control with visual styles only
+is a pixel higher at 100%. It takes the height for a new font by itself, except for the font of 125%, where it stays at 23.
+The probe multiplied the old height by the scale instead. Now it lets the control find its height, and asks for more when
+that is lower than the font needs. `fake_tests.cpp` has the numbers of the table.
+
+The other way round one difference is left. On a display at 150% a status bar with visual styles has 28 px at a fake 100%
+instead of 23, because it does not go below a height that belongs to the scale of the display.
 
 Chinese text and a font made of pixels are in the second window of the samples now. GDI+ text from right to left is only in
 `draw_tests.cpp`, because Wine ignores the direction.
@@ -908,7 +934,6 @@ Chinese text and a font made of pixels are in the second window of the samples n
    the action after a change in the settings, and that is for the owner to decide.
 2. Decision 34 gave no report in four samples. The one problem of its kind in them needed decision 42. Another list is
    not worth the runs for this. The list of the ninth sample has 72 repositories that were not asked for.
-3. At a fake 150% the status bar with visual styles is 3 px lower than at a real one.
 
 ## Limits to state in the README
 

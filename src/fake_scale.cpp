@@ -215,6 +215,25 @@ HFONT scaledSystemFont(HFONT font)
     return scaled;
 }
 
+// A status bar takes its height from its font, but one with visual styles does not always do that for a new font.
+void fitStatusBar(HWND bar, HFONT font)
+{
+    SendMessageW(bar, WM_SIZE, 0, 0);
+    RECT r{};
+    int borders[3]{};
+    TEXTMETRICW metrics{};
+    const HDC dc = GetDC(bar);
+    const HGDIOBJ before = SelectObject(dc, font);
+    const bool known = GetTextMetricsW(dc, &metrics) && SendMessageW(bar, SB_GETBORDERS, 0, reinterpret_cast<LPARAM>(borders)) && GetWindowRect(bar, &r);
+    SelectObject(dc, before);
+    ReleaseDC(bar, dc);
+    const int height = metrics.tmHeight + metrics.tmInternalLeading + 2 * borders[1];
+    if (known && r.bottom - r.top < height) {
+        SendMessageW(bar, SB_SETMINHEIGHT, height - borders[1], 0);
+        SendMessageW(bar, WM_SIZE, 0, 0);
+    }
+}
+
 // The common controls read their fonts before the probe is there, and keep them in a place of their own.
 // A control that was just created still has this font, because the program had no time to set another one.
 void scaleControlFont(HWND window)
@@ -226,14 +245,8 @@ void scaleControlFont(HWND window)
         if (status || !lstrcmpiW(name, L"ToolbarWindow32") || !lstrcmpiW(name, L"SysListView32") || !lstrcmpiW(name, L"SysTreeView32"))
             if (const HFONT font = scaledSystemFont(reinterpret_cast<HFONT>(SendMessageW(window, WM_GETFONT, 0, 0)))) {
                 SendMessageW(window, WM_SETFONT, reinterpret_cast<WPARAM>(font), FALSE);
-                RECT r{};
-                int borders[3]{};
-                if (status && GetWindowRect(window, &r) && SendMessageW(window, SB_GETBORDERS, 0, reinterpret_cast<LPARAM>(borders))) {
-                    // It keeps the height for the first font, so it is told the height for the new one.
-                    const int height = MulDiv(r.bottom - r.top, static_cast<int>(g_dpi), static_cast<int>(g_realDpi));
-                    SendMessageW(window, SB_SETMINHEIGHT, height - 2 * borders[1], 0);
-                    SendMessageW(window, WM_SIZE, 0, 0);
-                }
+                if (status)
+                    fitStatusBar(window, font);
             }
     }
     SetLastError(error);

@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <functional>
 #include <initializer_list>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -143,7 +144,7 @@ void one(const char* what, int line, const Expected& e, const std::function<void
         fail(std::to_string(d.boxes.size()) + " boxes");
     // Every dark pixel is in or beside a box. GDI+ fits the letters to the pixels, its outlines do not know that.
     if (!d.boxes.empty()) {
-        const LONG beside = d.flags & 0x40000000 ? g_wine ? 8 : 5 : across;
+        const LONG beside = d.flags & 0x40000000 ? std::max(g_wine ? 8 : 5, across) : across;
         int outside = 0;
         for (LONG y = ink.top; y < ink.bottom; ++y)
             for (LONG x = ink.left; x < ink.right; ++x)
@@ -151,6 +152,8 @@ void one(const char* what, int line, const Expected& e, const std::function<void
                     return x >= b.left - beside && x < b.right + beside && y >= b.top - beside && y < b.bottom + beside; });
         if (outside)
             fail(std::to_string(outside) + " pixels are outside the boxes");
+        if (d.flags & 0x40000000 && std::any_of(d.boxes.begin(), d.boxes.end(), [&](const RECT& b) { return b.left >= b.right || b.left < d.ink.left || b.right > d.ink.right; }))
+            fail("a box that is not in the text");
     }
 }
 #define ONE(what, ...) one(what, __LINE__, __VA_ARGS__)
@@ -349,26 +352,156 @@ void paintedAgain()
 
 void plus()
 {
-    const Gdiplus::RectF room(20, 30, 300, 40);
-    const auto draw = [&](HDC dc, const wchar_t* text, int n, const Gdiplus::StringFormat& format, const Gdiplus::RectF& where) {
-        Gdiplus::Graphics g(dc);
-        g.SetTextRenderingHint(Gdiplus::TextRenderingHintSingleBitPerPixelGridFit);
-        const Gdiplus::Font f(dc, g_font);
-        const Gdiplus::SolidBrush black(Gdiplus::Color(0, 0, 0));
-        g.DrawString(text, n, &f, where, &format, &black);
+    using namespace Gdiplus;
+    constexpr UINT known = DT_SINGLELINE | DT_NOCLIP | DT_END_ELLIPSIS;
+    std::function<void(Graphics&)> prepare;
+    std::function<Font*()> make;
+    const auto draw = [&](HDC dc, const wchar_t* text, int n, const StringFormat* format, const RectF& where) {
+        Graphics g(dc);
+        g.SetTextRenderingHint(TextRenderingHintSingleBitPerPixelGridFit);
+        if (prepare)
+            prepare(g);
+        const std::unique_ptr<Font> f(make ? make() : new Font(dc, g_font));
+        const SolidBrush black(Color(0, 0, 0));
+        g.DrawString(text, n, f.get(), where, format, &black);
     };
-    const Gdiplus::StringFormat plain;
+    const RectF room(20, 30, 300, 40);
     const RECT whole{20, 30, 320, 70};
-    ONE("GDI+", {L"Toner is new", whole, 5, 1}, [&](HDC dc) { draw(dc, L"Toner is new", -1, plain, room); });
-    ONE("GDI+, part of the text", {L"Toner", whole, 5, 1}, [&](HDC dc) { draw(dc, L"Toner is new", 5, plain, room); });
+    const StringFormat plain;
+    const wchar_t* toner = L"Toner is new";
+    const std::size_t all = g_wine ? 12 : 11;       // the dot of the "i" has a box of its own
+    ONE("GDI+", {toner, whole, 5, 1, all}, [&](HDC dc) { draw(dc, toner, -1, &plain, room); });
+    CHECK((drawing()[0].flags & (known | 0x40000000)) == (DT_SINGLELINE | 0x40000000));
+    ONE("GDI+, part of the text", {L"Toner", whole, 5, 1, all - 6}, [&](HDC dc) { draw(dc, toner, 5, &plain, room); });
+    ONE("GDI+, no format", {toner, whole, 5, 1, all}, [&](HDC dc) { draw(dc, toner, -1, nullptr, room); });
+
+    // This format draws whole lines only, so the height is that of the line.
+    ONE("GDI+, a tight format", {toner, whole, 5, 4, all}, [&](HDC dc) { draw(dc, toner, -1, StringFormat::GenericTypographic(), room); });
+    for (const auto style : {FontStyleRegular, FontStyleBold, FontStyleItalic}) {
+        make = [&] { return new Font(L"Tahoma", 14, style, UnitPoint); };
+        ONE("GDI+, a font in points", {toner, whole, g_wine ? 10 : 8, 1, all}, [&](HDC dc) { draw(dc, toner, -1, &plain, room); });
+    }
+    // Lines that are thinner than a pixel
+    make = [] { return new Font(L"Tahoma", 5, FontStyleRegular, UnitPixel); };
+    const auto thin = repaint([&](HDC dc) { draw(dc, L"-_l", -1, &plain, room); });
+    CHECK(thin.size() == 1 && thin[0].boxes.size() == 3);
+    for (const RECT& box : thin[0].boxes)
+        CHECK(box.left < box.right && box.top < box.bottom);
+    make = nullptr;
+
+    // Each place in the room, and beside a point
+    constexpr StringAlignment places[] = {StringAlignmentNear, StringAlignmentCenter, StringAlignmentFar};
+    for (const auto across : places)
+        for (const auto down : places) {
+            StringFormat format;
+            format.SetAlignment(across);
+            format.SetLineAlignment(down);
+            ONE("GDI+ in a room", {toner, whole, 5, 1, all}, [&](HDC dc) { draw(dc, toner, -1, &format, room); });
+            ONE("GDI+ at a point", {toner, anywhere, 5, 1, all}, [&](HDC dc) { draw(dc, toner, -1, &format, {250, 90, 0, 0}); });
+            CHECK((drawing()[0].flags & known) == (DT_SINGLELINE | DT_NOCLIP));
+            ONE("GDI+ without a width", {toner, anywhere, 5, 1, all}, [&](HDC dc) { draw(dc, toner, -1, &format, {250, 90, 0, 60}); });
+            CHECK((drawing()[0].flags & known) == DT_SINGLELINE && drawing()[0].room.top == 90 && drawing()[0].room.bottom == 150);
+            CHECK(drawing()[0].room.left <= drawing()[0].ink.left && drawing()[0].room.right >= drawing()[0].ink.right);
+            ONE("GDI+ without a height", {toner, anywhere, 5, 1, all}, [&](HDC dc) { draw(dc, toner, -1, &format, {20, 90, 300, 0}); });
+            CHECK((drawing()[0].flags & known) == DT_SINGLELINE && drawing()[0].room.left == 20 && drawing()[0].room.right == 320);
+            CHECK(drawing()[0].room.top <= drawing()[0].ink.top && drawing()[0].room.bottom >= drawing()[0].ink.bottom);
+            // One line that is wider than its room, and may leave it
+            format.SetFormatFlags(StringFormatFlagsNoWrap | StringFormatFlagsNoClip);
+            format.SetTrimming(StringTrimmingNone);
+            if (g_wine)         // it cuts the text off at the end of the room
+                repaint([&](HDC dc) { draw(dc, toner, -1, &format, {250, 90, 40, 40}); });
+            else
+                ONE("GDI+ on one line", {toner, {250, 90, 290, 130}, 5, 1, all}, [&](HDC dc) { draw(dc, toner, -1, &format, {250, 90, 40, 40}); });
+            CHECK(drawing()[0].boxes.size() == all && (drawing()[0].flags & known) == (DT_SINGLELINE | DT_NOCLIP));
+            format.SetFormatFlags(0);
+            ONE("GDI+ on two lines", {L"Toner and printers", {20, 30, 120, 130}, 5, 1}, [&](HDC dc) { draw(dc, L"Toner and printers", -1, &format, {20, 30, 100, 100}); });
+            CHECK((drawing()[0].flags & known) == 0);
+        }
+
+    for (const auto trimming : {StringTrimmingNone, StringTrimmingCharacter, StringTrimmingWord, StringTrimmingEllipsisCharacter, StringTrimmingEllipsisWord, StringTrimmingEllipsisPath}) {
+        StringFormat format(StringFormatFlagsNoWrap);
+        format.SetTrimming(trimming);
+        const auto drawn = repaint([&](HDC dc) { draw(dc, toner, -1, &format, {20, 30, 60, 40}); });
+        CHECK(drawn.size() == 1 && drawn[0].text == toner && drawn[0].ink.right > 90);    // the width of the whole text
+        CHECK(!(drawn[0].flags & DT_END_ELLIPSIS) == (trimming < StringTrimmingEllipsisCharacter));
+    }
+
+    // With whole lines only, the second one is not drawn here, and the note has the height of both.
+    {
+        const wchar_t* lines = L"Toner is new\nand full";
+        StringFormat format(StringFormatFlagsLineLimit);
+        auto drawn = repaint([&](HDC dc) { draw(dc, lines, -1, &format, {20, 30, 300, 35}); });
+        const int line = [&] {
+            Graphics g(g_window);
+            const HDC dc = GetDC(g_window);
+            const Font f(dc, g_font);
+            ReleaseDC(g_window, dc);
+            return static_cast<int>(std::lround(f.GetHeight(&g)));
+        }();
+        const auto estimate = [&](const char* what, LONG top, double bottom, int at) {
+            if (drawn.size() != 1 || drawn[0].ink.top != top || std::abs(drawn[0].ink.bottom - bottom) > 1)
+                check(false, std::string(what) + ": noted " + (drawn.empty() ? "nothing" : show(drawn[0].ink)) + " instead of " + std::to_string(top) + " to " + std::to_string(bottom), at);
+        };
+        // Windows adds an eighth of the font size to the height that it measures.
+        const double more = g_wine ? 0 : 19 / 8.;
+        estimate("GDI+, whole lines", 31, 30 + 2 * line + more - 1, __LINE__);
+        CHECK(Pixels(g_window).ink().bottom < 30 + line + 1 && (drawn[0].flags & known) == 0);
+        // Blanks have no letters, so the height is an estimate too.
+        drawn = repaint([&](HDC dc) { draw(dc, L"   ", -1, &plain, room); });
+        estimate("GDI+, blanks", 31 + std::lround(line * 0.15f), 29 + line * 0.95 + more, __LINE__);
+        CHECK(drawn[0].boxes.empty());
+    }
+
+    // Moved, larger and in other units, but not turned
+    const auto set = [&](std::function<void(Graphics&)> how) { prepare = std::move(how); };
+    set([](Graphics& g) { g.TranslateTransform(15, 25); });
+    ONE("GDI+, moved", {toner, {35, 55, 335, 95}, 5, 1, all}, [&](HDC dc) { draw(dc, toner, -1, &plain, room); });
+    set([](Graphics& g) { g.ScaleTransform(2, 2); });
+    ONE("GDI+, twice as large", {toner, {40, 60, 440, 140}, 10, 2, all}, [&](HDC dc) { draw(dc, toner, -1, &plain, {20, 30, 200, 40}); });
+    set([](Graphics& g) { g.SetPageUnit(UnitInch); g.SetPageScale(0.01f); });
+    if (!g_wine)        // it takes the height of the font for pixels
+        ONE("GDI+, another unit", {toner, anywhere, 8, 2, all}, [&](HDC dc) { draw(dc, toner, -1, &plain, {20, 30, 200, 40}); });
+    for (const auto& [degrees, count] : {std::pair{0.03f, 1u}, {-0.03f, 1u}, {0.1f, 0u}, {-0.1f, 0u}, {90.f, 0u}, {180.f, 0u}}) {
+        set([d = degrees](Graphics& g) { g.TranslateTransform(300, 100); g.RotateTransform(d); });
+        check(repaint([&](HDC dc) { draw(dc, toner, -1, &plain, {0, 0, 200, 40}); }).size() == count, "GDI+, turned by " + std::to_string(degrees), __LINE__);
+    }
+    prepare = nullptr;
+    StringFormat vertical(StringFormatFlagsDirectionVertical);
+    CHECK(repaint([&](HDC dc) { draw(dc, toner, -1, &vertical, {20, 30, 40, 200}); }).empty());
+
+    // Nothing to note: no text, too much of it, a call that fails, and drawing that is not an answer to WM_PAINT
+    CHECK(repaint([&](HDC dc) { draw(dc, toner, 0, &plain, room); }).empty());
+    for (const std::size_t n : {999, 1000, 4000, 4001}) {
+        const std::wstring text(n, L'l');
+        const auto drawn = repaint([&](HDC dc) { draw(dc, text.c_str(), -1, &plain, {0, 0, 590, 0}); });
+        CHECK(drawn.size() == (n <= 4000) && (drawn.empty() || drawn[0].text == text));
+        const std::size_t boxes = drawn.empty() ? 0 : drawn[0].boxes.size();
+        if (n == 999)
+            check(boxes <= n && boxes > n - (g_wine ? 20 : 1), "GDI+: " + std::to_string(boxes) + " boxes of 999", __LINE__);
+        else if (n >= 4000 || !g_wine)
+            CHECK(!boxes);
+    }
+    CHECK(repaint([&](HDC dc) {
+        Graphics g(dc);
+        const Font f(dc, g_font);
+        const SolidBrush black(Color(0, 0, 0));
+        g.DrawString(nullptr, 3, &f, room, &plain, &black);
+    }).empty());
+    forgetDrawing();
+    const HDC outside = GetDC(g_window);
+    SelectObject(outside, g_font);
+    draw(outside, toner, -1, &plain, room);
+    ReleaseDC(g_window, outside);
+    CHECK(drawing().empty());
+
     if (g_wine)
         return;     // it ignores the direction
-    for (const auto across : {Gdiplus::StringAlignmentNear, Gdiplus::StringAlignmentCenter, Gdiplus::StringAlignmentFar})
-        for (const wchar_t* text : {L"Toner is new", L"\u05E9\u05DC\u05D5\u05DD 12"}) {
-            Gdiplus::StringFormat format(Gdiplus::StringFormatFlagsDirectionRightToLeft);
+    for (const auto across : places)
+        for (const wchar_t* text : {toner, L"\u05E9\u05DC\u05D5\u05DD 12"}) {
+            StringFormat format(StringFormatFlagsDirectionRightToLeft);
             format.SetAlignment(across);
-            ONE("GDI+ from right to left", {text, whole, 5, 1}, [&](HDC dc) { draw(dc, text, -1, format, room); });
-            ONE("GDI+ from right to left at a point", {text, anywhere, 5, 1}, [&](HDC dc) { draw(dc, text, -1, format, {250, 30, 0, 0}); });
+            ONE("GDI+ from right to left", {text, whole, 5, 1}, [&](HDC dc) { draw(dc, text, -1, &format, room); });
+            ONE("GDI+ from right to left at a point", {text, anywhere, 5, 1}, [&](HDC dc) { draw(dc, text, -1, &format, {250, 30, 0, 0}); });
         }
 }
 

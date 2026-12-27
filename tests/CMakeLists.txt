@@ -32,6 +32,9 @@ if(WIN32)
         target_link_libraries(${kind}-tests PRIVATE minhook windows_version gdiplus gdi32 user32 comctl32 shcore)
         add_test(NAME ${kind} COMMAND ${kind}-tests)
     endforeach()
+    foreach(dpi 120 168)        # without a number it is one and a half times the real one
+        add_test(NAME fake-${dpi} COMMAND fake-tests ${dpi})
+    endforeach()
     list(APPEND tools plant at-scale aside draw-tests fake-tests)
 endif()
 

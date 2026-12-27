@@ -708,7 +708,7 @@ void notePlus(void* graphics, const wchar_t* s, int n, const void* font, const R
     const float above = flags & lineLimit ? 0 : line * 0.15f, below = flags & lineLimit ? 0 : line * 0.05f;
     const auto shift = [](int a, float room, float size) { return a == 1 ? (room - size) / 2 : a == 2 ? room - size : 0; };
     const float x = layout->x + shift(align, wide ? 0 : layout->width, need.width), y = layout->y + shift(lineAlign, high ? 0 : layout->height, need.height);
-    PointF p[] = {{layout->x, layout->y}, {wide ? x + need.width : layout->x + layout->width, high ? y + need.height : layout->y + layout->height},
+    PointF p[] = {{wide ? x : layout->x, high ? y : layout->y}, {wide ? x + need.width : layout->x + layout->width, high ? y + need.height : layout->y + layout->height},
         {x + margin, y + above}, {x + need.width - margin, y + need.height - below}, {0, 0}, {1000, 0}};
     // Without a limit for the width, the text is placed at one point: its start, its middle or its end.
     const bool atPoint = wide || flags & noWrap;
