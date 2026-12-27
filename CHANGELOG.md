@@ -1,5 +1,12 @@
 # Changes
 
+## 0.9.4, 27 December 2026
+
+- At a fake scale a status bar with visual styles was lower than at a real one: 33 px instead of 36 at 150%, and 38 instead
+  of 43 at 175%. It has the real height now.
+- Text that a program draws with GDI+ around a point, centered or to the left of it, in a strip with a fixed height, was
+  noted as partly outside its room, as if it were cut off. The same goes for a fixed width without a height.
+
 ## 0.9.3, 27 December 2026
 
 - A text of several lines was reported as cut off at the bottom when only the empty part under its last line was missing,
