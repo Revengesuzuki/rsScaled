@@ -417,6 +417,13 @@ void openWide(HWND owner)
         child(window, L"SamplePanel", L"", WS_CLIPSIBLINGS, 0, scaled(x + c.left), scaled(y + c.top), scaled(c.right - c.left), scaled(c.bottom - c.top));
         child(window, L"SamplePlaced", text.c_str(), WS_CLIPSIBLINGS, idPlaced + i, scaled(x), scaled(y), scaled(270), scaled(40));
     }
+    // Correct in both: only the first line has a letter that reaches below the line, and the control ends above that of the last.
+    TEXTMETRICW line{};
+    const HDC dc = GetDC(window);
+    SelectObject(dc, g_font);
+    GetTextMetricsW(dc, &line);
+    ReleaseDC(window, dc);
+    child(window, L"STATIC", L"Paper is low\nin the other one", 0, 0, scaled(16), scaled(414), scaled(300), 2 * line.tmHeight - line.tmDescent + 1);
     // Correct in both: these two take their font from Windows.
     const HWND tools = CreateWindowExW(0, TOOLBARCLASSNAMEW, nullptr, WS_CHILD | WS_VISIBLE | TBSTYLE_LIST | TBSTYLE_FLAT, 0, 0, 0, 0, window, nullptr, g_instance, nullptr);
     SendMessageW(tools, TB_BUTTONSTRUCTSIZE, sizeof(TBBUTTON), 0);
