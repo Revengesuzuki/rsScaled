@@ -6,7 +6,6 @@
   and another line had a letter like "p" that reaches below the line.
 - Spaces at the start of a text no longer count as a part that can be cut off. The same goes for the space behind the last
   letter when a program says itself where each letter goes.
-- At a fake scale the status bar of a program without visual styles was a little too high, 3 px in my test at 150%.
 
 ## 0.9.2, 26 December 2026
 
