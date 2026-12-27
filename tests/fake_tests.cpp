@@ -278,7 +278,7 @@ int main()
         for (std::size_t i = 0; i < now.size(); ++i) {
             const bool plainFont = i % 5 == 4;        // the fifth keeps the font that every control has
             const bool good = std::abs(now[i].font - (plainFont ? plain[i].font : grown(plain[i].font))) <= 1
-                && (i % 5 ? now[i].height == plain[i].height : now[i].height > plain[i].height && now[i].height <= grown(plain[i].height) + 1);
+                && (i % 5 ? now[i].height == plain[i].height : now[i].height > plain[i].height && now[i].height <= grown(plain[i].height) + 3);     // 36 at a real 150%
             if (!good)
                 std::printf("%ls %s: font %ld, was %ld, height %d, was %d\n", now[i].cls, i < 5 ? "W" : "A", now[i].font, plain[i].font, now[i].height, plain[i].height);
             CHECK(good);

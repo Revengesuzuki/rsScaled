@@ -278,12 +278,14 @@ void bitmaps()
         const HGDIOBJ before = SelectObject(memory, bitmap);
         SelectObject(memory, g_font);
         PatBlt(memory, 0, 0, 200, 60, WHITENESS);
-        TextOutW(memory, 30, 12, L"Page 14", 7);
-        BitBlt(dc, 100, 50, 150, 40, memory, 20, 10, how);
+        SetViewportOrgEx(memory, 4, 3, nullptr);
+        SetViewportOrgEx(dc, 7, 5, nullptr);
+        TextOutW(memory, 26, 9, L"Page 14", 7);
+        BitBlt(dc, 93, 45, 150, 40, memory, 16, 7, how);
         if (twice) {
             PatBlt(memory, 0, 0, 200, 60, WHITENESS);
-            TextOutW(memory, 34, 14, L"Page 15", 7);
-            BitBlt(dc, 100, 50, 150, 40, memory, 20, 10, how);
+            TextOutW(memory, 30, 11, L"Page 15", 7);
+            BitBlt(dc, 93, 45, 150, 40, memory, 16, 7, how);
         }
         SelectObject(memory, before);
         DeleteObject(bitmap);
