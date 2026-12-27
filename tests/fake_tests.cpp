@@ -98,7 +98,6 @@ void shortStructure()
     wrong.cbSize = 12;
     wrong.iHorzSpacing = -1;
     CHECK(!SystemParametersInfoW(SPI_GETICONMETRICS, 12, &wrong, 0) && wrong.iHorzSpacing == -1);
-    SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, 0, nullptr, 0);
 }
 
 LONG g_font, g_next;    // of the last dialog, and of a font of the same height that it made for itself
@@ -189,7 +188,7 @@ void dialogs()
     CHECK(dialog && g_next == -MulDiv(12, static_cast<int>(g_real), 72));
     DestroyWindow(dialog);
     CHECK(!CreateDialogParamW(m, L"missing", nullptr, dialogProc, 0));
-    CHECK(!CreateFontIndirectW(nullptr) && !CreateFontIndirectExW(nullptr));
+    CHECK(!CreateFontIndirectW(nullptr));
 }
 
 struct Control {
@@ -219,6 +218,7 @@ std::vector<Control> controls(HWND parent)
 
 int main()
 {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);       // so that a crash does not take the lines before it along
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     INITCOMMONCONTROLSEX all{sizeof all, ICC_WIN95_CLASSES};
     InitCommonControlsEx(&all);

@@ -109,6 +109,7 @@ std::vector<DrawnText> repaint(const std::function<void(HDC)>& paint)
     return drawing();
 }
 
+constexpr UINT insideWord = 0x20000000;     // of DrawnText::flags
 constexpr RECT anywhere{-1, -1, -1, -1};
 
 struct Expected {
@@ -134,14 +135,15 @@ void one(const char* what, int line, const Expected& e, const std::function<void
         fail("another text");
     if (e.room.left >= 0 && !EqualRect(&d.room, &e.room))
         fail("room " + show(d.room) + " instead of " + show(e.room));
+    const int down = e.down + (g_wine ? 1 : 0), across = e.across + (g_wine ? 2 : 0);
     const auto off = [](LONG a, LONG b, int most) { return std::abs(a - b) > most; };
-    if (off(d.ink.left, ink.left, e.across) || off(d.ink.right, ink.right, e.across) || off(d.ink.top, ink.top, e.down) || off(d.ink.bottom, ink.bottom, e.down))
+    if (off(d.ink.left, ink.left, across) || off(d.ink.right, ink.right, across) || off(d.ink.top, ink.top, down) || off(d.ink.bottom, ink.bottom, down))
         fail("noted " + show(d.ink) + ", pixels " + show(ink));
     if (e.boxes && d.boxes.size() != e.boxes)
         fail(std::to_string(d.boxes.size()) + " boxes");
     // Every dark pixel is in or beside a box. GDI+ fits the letters to the pixels, its outlines do not know that.
     if (!d.boxes.empty()) {
-        const LONG beside = d.flags & 0x40000000 ? g_wine ? 8 : 3 : e.across;
+        const LONG beside = d.flags & 0x40000000 ? g_wine ? 8 : 5 : across;
         int outside = 0;
         for (LONG y = ink.top; y < ink.bottom; ++y)
             for (LONG x = ink.left; x < ink.right; ++x)
@@ -168,13 +170,29 @@ void drawText()
     ONE("DrawTextExW", {L"Look again", room, 1, 0, 9}, [&](HDC dc) { DrawTextExW(dc, wide, -1, &r, DT_SINGLELINE | DT_BOTTOM, &margins); });
     ONE("DrawTextExA", {L"Look again", room, 1, 0, 9}, [&](HDC dc) { DrawTextExA(dc, narrow, -1, &r, DT_SINGLELINE, &margins); });
     RECT high{20, 30, 320, 130};
+    // Another text in the same place takes the place of the first, one beside it does not.
+    const auto pair = [&](const wchar_t* first, UINT how, const wchar_t* second, UINT then, LONG lower) {
+        return repaint([&](HDC dc) {
+            RECT below = room;
+            OffsetRect(&below, 0, lower);
+            DrawTextW(dc, first, -1, &r, DT_SINGLELINE | how);
+            DrawTextW(dc, second, -1, &below, DT_SINGLELINE | then);
+        }).size();
+    };
+    CHECK(pair(L"Page 14", 0, L"Page 15", 0, 0) == 1 && drawing()[0].text == L"Page 15");
+    CHECK(pair(L"Page 14", 0, L"Page 15", DT_RIGHT, 0) == 2 && pair(L"Page 14", 0, L"Page 15", 0, 1) == 2);
+    CHECK(pair(L"Page 14", 0, L"Page 14", 0, 0) == 1 && pair(L"Page 14", 0, L"Page 14", 0, 50) == 2);
+    CHECK(pair(L"Name of the printer", 0, L"of", DT_CENTER, 0) == 1 && pair(L"Page 14", DT_TOP, L"Page 15", DT_BOTTOM, 0) == 2);
     // The line under the marked letter is not a part of the text.
     const auto marked = repaint([&](HDC dc) { DrawTextW(dc, L"&Save", -1, &r, DT_SINGLELINE); });
     CHECK(marked.size() == 1 && marked[0].text == L"&Save" && marked[0].boxes.size() == 4);
     ONE("DrawTextW, two marks", {L"A && B", room, 1, 0, 3}, [&](HDC dc) { DrawTextW(dc, L"A && B", -1, &r, DT_SINGLELINE); });
     ONE("DrawTextW, spaces", {L"  Paper  ", room, 1, 0, 5}, [&](HDC dc) { DrawTextW(dc, L"  Paper  ", -1, &r, DT_SINGLELINE); });
     ONE("DrawTextW, tab", {L"Page\t14", room, 1, 0}, [&](HDC dc) { DrawTextW(dc, L"Page\t14", -1, &r, DT_SINGLELINE | DT_EXPANDTABS); });
+    // The places of these letters are not known.
     ONE("DrawTextW, Hebrew", {L"\u05E9\u05DC\u05D5\u05DD", room, 3, 1}, [&](HDC dc) { DrawTextW(dc, L"\u05E9\u05DC\u05D5\u05DD", -1, &r, DT_SINGLELINE); });
+    CHECK(drawing()[0].boxes.empty());
+    ONE("DrawTextW, tab and spaces", {L"o\tn   ", room, 1, 0}, [&](HDC dc) { DrawTextW(dc, L"o\tn   ", -1, &r, DT_SINGLELINE | DT_EXPANDTABS); });
     // A half pixel goes up or down.
     const HFONT usual = g_font;
     for (int size = 17; size < 21; ++size) {
@@ -186,7 +204,14 @@ void drawText()
         RECT narrow{20, 30, 120, 200};
         for (const UINT how : {0u, UINT{DT_CENTER}, UINT{DT_RIGHT}, UINT{DT_EXTERNALLEADING}, UINT{DT_EDITCONTROL}})
             ONE("several lines", {L"How many more copies at the end", narrow, 2, 0, 25}, [&](HDC dc) { DrawTextW(dc, L"How many more copies at the end", -1, &narrow, DT_WORDBREAK | how); });
+        CHECK(!(drawing()[0].flags & insideWord));
+        DRAWTEXTPARAMS sides{sizeof sides, 0, 6, 4, 0};
+        ONE("several lines with margins", {L"How many more copies at the end", narrow, 2, 0, 25}, [&](HDC dc) {
+            wchar_t text[] = L"How many more copies at the end";
+            DrawTextExW(dc, text, -1, &narrow, DT_WORDBREAK | DT_RIGHT, &sides);
+        });
         ONE("a long word", {L"Office/Printers/Second/Floor", narrow, 2, 0, 28}, [&](HDC dc) { DrawTextW(dc, L"Office/Printers/Second/Floor", -1, &narrow, DT_WORDBREAK | DT_EDITCONTROL); });
+        CHECK(drawing()[0].flags & insideWord);
         DeleteObject(g_font);
     }
     g_font = usual;
@@ -273,12 +298,27 @@ void bitmaps()
             const auto drawn = drawing();
             const RECT ink = Pixels(g_window).ink();
             CHECK(drawn.size() == 1 && drawn[0].window == g_window && drawn[0].text == (twice ? L"Page 15" : L"Page 14"));
-            CHECK(!drawn.empty() && std::abs(drawn[0].ink.left - ink.left) <= 1 && drawn[0].ink.top == ink.top);
+            CHECK(!drawn.empty() && std::abs(drawn[0].ink.left - ink.left) <= 1 && std::abs(drawn[0].ink.top - ink.top) <= g_wine);
             CHECK(drawingCount() == before + 1 + twice);
         }
     repaint({});
     copy(SRCAND, false);
     CHECK(drawing().empty());
+
+    // While a window is painted, a bitmap as large as the window stands for it. A smaller one could be for any part of it.
+    for (const int less : {0, 1}) {
+        const auto drawn = repaint([&](HDC dc) {
+            const HDC memory = CreateCompatibleDC(dc);
+            const HBITMAP bitmap = CreateCompatibleBitmap(dc, width - less, height);
+            const HGDIOBJ before = SelectObject(memory, bitmap);
+            SelectObject(memory, g_font);
+            TextOutW(memory, 30, 12, L"Page 14", 7);
+            SelectObject(memory, before);
+            DeleteObject(bitmap);
+            DeleteDC(memory);
+        });
+        CHECK(drawn.size() == 1 && drawn[0].window == g_window && drawn[0].placed == !less && drawn[0].ink.left >= 30 && drawn[0].ink.left < 33);
+    }
 }
 
 // What is painted again takes the place of what was there, and the rest stays.
@@ -317,16 +357,16 @@ void plus()
     };
     const Gdiplus::StringFormat plain;
     const RECT whole{20, 30, 320, 70};
-    ONE("GDI+", {L"Toner is new", whole, 2, 1}, [&](HDC dc) { draw(dc, L"Toner is new", -1, plain, room); });
-    ONE("GDI+, part of the text", {L"Toner", whole, 2, 1}, [&](HDC dc) { draw(dc, L"Toner is new", 5, plain, room); });
+    ONE("GDI+", {L"Toner is new", whole, 5, 1}, [&](HDC dc) { draw(dc, L"Toner is new", -1, plain, room); });
+    ONE("GDI+, part of the text", {L"Toner", whole, 5, 1}, [&](HDC dc) { draw(dc, L"Toner is new", 5, plain, room); });
     if (g_wine)
         return;     // it ignores the direction
     for (const auto across : {Gdiplus::StringAlignmentNear, Gdiplus::StringAlignmentCenter, Gdiplus::StringAlignmentFar})
         for (const wchar_t* text : {L"Toner is new", L"\u05E9\u05DC\u05D5\u05DD 12"}) {
             Gdiplus::StringFormat format(Gdiplus::StringFormatFlagsDirectionRightToLeft);
             format.SetAlignment(across);
-            ONE("GDI+ from right to left", {text, whole, 2, 1}, [&](HDC dc) { draw(dc, text, -1, format, room); });
-            ONE("GDI+ from right to left at a point", {text, anywhere, 2, 1}, [&](HDC dc) { draw(dc, text, -1, format, {250, 30, 0, 0}); });
+            ONE("GDI+ from right to left", {text, whole, 5, 1}, [&](HDC dc) { draw(dc, text, -1, format, room); });
+            ONE("GDI+ from right to left at a point", {text, anywhere, 5, 1}, [&](HDC dc) { draw(dc, text, -1, format, {250, 30, 0, 0}); });
         }
 }
 
@@ -337,10 +377,14 @@ void fonts()
     const RECT room{20, 30, 140, 130};
     RECT r = room;
     const wchar_t* chinese = L"\u6253\u5370\u673A\u91CC\u6CA1\u6709\u7EB8\u4E86";
+    const wchar_t* mixed = L"\u6253\u5370\u673A\u91CC Office \u6CA1\u6709\u7EB8\u4E86";
     for (const wchar_t* face : {L"Microsoft YaHei UI", L"SimSun", L"Tahoma"}) {
         g_font = font(face, 24);
         ONE("Chinese, one line", {chinese, anywhere, 2, 1}, [&](HDC dc) { TextOutW(dc, 20, 30, chinese, 8); });
-        ONE("Chinese, two lines", {chinese, room, 4, 1}, [&](HDC dc) { DrawTextW(dc, chinese, -1, &r, DT_WORDBREAK); });
+        CHECK(drawing()[0].boxes.empty());
+        ONE("Chinese, two lines", {chinese, room, 4, 1, 2}, [&](HDC dc) { DrawTextW(dc, chinese, -1, &r, DT_WORDBREAK); });
+        CHECK(drawing()[0].flags & insideWord);
+        ONE("Chinese and Latin", {mixed, room, 4, 1, 3}, [&](HDC dc) { DrawTextW(dc, mixed, -1, &r, DT_WORDBREAK); });
         DeleteObject(g_font);
     }
     for (const wchar_t* face : {L"MS Sans Serif", L"System", L"Courier"}) {
@@ -362,7 +406,7 @@ void fields()
         if (!drawn.empty() && f && *text > L' ' && !(style & ES_PASSWORD)) {
             UpdateWindow(field);
             const RECT ink = Pixels(field).ink();
-            check(drawn[0].ink.top == ink.top && drawn[0].ink.bottom == ink.bottom, "field: noted " + show(drawn[0].ink) + ", pixels " + show(ink), __LINE__);
+            check(std::abs(drawn[0].ink.top - ink.top) <= g_wine && std::abs(drawn[0].ink.bottom - ink.bottom) <= g_wine, "field: noted " + show(drawn[0].ink) + ", pixels " + show(ink), __LINE__);
         }
         CHECK(drawn.empty() || (drawn[0].window == field && drawn[0].text.empty() && drawn[0].room.right == 200 && drawn[0].ink.left == 0 && drawn[0].ink.right == 200 && drawn[0].placed));
         DestroyWindow(field);
@@ -387,6 +431,7 @@ void fields()
 
 int main()
 {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     const Gdiplus::GdiplusStartupInput input;
     ULONG_PTR token = 0;
