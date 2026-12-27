@@ -246,8 +246,9 @@ private:
 
     void text(const Drawn& d, const Window& w)
     {
-        // Above the inside of a main window is its menu bar.
-        if (!w.parent && d.placed && d.ink.bottom <= 0 && !readBefore_.contains(keys_.at(w.handle) + ' ' + d.text))
+        // Above the inside of a main window is its menu bar. One that the program draws itself keeps its size in a fake run,
+        // so the lower ends of the letters may reach into the window.
+        if (!w.parent && d.placed && d.ink.top + d.ink.bottom < 0 && !readBefore_.contains(keys_.at(w.handle) + ' ' + d.text))
             return;
         const Rect own{0, 0, w.client.width(), w.client.height()};
         Rect room = d.room;
