@@ -37,6 +37,12 @@ decltype(&CreateFontIndirectW) realCreateFontIndirectW;
 decltype(&CreateFontIndirectExW) realCreateFontIndirectExW;
 decltype(&CreateWindowExW) realCreateWindowExW;
 decltype(&CreateWindowExA) realCreateWindowExA;
+decltype(&DefWindowProcW) realDefWindowProcW;
+decltype(&DefWindowProcA) realDefWindowProcA;
+decltype(&DefDlgProcW) realDefDlgProcW;
+decltype(&DefDlgProcA) realDefDlgProcA;
+decltype(&DefFrameProcW) realDefFrameProcW;
+decltype(&DefFrameProcA) realDefFrameProcA;
 decltype(&CreateDialogIndirectParamW) realCreateDialogIndirectParamW;
 decltype(&CreateDialogIndirectParamA) realCreateDialogIndirectParamA;
 decltype(&DialogBoxIndirectParamW) realDialogBoxIndirectParamW;
@@ -416,8 +422,81 @@ void scaleControlFont(HWND window)
     SetLastError(error);
 }
 
+// A main window for which the program names no size gets three quarters of the work area from Windows.
+// With more than one monitor, only Windows knows on which of them it will be.
+void defaultSize(DWORD style, int& width, int& height)
+{
+    RECT work{};
+    STARTUPINFOW start{};
+    if (width != CW_USEDEFAULT || style & (WS_CHILD | WS_POPUP) || !aware() || realGetSystemMetrics(SM_CMONITORS) != 1 || !workArea(primaryMonitor(), work))
+        return;
+    GetStartupInfoW(&start);
+    if (start.dwFlags & STARTF_USESIZE)
+        return;
+    width = (work.right - work.left) * 3 / 4;
+    height = (work.bottom - work.top) * 3 / 4;
+}
+
+// Before a window is maximized, Windows asks it for the size, and offers that of the whole screen with the borders outside.
+// If the window agrees, Windows takes the work area instead. This names the work area for the other scale.
+// A size that the program chose is left alone, and so is a window that covers the taskbar too.
+void maximizedSize(HWND window, UINT message, LPARAM l)
+{
+    if (message != WM_GETMINMAXINFO || !l || !aware())
+        return;
+    const LONG style = GetWindowLongW(window, GWL_STYLE);
+    if (style & WS_CHILD || !(style & WS_MAXIMIZEBOX) || (style & WS_POPUP && (style & WS_CAPTION) != WS_CAPTION))
+        return;
+    const HMONITOR monitor = primaryMonitor();
+    auto& m = *reinterpret_cast<MINMAXINFO*>(l);
+    const int x = -m.ptMaxPosition.x, y = -m.ptMaxPosition.y;
+    RECT work{};
+    if (x <= 0 || y <= 0 || m.ptMaxSize.x - 2 * x != realGetSystemMetrics(SM_CXSCREEN) || m.ptMaxSize.y - 2 * y != realGetSystemMetrics(SM_CYSCREEN)
+        || MonitorFromWindow(window, MONITOR_DEFAULTTOPRIMARY) != monitor || !workArea(monitor, work))
+        return;
+    m.ptMaxPosition = {work.left - x, work.top - y};
+    m.ptMaxSize = {work.right - work.left + 2 * x, work.bottom - work.top + 2 * y};
+}
+
+LRESULT WINAPI fakeDefWindowProcW(HWND window, UINT message, WPARAM w, LPARAM l)
+{
+    maximizedSize(window, message, l);
+    return realDefWindowProcW(window, message, w, l);
+}
+
+LRESULT WINAPI fakeDefWindowProcA(HWND window, UINT message, WPARAM w, LPARAM l)
+{
+    maximizedSize(window, message, l);
+    return realDefWindowProcA(window, message, w, l);
+}
+
+LRESULT WINAPI fakeDefDlgProcW(HWND window, UINT message, WPARAM w, LPARAM l)
+{
+    maximizedSize(window, message, l);
+    return realDefDlgProcW(window, message, w, l);
+}
+
+LRESULT WINAPI fakeDefDlgProcA(HWND window, UINT message, WPARAM w, LPARAM l)
+{
+    maximizedSize(window, message, l);
+    return realDefDlgProcA(window, message, w, l);
+}
+
+LRESULT WINAPI fakeDefFrameProcW(HWND window, HWND client, UINT message, WPARAM w, LPARAM l)
+{
+    maximizedSize(window, message, l);
+    return realDefFrameProcW(window, client, message, w, l);
+}
+
+LRESULT WINAPI fakeDefFrameProcA(HWND window, HWND client, UINT message, WPARAM w, LPARAM l)
+{
+    maximizedSize(window, message, l);
+    return realDefFrameProcA(window, client, message, w, l);
+}
+
 HWND WINAPI fakeCreateWindowExW(DWORD ex, LPCWSTR cls, LPCWSTR text, DWORD style, int x, int y, int w, int h, HWND parent, HMENU menu, HINSTANCE m, LPVOID p)
 {
+    defaultSize(style, w, h);
     const HWND window = realCreateWindowExW(ex, cls, text, style, x, y, w, h, parent, menu, m, p);
     scaleControlFont(window);
     return window;
@@ -425,6 +504,7 @@ HWND WINAPI fakeCreateWindowExW(DWORD ex, LPCWSTR cls, LPCWSTR text, DWORD style
 
 HWND WINAPI fakeCreateWindowExA(DWORD ex, LPCSTR cls, LPCSTR text, DWORD style, int x, int y, int w, int h, HWND parent, HMENU menu, HINSTANCE m, LPVOID p)
 {
+    defaultSize(style, w, h);
     const HWND window = realCreateWindowExA(ex, cls, text, style, x, y, w, h, parent, menu, m, p);
     scaleControlFont(window);
     return window;
@@ -519,6 +599,12 @@ void fakeScale(unsigned dpi)
     hook(L"user32", "SystemParametersInfoA", &fakeSystemParametersInfoA, realSystemParametersInfoA);
     hook(L"user32", "CreateWindowExW", &fakeCreateWindowExW, realCreateWindowExW);
     hook(L"user32", "CreateWindowExA", &fakeCreateWindowExA, realCreateWindowExA);
+    hook(L"user32", "DefWindowProcW", &fakeDefWindowProcW, realDefWindowProcW);
+    hook(L"user32", "DefWindowProcA", &fakeDefWindowProcA, realDefWindowProcA);
+    hook(L"user32", "DefDlgProcW", &fakeDefDlgProcW, realDefDlgProcW);
+    hook(L"user32", "DefDlgProcA", &fakeDefDlgProcA, realDefDlgProcA);
+    hook(L"user32", "DefFrameProcW", &fakeDefFrameProcW, realDefFrameProcW);
+    hook(L"user32", "DefFrameProcA", &fakeDefFrameProcA, realDefFrameProcA);
     hook(L"user32", "CreateDialogIndirectParamW", &fakeCreateDialogIndirectParamW, realCreateDialogIndirectParamW);
     hook(L"user32", "CreateDialogIndirectParamA", &fakeCreateDialogIndirectParamA, realCreateDialogIndirectParamA);
     hook(L"user32", "DialogBoxIndirectParamW", &fakeDialogBoxIndirectParamW, realDialogBoxIndirectParamW);

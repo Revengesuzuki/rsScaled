@@ -290,6 +290,38 @@ std::vector<RECT> linesOf(HDC dc, const std::wstring& text, const RECT& room, UI
     return boxes;
 }
 
+void moveText(DrawnText& d, LONG x, LONG y)
+{
+    OffsetRect(&d.room, x, y);
+    OffsetRect(&d.ink, x, y);
+    for (RECT& box : d.boxes)
+        OffsetRect(&box, x, y);
+}
+
+// A program that draws the items of its menu bar itself gets their places, counted from the corner of the window.
+// The answer is the same place in client coordinates.
+bool inMenuBar(HWND window, const RECT& room, RECT& item)
+{
+    const HMENU menu = GetWindowLongW(window, GWL_STYLE) & WS_CHILD ? nullptr : GetMenu(window);
+    RECT frame{};
+    if (!menu || !GetWindowRect(window, &frame))
+        return false;
+    for (int i = 0; i < GetMenuItemCount(menu); ++i) {
+        MENUITEMINFOW info{};
+        info.cbSize = sizeof info;
+        info.fMask = MIIM_FTYPE;
+        if (!GetMenuItemInfoW(menu, i, TRUE, &info) || !(info.fType & MFT_OWNERDRAW) || !GetMenuItemRect(window, menu, i, &item))
+            continue;
+        OffsetRect(&item, -frame.left, -frame.top);
+        if (EqualRect(&item, &room)) {
+            OffsetRect(&item, frame.left, frame.top);
+            MapWindowPoints(nullptr, window, reinterpret_cast<POINT*>(&item), 2);
+            return true;
+        }
+    }
+    return false;
+}
+
 // Turns the coordinates of the call into client coordinates, and says whether that was possible.
 void place(HDC dc, DrawnText& d)
 {
@@ -308,10 +340,13 @@ void place(HDC dc, DrawnText& d)
         return;
     }
     if (t_state.window) {
-        const auto move = [](RECT& r) { OffsetRect(&r, t_state.origin.x, t_state.origin.y); };
-        move(d.room);
-        move(d.ink);
-        std::for_each(d.boxes.begin(), d.boxes.end(), move);
+        moveText(d, t_state.origin.x, t_state.origin.y);
+        d.placed = true;
+        return;
+    }
+    RECT item{};
+    if (inMenuBar(d.window, d.room, item)) {
+        moveText(d, item.left - d.room.left, item.top - d.room.top);
         d.placed = true;
         return;
     }
@@ -361,14 +396,6 @@ void keep(DrawnText&& d)
     insert(std::move(d));
     ReleaseSRWLockExclusive(&g_lock);
     InterlockedIncrement(&g_count);
-}
-
-void moveText(DrawnText& d, LONG x, LONG y)
-{
-    OffsetRect(&d.room, x, y);
-    OffsetRect(&d.ink, x, y);
-    for (RECT& box : d.boxes)
-        OffsetRect(&box, x, y);
 }
 
 // The text goes to its window, or stays with the bitmap until that is copied to one.
