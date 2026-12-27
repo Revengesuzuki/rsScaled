@@ -1046,39 +1046,66 @@ Written on 27 December 2026, before the run.
 
 ### What it showed
 
-Not finished. The run is done, and the pictures of three programs are still to be looked at.
-
 The form. .NET 8 and .NET 10 take the font for messages, and all of its texts and controls have the real size, with these
 exceptions: the header of a list, which was known, the older default font in a per-monitor aware program, which was known too,
 and a check box of .NET 8 in a system aware program. That one is 119 px wide instead of 122 at 125%, and 170 instead of 167 at
-175%. With .NET 10 it is right. I do not know the reason.
+175%. With .NET 10 it is right. I do not know the reason. The theme gives the same size for its box at the fake and the real
+scale, so that is not it.
 
 The samples. 114 of the 125 programs could still be downloaded and ran. They had 73 different reports in the runs for their
-samples and have 47 at a fake 150% now. 22 programs differ and ran at a real 150% too:
+samples and 47 at a fake 150% with the code from before this round. 22 programs differ and ran at a real 150% too. 16 wrong
+reports of the older versions are gone at both scales: spaces in status bars, a check mark, labels under controls that do not
+cover them, and a progress text for every number. The rest of the differences, and what came of them:
 
-- 16 wrong reports of the older versions are gone at both scales: spaces in status bars, a check mark, labels under
-  controls that do not cover them, and a progress text for every number.
 - Four windows were reported as too big, and they are not at the real scale. These programs ask Windows for the work area and
-  fill it. On the display it is 1032 px high, and rsScaled reckons with the 1008 px that a larger taskbar would leave. The
-  probe has to answer that question for the other scale.
-- Three programs have other reports only at the fake scale, ten together. Not looked at yet.
-- Seven programs lose reports only at the fake scale. In one of them nothing grew, and the report says so.
-- At the real scale two programs have two new reports each. The one I looked at is right.
+  fill it. On the display it is 1032 px high, and at 150% the taskbar would leave 1008. The rules reckoned with that, but the
+  program was not told. Now the probe answers `SPI_GETWORKAREA`, `GetMonitorInfo` and the sizes of a maximized window for the
+  other scale, and the rules take the work area from the snapshot as it is.
+- Eleven reports were there only at the fake scale. Eight came from one program that deletes the font it has from
+  `GetStockObject`. Windows ignores that for its own fonts. The probe gave the program a font of its own there, so it was
+  gone, and the program went on with a size that was never set. The probe leaves this font alone now. Two reports are right:
+  a number that does not fit its small window, and a status bar whose first part is 4 px wide at 100% too.
+- The last of the eleven is wrong. The program draws its menu bar itself, with letters that grow, and the bar keeps its size.
+- Nine programs lost reports at the fake scale. Two of them, one made with Lazarus, ask for their fonts with
+  `SystemParametersInfoA`, which the probe did not answer, so their texts did not grow. In one of these and in two more
+  programs with MFC the status bar was 34 px high instead of 25. MFC sizes it by itself and adds the least height that the
+  probe had set. The probe leaves such a bar alone now. The others stay as they are. In two the title bar and the frame leave
+  less room at the real scale, and two are per-monitor aware and have the old default font. Both is known. One of these two
+  is one of the MFC programs. One program showed another window. In the last, a text that fits itself to its button grows by
+  a sixth, which is too little to be judged.
+
+Each correction has a test that failed before. Seven programs then had 51 new reports, all wrong: they draw their menu bars
+themselves, and the letters in them grow now, but the bars keep their size. So text of which the larger part is above the
+inside of a main window is not judged any more, like the text of other menus.
+
+With these corrections the 114 programs have 47 different reports at a fake 150%, and 46 of them are right. The wrong one is
+the menu bar above. 18 programs could not be downloaded in the first run and had one of their own. The rule about menu bars
+came after both, and I left their 51 reports out by hand, by the same sum as in the rule. I looked at the pictures of all
+reports that were not there in the runs for the samples, and at those of 13 programs that had been there.
+
+The 22 programs that also ran at the real scale have 30 reports at the fake one. 27 of them are there at the real scale too.
+16 reports are there only at the real scale: nine in two per-monitor aware programs with the old default font, five in two
+programs where title bar and frame take more room, the text that grows too little, and the other window.
+
+`tests/sizes.ps1` compares the work area, the maximized sizes and the fonts for ANSI text at the fake and the real scale now.
 
 Changes on purpose. The new tests run with controls that keep an old font, with letters of 110 px, and with a window of which
 only a part is painted again. In Wine `fake_tests.cpp` does not notice 19 of 58 changes to the fonts of the controls, and
 `draw_tests.cpp` 40 of 100 changes to the box around the letters and 16 of 89 to what is painted again. The large letters
-showed a mistake: a "&" that marks a shortcut letter, or one that is drawn, counted for the ends and the height of a text when
-the places of its letters are not known.
+showed a mistake: a "&" that marks a shortcut letter, or one that is drawn, counted for the ends and the height of a text
+when the places of its letters are not known. Of 142 changes to the parts for the work area, the ANSI functions, the stock
+font and the status bar, 25 stay unnoticed in Wine. Six of them would show on a second screen, and four on Windows, where the
+borders are not the same.
 
 ## Next
 
-1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
-   the action after a change in the settings, and that is for the owner to decide.
-2. Decision 34 gave no report in four samples. The one problem of its kind in them needed decision 42. Another list is
-   not worth the runs for this. The list of the ninth sample has 72 repositories that were not asked for.
-3. Tell the program the work area of the other scale: `SPI_GETWORKAREA` and `GetMonitorInfo`. Show the wrong report first.
-4. Look at the ten reports that are there only at the fake scale, and find out why others are missing there.
+1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use the
+   action after a change in the settings, and that is for the owner to decide.
+2. Decision 34 gave no report in four samples. The one problem of its kind in them needed decision 42. Another list is not
+   worth the runs for this. The list of the ninth sample has 72 repositories that were not asked for.
+3. A menu bar that a program draws in memory first can still be reported as cut off at a fake scale. One program in 114 does.
+4. The size of a window for which the program names none, and of a maximized one, still comes from the real taskbar. At 150%
+   that is 18 px and 24 px too high.
 
 ## Limits to state in the README
 

@@ -1,7 +1,15 @@
 # Changes
 
-## Not released yet
+## 0.9.7, 27 December 2026
 
+- A program that asks Windows for the work area and fills it was reported as too big at a fake scale, because it was told the
+  size of the taskbar at the scale of the display. It gets the taskbar of the other scale now.
+- Programs that ask with the functions for ANSI text, like those made with Lazarus, got the fonts of the display's scale at a
+  fake one. Their texts were listed as not checked. They grow now.
+- When a program deleted the font it had from `DEFAULT_GUI_FONT`, which Windows allows, it had no such font afterwards at a
+  fake scale, and its texts could get any size.
+- The status bar of an MFC program was too high at a fake scale, so a cut text in it was missed.
+- A menu bar that a program draws itself is no longer checked, because it keeps its size at a fake scale.
 - In a text whose letters rsScaled cannot place one by one, the "&" of a shortcut letter counted as a letter. It could make
   the noted text a pixel higher than what is drawn.
 
