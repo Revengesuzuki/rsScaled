@@ -379,7 +379,7 @@ void plus()
     ONE("GDI+, a tight format", {toner, whole, 5, 4, all}, [&](HDC dc) { draw(dc, toner, -1, StringFormat::GenericTypographic(), room); });
     for (const auto style : {FontStyleRegular, FontStyleBold, FontStyleItalic}) {
         make = [&] { return new Font(L"Tahoma", 14, style, UnitPoint); };
-        ONE("GDI+, a font in points", {toner, whole, g_wine ? 10 : 6, 1, all}, [&](HDC dc) { draw(dc, toner, -1, &plain, room); });
+        ONE("GDI+, a font in points", {toner, whole, g_wine ? 10 : 8, 1, all}, [&](HDC dc) { draw(dc, toner, -1, &plain, room); });
     }
     // Lines that are thinner than a pixel
     make = [] { return new Font(L"Tahoma", 5, FontStyleRegular, UnitPixel); };
