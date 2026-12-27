@@ -1,5 +1,13 @@
 # Changes
 
+## 0.9.8, 27 December 2026
+
+- A window for which the program names no size was too high at a fake scale, by 18 px at 150%, because Windows made it for
+  the taskbar of the display. A maximized window was too high too, by 24 px. So text at the lower edge that is cut off at
+  the real scale could be missed. Both have the real size now, except a maximized window at 125%, which stays 12 px too high.
+- A menu bar that a program draws in memory first could be reported as cut off at a fake scale. Its place is known now, and
+  it is left out like the other menu bars.
+
 ## 0.9.7, 27 December 2026
 
 - A program that asks Windows for the work area and fills it was reported as too big at a fake scale, because it was told the

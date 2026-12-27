@@ -1097,15 +1097,45 @@ when the places of its letters are not known. Of 142 changes to the parts for th
 font and the status bar, 25 stay unnoticed in Wine. Six of them would show on a second screen, and four on Windows, where the
 borders are not the same.
 
+## Windows without a size, maximized windows, menu bars and the theme
+
+Written on 27 December 2026, after two short runs on Windows with 35 of the programs above and a form made with .NET 8 and 10.
+
+- A main window without a size gets 3/4 of the width of the work area. For the height Windows first takes off 28 px, the
+  height of a minimized window at 100%: 753 px of 1032, 744 of 1020, 735 of 1008 and 726 of 996. The 28 px stay the same at a
+  real 125%, 150% and 175%. On the runner the scale is changed without signing in again, so on other computers they may
+  grow. The probe names this size when the program names none and there is one monitor. Windows also ignores the place that
+  the program names then.
+- Windows asks a window before it is maximized and offers the size of the screen. The probe answers with the work area for
+  the other scale in the default window procedures. At 150% and 175% Windows takes it. At 125% the taskbar grows by 12 px,
+  the borders below the window have 8 px each, and the size still covers the real work area. Then Windows uses the real one.
+  I also tried to change the size in `WM_WINDOWPOSCHANGING`. For a window that is created maximized this did nothing.
+- When text goes into a bitmap that is smaller than the window, its place is not known. If the window has a menu bar with
+  items that the program draws itself, and the text has exactly the place of one of them, it belongs there.
+- The check box of .NET 8. `OpenThemeDataForDpi` answers with the parts for the asked scale only while Windows has them
+  loaded, which it does for the scale of the display and for a while after a change. Otherwise it takes others. So the box
+  has 13 px at a fake 125% on a display at 100%, and 16 px in the same run a moment after a real 125%. .NET 10 seemed to be
+  right only because its form ran after a real one. `tests/sizes.ps1` runs right after the real scale, so it does not show
+  this.
+
+The 35 programs have the same reports as with version 0.9.7, without those about menu bars. The window of one of them that
+opens maximized had the new size.
+
+Changes on purpose to `src/rules.cpp`: `core_tests.cpp` did not notice 47 of 654. Seventeen of these were gaps, among them a
+label in a panel that sticks out of a page, a label that is lost beside a button that sticks out, and the place of a
+stretched window. They have tests now. Of the 30 that are left, most change nothing, like `return 0` for `return false`. Of 117
+changes to the new parts of the probe, 18 stay unnoticed in Wine.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use the
    action after a change in the settings, and that is for the owner to decide.
 2. Decision 34 gave no report in four samples. The one problem of its kind in them needed decision 42. Another list is not
    worth the runs for this. The list of the ninth sample has 72 repositories that were not asked for.
-3. A menu bar that a program draws in memory first can still be reported as cut off at a fake scale. One program in 114 does.
-4. The size of a window for which the program names none, and of a maximized one, still comes from the real taskbar. At 150%
-   that is 18 px and 24 px too high.
+3. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does
+   not have. Nothing in the program can change that, see below. A table with the real sizes would have to be kept for every
+   version of Windows.
+4. A maximized window at a fake 125% is 12 px too high. Windows does not take the smaller size there.
 
 ## Limits to state in the README
 
