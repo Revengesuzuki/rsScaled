@@ -163,7 +163,9 @@ HGDIOBJ WINAPI fakeGetStockObject(int index)
     static const HFONT scaled = [&] {
         LOGFONTW font{};
         GetObjectW(object, sizeof font, &font);
-        font.lfHeight = MulDiv(font.lfHeight, static_cast<int>(g_dpi), static_cast<int>(g_realDpi));
+        // It has 8 points at every scale. 11 px at 100% are a little more than that, so 150% of them would be 17 px instead of 16.
+        const int points = MulDiv(font.lfHeight, 72, static_cast<int>(g_realDpi));
+        font.lfHeight = MulDiv(points, static_cast<int>(g_dpi), 72);
         return CreateFontIndirectW(&font);
     }();
     return scaled;
