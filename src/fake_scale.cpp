@@ -225,10 +225,11 @@ void scaleControlFont(HWND window)
         const bool status = !lstrcmpiW(name, L"msctls_statusbar32");
         if (status || !lstrcmpiW(name, L"ToolbarWindow32") || !lstrcmpiW(name, L"SysListView32") || !lstrcmpiW(name, L"SysTreeView32"))
             if (const HFONT font = scaledSystemFont(reinterpret_cast<HFONT>(SendMessageW(window, WM_GETFONT, 0, 0)))) {
-                SendMessageW(window, WM_SETFONT, reinterpret_cast<WPARAM>(font), FALSE);
                 RECT r{};
+                GetWindowRect(window, &r);      // now, because the older kind of status bar grows a little with the font
+                SendMessageW(window, WM_SETFONT, reinterpret_cast<WPARAM>(font), FALSE);
                 int borders[3]{};
-                if (status && GetWindowRect(window, &r) && SendMessageW(window, SB_GETBORDERS, 0, reinterpret_cast<LPARAM>(borders))) {
+                if (status && SendMessageW(window, SB_GETBORDERS, 0, reinterpret_cast<LPARAM>(borders))) {
                     // It keeps the height for the first font, so it is told the height for the new one.
                     const int height = MulDiv(r.bottom - r.top, static_cast<int>(g_dpi), static_cast<int>(g_realDpi));
                     SendMessageW(window, SB_SETMINHEIGHT, height - 2 * borders[1], 0);
