@@ -452,12 +452,14 @@ void unscaled()
     CHECK(dropUnscaled(small.s, menu.s).empty());
     CHECK(menu.s.drawn.empty());
 
-    // Some programs draw their menu bar themselves, in letters that follow a fake scale. The bar does not, so the
-    // rectangle of the text reaches into the window.
+    // Some programs draw their menu bar themselves, in letters that follow a fake scale. The bar does not, so the text
+    // reaches into the window.
     Scene bar;
-    bar.draw(1, "&File", {7, -23, 33, 2}, {8, -17, 33, -3});
+    bar.draw(1, "&Help", {7, -23, 33, 2}, {8, -17, 33, 1});
     CHECK(bar.clean());
-    bar.s.drawn[0].ink.bottom = 1;
+    bar.s.drawn[0].ink.bottom = 17;
+    CHECK(bar.only(Rule::cutText));
+    bar.s.drawn[0] = {1, {7, -23, 33, -5}, {8, -17, 33, 1}, 0, false, "&Help"};     // where it is in the window is not known
     CHECK(bar.only(Rule::cutText));
     Scene control;                                      // in a control there is no menu
     control.add(2, "Static", "", {100, 100, 200, 120}, 1);
