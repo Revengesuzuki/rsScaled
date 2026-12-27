@@ -370,22 +370,12 @@ void wholeWindows()
     stretched.s.windows[0].awareness = Awareness::unaware;
     stretched.s.windows[0].frame = {0, 0, 900, 750};
     CHECK(stretched.only(Rule::tooBig));
-    // On a display at 150% Windows has already done that sum, and the taskbar is as high as at 150% too.
+    // On a display at 150% Windows has already done that sum.
     stretched.s.fake = true;
     stretched.s.display = 150;
     CHECK(stretched.clean());
     stretched.s.fake = false;
     CHECK(stretched.clean());
-
-    // The taskbar of 48 px would be 72 px high at 150%.
-    Scene taskbar;
-    taskbar.s.scale = 150;
-    taskbar.s.windows[0].frame = {0, 0, 1500, 1030};
-    CHECK(taskbar.clean());
-    taskbar.s.fake = true;
-    CHECK(taskbar.only(Rule::tooBig));
-    taskbar.s.display = 150;
-    CHECK(taskbar.clean());
 
     Scene other;
     other.s.windows[0].className = "Avalonia-0f1e";
@@ -1396,11 +1386,11 @@ void windowLimits()
     CHECK(rule({1000, 30, 1849, 900}) == off);
     CHECK(rule({1000, 500, 1848, 1039}) == off);
 
-    // The taskbar grows on every side of the screen.
+    // In a fake run the probe has already made the taskbar larger, on whichever side of the screen it is.
     Scene bars;
     bars.s.scale = 150;
     bars.s.fake = true;
-    bars.s.work = {40, 20, 1880, 1040};                 // at 150% that leaves 60, 30, 1860, 1020
+    bars.s.work = {60, 30, 1860, 1020};
     bars.s.windows[0].frame = {48, 30, 1872, 1032};
     CHECK(bars.clean());
     for (const Rect& wider : {Rect{47, 30, 1000, 900}, {48, 29, 1000, 900}, {1000, 30, 1873, 900}, {1000, 200, 1872, 1033}}) {

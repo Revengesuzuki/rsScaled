@@ -80,6 +80,59 @@ struct Answers {
     }
 };
 
+// The room beside the taskbar, asked in every way there is
+struct Work {
+    RECT screen{}, room[4]{};
+    int client[2], maximized[2];
+
+    Work()
+    {
+        const HMONITOR primary = MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
+        MONITORINFOEXW w{};
+        w.cbSize = sizeof w;
+        MONITORINFO a{};
+        a.cbSize = sizeof a;
+        CHECK(GetMonitorInfoW(primary, &w) && w.szDevice[0] && GetMonitorInfoA(primary, &a) && EqualRect(&w.rcMonitor, &a.rcMonitor));
+        screen = w.rcMonitor;
+        room[0] = w.rcWork;
+        room[1] = a.rcWork;
+        CHECK(SystemParametersInfoW(SPI_GETWORKAREA, 0, &room[2], 0) && SystemParametersInfoA(SPI_GETWORKAREA, 0, &room[3], 0));
+        for (int i = 0; i < 2; ++i) {
+            client[i] = GetSystemMetrics(i ? SM_CYFULLSCREEN : SM_CXFULLSCREEN);
+            maximized[i] = GetSystemMetrics(i ? SM_CYMAXIMIZED : SM_CXMAXIMIZED);
+        }
+    }
+};
+
+void workArea(const Work& before)
+{
+    const Work after;
+    const RECT& s = before.screen;
+    CHECK(EqualRect(&after.screen, &s));
+    for (int i = 0; i < 4; ++i) {
+        const RECT& b = before.room[i];
+        const RECT want{s.left + grown(b.left - s.left), s.top + grown(b.top - s.top), s.right - grown(s.right - b.right), s.bottom - grown(s.bottom - b.bottom)};
+        const RECT& got = after.room[i];
+        if (!EqualRect(&got, &want))
+            std::printf("work area %d: %ld %ld %ld %ld, should be %ld %ld %ld %ld\n", i, got.left, got.top, got.right, got.bottom, want.left, want.top, want.right, want.bottom);
+        CHECK(EqualRect(&got, &want));
+    }
+    // The caption is above the room inside, the borders are outside of the screen.
+    const auto more = [](int index) { return GetSystemMetricsForDpi(index, g_fake) - GetSystemMetricsForDpi(index, g_real); };
+    const RECT &then = before.room[0], &now = after.room[0];
+    const int width = (now.right - now.left) - (then.right - then.left), height = (now.bottom - now.top) - (then.bottom - then.top);
+    CHECK(after.client[0] - before.client[0] == width);
+    CHECK(after.client[1] - before.client[1] == height - more(SM_CYCAPTION));
+    CHECK(after.maximized[0] - before.maximized[0] == width + 2 * (more(SM_CXSIZEFRAME) + more(SM_CXPADDEDBORDER)));
+    CHECK(after.maximized[1] - before.maximized[1] == height + 2 * (more(SM_CYSIZEFRAME) + more(SM_CXPADDEDBORDER)));
+
+    MONITORINFO wrong{};        // Windows refuses this size, and nothing may be written
+    wrong.cbSize = 12;
+    wrong.rcWork.right = -1;
+    CHECK(!GetMonitorInfoW(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), &wrong) && wrong.rcWork.right == -1);
+    CHECK(!GetMonitorInfoA(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), &wrong) && wrong.rcWork.right == -1);
+}
+
 // Programs built for older versions of Windows pass a structure without its last number.
 void shortStructure()
 {
@@ -101,6 +154,47 @@ void shortStructure()
     wrong.cbSize = 12;
     wrong.iHorzSpacing = -1;
     CHECK(!SystemParametersInfoW(SPI_GETICONMETRICS, 12, &wrong, 0) && wrong.iHorzSpacing == -1);
+}
+
+// The functions for ANSI text give the same sizes, and the names of the fonts.
+bool same(const LOGFONTA& a, const LOGFONTW& w)
+{
+    wchar_t name[LF_FACESIZE] = L"";
+    MultiByteToWideChar(CP_ACP, 0, a.lfFaceName, -1, name, LF_FACESIZE);
+    return !std::memcmp(&a, &w, offsetof(LOGFONTA, lfFaceName)) && !lstrcmpW(name, w.lfFaceName);
+}
+
+void ansi()
+{
+    NONCLIENTMETRICSW w{};
+    w.cbSize = sizeof w;
+    CHECK(SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof w, &w, 0));
+    for (const UINT size : {static_cast<UINT>(sizeof(NONCLIENTMETRICSA)), static_cast<UINT>(offsetof(NONCLIENTMETRICSA, iPaddedBorderWidth))}) {
+        NONCLIENTMETRICSA a;
+        std::memset(&a, 0x5A, sizeof a);
+        a.cbSize = size;
+        CHECK(SystemParametersInfoA(SPI_GETNONCLIENTMETRICS, size, &a, 0) && a.cbSize == size);
+        CHECK(a.iBorderWidth == w.iBorderWidth && a.iScrollWidth == w.iScrollWidth && a.iScrollHeight == w.iScrollHeight);
+        CHECK(a.iCaptionWidth == w.iCaptionWidth && a.iCaptionHeight == w.iCaptionHeight && same(a.lfCaptionFont, w.lfCaptionFont));
+        CHECK(a.iSmCaptionWidth == w.iSmCaptionWidth && a.iSmCaptionHeight == w.iSmCaptionHeight && same(a.lfSmCaptionFont, w.lfSmCaptionFont));
+        CHECK(a.iMenuWidth == w.iMenuWidth && a.iMenuHeight == w.iMenuHeight && same(a.lfMenuFont, w.lfMenuFont));
+        CHECK(same(a.lfStatusFont, w.lfStatusFont) && same(a.lfMessageFont, w.lfMessageFont));
+        CHECK(a.iPaddedBorderWidth == (size == sizeof a ? w.iPaddedBorderWidth : 0x5A5A5A5A));
+    }
+    ICONMETRICSW icons{};
+    ICONMETRICSA iconsA{};
+    icons.cbSize = sizeof icons;
+    iconsA.cbSize = sizeof iconsA;
+    CHECK(SystemParametersInfoW(SPI_GETICONMETRICS, sizeof icons, &icons, 0) && SystemParametersInfoA(SPI_GETICONMETRICS, sizeof iconsA, &iconsA, 0));
+    CHECK(iconsA.iHorzSpacing == icons.iHorzSpacing && iconsA.iVertSpacing == icons.iVertSpacing && iconsA.iTitleWrap == icons.iTitleWrap && same(iconsA.lfFont, icons.lfFont));
+    LOGFONTW title{};
+    LOGFONTA titleA{};
+    CHECK(SystemParametersInfoW(SPI_GETICONTITLELOGFONT, sizeof title, &title, 0) && SystemParametersInfoA(SPI_GETICONTITLELOGFONT, sizeof titleA, &titleA, 0));
+    CHECK(same(titleA, title));
+    ICONMETRICSA wrong{};
+    wrong.cbSize = 12;
+    wrong.iHorzSpacing = -1;
+    CHECK(!SystemParametersInfoA(SPI_GETICONMETRICS, 12, &wrong, 0) && wrong.iHorzSpacing == -1);
 }
 
 LONG g_font, g_next;    // of the last dialog, and of a font of the same height that it made for itself
@@ -378,7 +472,7 @@ struct Made {
     DWORD error;
 };
 
-Made older(HWND parent, const wchar_t* cls, HFONT font, bool fits = true)
+Made older(HWND parent, const wchar_t* cls, HFONT font, bool fits = true, DWORD style = 0)
 {
     g_older = {};
     g_older.font = font;
@@ -389,7 +483,7 @@ Made older(HWND parent, const wchar_t* cls, HFONT font, bool fits = true)
     c.hInstance = m;
     c.lpszClassName = cls;
     RegisterClassW(&c);
-    const HWND w = CreateWindowExW(0, cls, L"", WS_CHILD, 0, 0, 100, 20, parent, nullptr, m, nullptr);
+    const HWND w = CreateWindowExW(0, cls, L"", WS_CHILD | style, 0, 0, 100, 20, parent, nullptr, m, nullptr);
     const DWORD error = GetLastError();
     RECT r{};
     GetWindowRect(w, &r);
@@ -423,6 +517,9 @@ void olderControls(HWND window, LOGFONTW face)
         const Made fits = older(window, L"msctls_statusbar32", font), fixed = older(window, L"msctls_statusbar32", font, false);
         CHECK(fits.height == heightFor(fits.font) && !fits.asked);
         CHECK(fixed.height == std::max(20, heightFor(fixed.font)) && fixed.asked == (heightFor(fixed.font) > 20));
+        // A program that sizes the bar itself, as MFC does, takes a least height into its own sum.
+        const Made own = older(window, L"msctls_statusbar32", font, false, CCS_NORESIZE);
+        CHECK(own.font == fixed.font && own.height == 20 && !own.asked);
         const auto before = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
         const HFONT kept = older(nullptr, L"ToolbarWindow32", font).font;
         SetThreadDpiAwarenessContext(before);
@@ -450,6 +547,15 @@ int main(int argc, char** argv)
     };
     const auto own = GetThreadDpiAwarenessContext();
     const Answers before(window), stretched = unaware();
+    const auto unawareWork = [] {
+        const auto context = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
+        const Work w;
+        SetThreadDpiAwarenessContext(context);
+        return w;
+    };
+    const Work room, unawareRoom = unawareWork();
+    if (EqualRect(&room.screen, &room.room[0]))
+        std::puts("this display has no taskbar");
     const auto plain = controls(window);
     const auto unawareBox = [&] {
         const auto context = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
@@ -495,13 +601,26 @@ int main(int argc, char** argv)
     const int points = MulDiv(stretched.gui, 72, 96);
     CHECK(after.gui == MulDiv(points, static_cast<int>(g_fake), 72) && GetStockObject(DEFAULT_GUI_FONT) == GetStockObject(DEFAULT_GUI_FONT));
     CHECK(GetStockObject(WHITE_BRUSH) == brush);
+    // Windows lets a program delete a font like this one, and keeps it.
+    CHECK(DeleteObject(GetStockObject(DEFAULT_GUI_FONT)) && heightOf(GetStockObject(DEFAULT_GUI_FONT)) == after.gui);
+    const HFONT ordinary = CreateFontIndirectW(&before.metrics.lfMenuFont);
+    CHECK(DeleteObject(ordinary) && !GetObjectType(ordinary));
     RECT area{-1, -1, -1, -1};
     CHECK(SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0) && area.right > 0);
 
     const Answers other = unaware();
     CHECK(!std::memcmp(&other, &stretched, sizeof other));
 
+    workArea(room);
+    const Work unawareNow = unawareWork();
+    CHECK(!std::memcmp(&unawareNow, &unawareRoom, sizeof unawareNow));
     shortStructure();
+    {
+        const auto context = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
+        ansi();     // both give what they gave before
+        SetThreadDpiAwarenessContext(context);
+    }
+    ansi();
     dialogs();
     namedScale();
     olderControls(window, before.metrics.lfMessageFont);

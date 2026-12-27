@@ -210,6 +210,24 @@ int main(int argc, char** argv)
         GetObjectW(GetStockObject(index), sizeof f, &f);
         print(name, std::abs(f.lfHeight));
     }
+    NONCLIENTMETRICSA ansi{};
+    ansi.cbSize = sizeof ansi;
+    SystemParametersInfoA(SPI_GETNONCLIENTMETRICS, sizeof ansi, &ansi, 0);
+    print("menu font for ANSI text", std::abs(ansi.lfMenuFont.lfHeight));
+    print("caption for ANSI text", ansi.iCaptionHeight);
+    g_group = "desktop, system aware";
+    RECT work{};
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
+    print("work area", work.right - work.left, work.bottom - work.top);
+    SystemParametersInfoA(SPI_GETWORKAREA, 0, &work, 0);
+    print("work area for ANSI text", work.right - work.left, work.bottom - work.top);
+    MONITORINFO monitor{};
+    monitor.cbSize = sizeof monitor;
+    GetMonitorInfoW(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), &monitor);
+    print("work area of the monitor", monitor.rcWork.right - monitor.rcWork.left, monitor.rcWork.bottom - monitor.rcWork.top);
+    print("screen", monitor.rcMonitor.right - monitor.rcMonitor.left, monitor.rcMonitor.bottom - monitor.rcMonitor.top);
+    print("inside of a maximized window", GetSystemMetrics(SM_CXFULLSCREEN), GetSystemMetrics(SM_CYFULLSCREEN));
+    print("maximized window", GetSystemMetrics(SM_CXMAXIMIZED), GetSystemMetrics(SM_CYMAXIMIZED));
     SetThreadDpiAwarenessContext(own);
     g_window = CreateWindowExW(0, L"STATIC", L"", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 0, 0, 800, 600, nullptr, nullptr, nullptr, nullptr);
     NONCLIENTMETRICSW metrics{};
