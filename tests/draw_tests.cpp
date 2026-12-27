@@ -14,6 +14,7 @@
 #include <initializer_list>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -327,6 +328,81 @@ void bitmaps()
 }
 
 // What is painted again takes the place of what was there, and the rest stays.
+LRESULT CALLBACK withMenu(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    if (message == WM_MEASUREITEM) {
+        auto& m = *reinterpret_cast<MEASUREITEMSTRUCT*>(lParam);
+        m.itemWidth = 80;
+        m.itemHeight = 20;
+        return TRUE;
+    }
+    if (message == WM_DRAWITEM) {
+        // Draws in memory first, with the same coordinates
+        const auto& d = *reinterpret_cast<DRAWITEMSTRUCT*>(lParam);
+        const LONG wide = d.rcItem.right - d.rcItem.left, high = d.rcItem.bottom - d.rcItem.top;
+        const HDC memory = CreateCompatibleDC(d.hDC);
+        const HBITMAP bitmap = CreateCompatibleBitmap(d.hDC, wide, high);
+        const HGDIOBJ before = SelectObject(memory, bitmap), font = SelectObject(memory, g_font);
+        SetViewportOrgEx(memory, -d.rcItem.left, -d.rcItem.top, nullptr);
+        RECT room = d.rcItem;
+        FillRect(memory, &room, GetSysColorBrush(COLOR_MENU));
+        DrawTextW(memory, d.itemID == 7 ? L"Own menu" : L"Second", -1, &room, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+        BitBlt(d.hDC, d.rcItem.left, d.rcItem.top, wide, high, memory, d.rcItem.left, d.rcItem.top, SRCCOPY);
+        SelectObject(memory, font);
+        SelectObject(memory, before);
+        DeleteObject(bitmap);
+        DeleteDC(memory);
+        return TRUE;
+    }
+    return windowProc(w, message, wParam, lParam);
+}
+
+// The letters in a menu bar that the program draws itself lie above the inside of the window.
+void menuBar()
+{
+    WNDCLASSW c{};
+    c.lpfnWndProc = withMenu;
+    c.hInstance = GetModuleHandleW(nullptr);
+    c.hbrBackground = static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH));
+    c.lpszClassName = L"MenuTest";
+    RegisterClassW(&c);
+    const HMENU menu = CreateMenu();
+    AppendMenuW(menu, MF_STRING, 6, L"Plain");
+    AppendMenuW(menu, MF_OWNERDRAW, 7, nullptr);
+    AppendMenuW(menu, MF_OWNERDRAW, 8, nullptr);
+    g_paint = nullptr;
+    const HWND w = CreateWindowExW(WS_EX_TOPMOST, L"MenuTest", L"Title", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 60, 50, 500, 200, nullptr, menu, c.hInstance, nullptr);
+    UpdateWindow(w);
+    forgetDrawing();
+    g_paint = [&](HDC dc) {
+        SendMessageW(w, WM_NCPAINT, 1, 0);
+        const HDC memory = CreateCompatibleDC(dc);      // of the same size, but it belongs somewhere inside
+        const HBITMAP bitmap = CreateCompatibleBitmap(dc, 90, 24);
+        const HGDIOBJ before = SelectObject(memory, bitmap);
+        RECT room{5, 2, 85, 22};
+        DrawTextW(memory, L"Inside", -1, &room, DT_SINGLELINE);
+        SelectObject(memory, before);
+        DeleteObject(bitmap);
+        DeleteDC(memory);
+    };
+    RedrawWindow(w, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW);
+    const auto drawn = drawing();
+    for (const auto& [text, index] : {std::pair{L"Own menu", 1u}, {L"Second", 2u}}) {
+        const auto d = std::find_if(drawn.begin(), drawn.end(), [&, t = text](const DrawnText& x) { return x.text == t; });
+        RECT want{};
+        CHECK(d != drawn.end() && GetMenuItemRect(w, menu, index, &want));
+        if (d == drawn.end())
+            continue;
+        MapWindowPoints(nullptr, w, reinterpret_cast<POINT*>(&want), 2);
+        const LONG away = std::max({std::abs(d->room.left - want.left), std::abs(d->room.top - want.top), std::abs(d->room.right - want.right), std::abs(d->room.bottom - want.bottom)});
+        if (!d->placed || away > 1)
+            std::printf("menu item %u: %s %s, should be %s\n", index, d->placed ? "room" : "no place,", show(d->room).c_str(), show(want).c_str());
+        CHECK(d->window == w && d->placed && away <= 1 && d->room.bottom <= 0 && d->ink.top >= d->room.top - 1);
+    }
+    CHECK(std::any_of(drawn.begin(), drawn.end(), [](const DrawnText& x) { return x.text == L"Inside" && !x.placed && x.room.top == 2; }));
+    DestroyWindow(w);
+}
+
 void paintedAgain()
 {
     repaint([](HDC dc) { TextOutW(dc, 10, 10, L"above", 5); TextOutW(dc, 10, 100, L"below", 5); });
@@ -716,6 +792,7 @@ int main()
     textOut();
     drawState();
     bitmaps();
+    menuBar();
     paintedAgain();
     partsPaintedAgain();
     plus();
