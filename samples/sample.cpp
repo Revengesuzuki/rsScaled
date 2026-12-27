@@ -424,6 +424,17 @@ void openWide(HWND owner)
     GetTextMetricsW(dc, &line);
     ReleaseDC(window, dc);
     child(window, L"STATIC", L"Paper is low\nin the other one", 0, 0, scaled(16), scaled(414), scaled(300), 2 * line.tmHeight - line.tmDescent + 1);
+#ifndef OLD_LOOK
+    // bug: there is room for the text, but not for a box that grows too
+    {
+        const HDC paper = GetDC(window);
+        SelectObject(paper, g_font);
+        SIZE text{};
+        GetTextExtentPoint32W(paper, L"Save paper", 10, &text);
+        ReleaseDC(window, paper);
+        child(window, L"BUTTON", L"Save paper", BS_AUTOCHECKBOX | WS_TABSTOP, 0, scaled(330), scaled(412), text.cx + (planted ? 20 : scaled(24)), scaled(22));
+    }
+#endif
     // Correct in both: these two take their font from Windows.
     const HWND tools = CreateWindowExW(0, TOOLBARCLASSNAMEW, nullptr, WS_CHILD | WS_VISIBLE | TBSTYLE_LIST | TBSTYLE_FLAT, 0, 0, 0, 0, window, nullptr, g_instance, nullptr);
     SendMessageW(tools, TB_BUTTONSTRUCTSIZE, sizeof(TBBUTTON), 0);
