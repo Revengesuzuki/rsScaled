@@ -1,0 +1,290 @@
+// Tells this process that the display has another scale, and asks Windows for everything that depends on it.
+#include "fake_scale.h"
+#include "hook.h"
+
+#include <windows.h>
+#include <commctrl.h>
+#include <shellscalingapi.h>
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <iterator>
+#include <string>
+#include <vector>
+
+namespace {
+
+int g_failed = 0;
+
+void check(bool good, const char* what, int line)
+{
+    if (!good) {
+        std::printf("fake_tests.cpp:%d: %s\n", line, what);
+        ++g_failed;
+    }
+}
+#define CHECK(x) check(x, #x, __LINE__)
+
+UINT g_real, g_fake;
+
+int grown(int pixels) { return MulDiv(pixels, static_cast<int>(g_fake), static_cast<int>(g_real)); }
+
+LONG heightOf(HGDIOBJ font)
+{
+    LOGFONTW f{};
+    return GetObjectW(font, sizeof f, &f) ? f.lfHeight : 0;
+}
+
+LONG fontOf(HWND window) { return heightOf(reinterpret_cast<HGDIOBJ>(SendMessageW(window, WM_GETFONT, 0, 0))); }
+
+// What a program can ask for without naming a scale
+struct Answers {
+    UINT system, window, x, y;
+    int caps[2], paper[2], pixels, icon, caption, screen[2];
+    LONG message, status, icons, title, gui;
+    NONCLIENTMETRICSW metrics;
+
+    explicit Answers(HWND w)
+    {
+        system = GetDpiForSystem();
+        window = GetDpiForWindow(w);
+        GetDpiForMonitor(MonitorFromWindow(w, MONITOR_DEFAULTTOPRIMARY), MDT_EFFECTIVE_DPI, &x, &y);
+        const HDC dc = GetDC(nullptr), file = CreateMetaFileW(nullptr);
+        for (int i = 0; i < 2; ++i) {
+            caps[i] = GetDeviceCaps(dc, i ? LOGPIXELSY : LOGPIXELSX);
+            paper[i] = GetDeviceCaps(file, i ? LOGPIXELSY : LOGPIXELSX);
+            screen[i] = GetSystemMetrics(i ? SM_CYSCREEN : SM_CXSCREEN);
+        }
+        pixels = GetDeviceCaps(dc, HORZRES);
+        DeleteMetaFile(CloseMetaFile(file));
+        ReleaseDC(nullptr, dc);
+        icon = GetSystemMetrics(SM_CXICON);
+        caption = GetSystemMetrics(SM_CYCAPTION);
+        metrics = {};
+        metrics.cbSize = sizeof metrics;
+        SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof metrics, &metrics, 0);
+        message = metrics.lfMessageFont.lfHeight;
+        status = metrics.lfStatusFont.lfHeight;
+        ICONMETRICSW i{};
+        i.cbSize = sizeof i;
+        SystemParametersInfoW(SPI_GETICONMETRICS, sizeof i, &i, 0);
+        icons = i.lfFont.lfHeight;
+        LOGFONTW f{};
+        SystemParametersInfoW(SPI_GETICONTITLELOGFONT, sizeof f, &f, 0);
+        title = f.lfHeight;
+        gui = heightOf(GetStockObject(DEFAULT_GUI_FONT));
+    }
+};
+
+// Programs built for older versions of Windows pass a structure without its last number.
+void shortStructure()
+{
+    struct {
+        NONCLIENTMETRICSW metrics;
+        unsigned char behind[8];
+    } room;
+    std::memset(&room, 0x5A, sizeof room);
+    constexpr UINT size = offsetof(NONCLIENTMETRICSW, iPaddedBorderWidth);
+    room.metrics.cbSize = size;
+    NONCLIENTMETRICSW full{};
+    full.cbSize = sizeof full;
+    CHECK(SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof full, &full, 0, g_fake));
+    CHECK(SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, size, &room.metrics, 0));
+    CHECK(room.metrics.cbSize == size && room.metrics.iPaddedBorderWidth == 0x5A5A5A5A && room.behind[0] == 0x5A);
+    CHECK(room.metrics.lfMessageFont.lfHeight == full.lfMessageFont.lfHeight && room.metrics.iCaptionHeight == full.iCaptionHeight);
+
+    ICONMETRICSW wrong{};       // Windows refuses this size, and nothing may be written
+    wrong.cbSize = 12;
+    wrong.iHorzSpacing = -1;
+    CHECK(!SystemParametersInfoW(SPI_GETICONMETRICS, 12, &wrong, 0) && wrong.iHorzSpacing == -1);
+}
+
+LONG g_font, g_next;    // of the last dialog, and of a font of the same height that it made for itself
+
+INT_PTR CALLBACK dialogProc(HWND dialog, UINT message, WPARAM, LPARAM modal)
+{
+    if (message != WM_INITDIALOG)
+        return FALSE;
+    g_font = fontOf(dialog);
+    LOGFONTW f{};
+    f.lfHeight = -static_cast<LONG>(modal >> 1);
+    const HFONT font = CreateFontIndirectW(&f);
+    g_next = heightOf(font);
+    DeleteObject(font);
+    if (modal & 1)
+        EndDialog(dialog, 1);
+    return TRUE;
+}
+
+// A dialog without controls, with or without a menu, which has a number, and the name of a class
+std::vector<WORD> form(bool extended, int points, int parts, const wchar_t* title)
+{
+    const DWORD style = WS_POPUP | WS_CAPTION | (points ? DS_SETFONT : 0);
+    std::vector<WORD> t;
+    if (extended)
+        t = {1, 0xFFFF, 0, 0, 0, 0};
+    t.insert(t.end(), {LOWORD(style), HIWORD(style)});
+    if (!extended)
+        t.insert(t.end(), {0, 0});
+    t.insert(t.end(), {0, 0, 0, 100, 40});
+    const auto text = [&](const std::wstring& s) { t.insert(t.end(), s.c_str(), s.c_str() + s.size() + 1); };
+    if (parts & 1)
+        t.insert(t.end(), {0xFFFF, 7});
+    else
+        text(L"");
+    text(parts & 2 ? L"#32770" : L"");
+    text(title);
+    if (points) {
+        t.push_back(static_cast<WORD>(points));
+        if (extended)
+            t.insert(t.end(), {400, 0});
+        text(L"Tahoma");
+    } else {
+        t.push_back(12);        // not a part of the dialog, although it looks like the size of a font
+    }
+    t.resize(t.size() + 8);
+    return t;
+}
+
+// Each way to open a dialog gives it a font for the other scale, and only the dialog.
+void dialogs()
+{
+    const HINSTANCE m = GetModuleHandleW(nullptr);
+    const auto expect = [](int points, int line, const char* what) {
+        check(g_font == -MulDiv(points, static_cast<int>(g_fake), 72), what, line);
+        // Wine asks for the scale when it makes the font of a dialog, Windows does not.
+        if (!GetProcAddress(GetModuleHandleW(L"ntdll"), "wine_get_version"))
+            check(g_next == -MulDiv(points, static_cast<int>(g_real), 72), "a font of the program was changed", line);
+        g_font = g_next = 0;
+    };
+    const auto own = [](int points, bool modal) { return static_cast<LPARAM>(MulDiv(points, static_cast<int>(g_real), 72)) << 1 | (modal ? 1 : 0); };
+    for (const bool extended : {false, true})
+        for (int parts = 0; parts < 4; ++parts)
+            for (const wchar_t* title : {L"", L"A form"}) {
+                const auto t = form(extended, 40, parts, title);
+                DestroyWindow(CreateDialogIndirectParamW(m, reinterpret_cast<const DLGTEMPLATE*>(t.data()), nullptr, dialogProc, own(40, false)));
+                expect(40, __LINE__, "CreateDialogIndirectParamW");
+            }
+    const auto t = form(true, 10, 0, L"A form");
+    const auto* p = reinterpret_cast<const DLGTEMPLATE*>(t.data());
+    DestroyWindow(CreateDialogIndirectParamA(m, p, nullptr, dialogProc, own(10, false)));
+    expect(10, __LINE__, "CreateDialogIndirectParamA");
+    DialogBoxIndirectParamW(m, p, nullptr, dialogProc, own(10, true));
+    expect(10, __LINE__, "DialogBoxIndirectParamW");
+    DialogBoxIndirectParamA(m, p, nullptr, dialogProc, own(10, true));
+    expect(10, __LINE__, "DialogBoxIndirectParamA");
+    DestroyWindow(CreateDialogParamW(m, MAKEINTRESOURCEW(100), nullptr, dialogProc, own(9, false)));
+    expect(9, __LINE__, "CreateDialogParamW");
+    DestroyWindow(CreateDialogParamA(m, "old", nullptr, dialogProc, own(8, false)));
+    expect(8, __LINE__, "CreateDialogParamA");
+    DialogBoxParamW(m, L"old", nullptr, dialogProc, own(8, true));
+    expect(8, __LINE__, "DialogBoxParamW");
+    DialogBoxParamA(m, MAKEINTRESOURCEA(100), nullptr, dialogProc, own(9, true));
+    expect(9, __LINE__, "DialogBoxParamA");
+
+    // A dialog that asks for no font, and one that is not there
+    const auto bare = form(true, 0, 0, L"A form");
+    const HWND dialog = CreateDialogIndirectParamW(m, reinterpret_cast<const DLGTEMPLATE*>(bare.data()), nullptr, dialogProc, own(12, false));
+    CHECK(dialog && g_next == -MulDiv(12, static_cast<int>(g_real), 72));
+    DestroyWindow(dialog);
+    CHECK(!CreateDialogParamW(m, L"missing", nullptr, dialogProc, 0));
+    CHECK(!CreateFontIndirectW(nullptr));
+}
+
+struct Control {
+    const wchar_t* cls;
+    LONG font;
+    int height;
+};
+
+std::vector<Control> controls(HWND parent)
+{
+    std::vector<Control> out;
+    for (const bool wide : {true, false})
+        for (const wchar_t* cls : {L"msctls_statusbar32", L"ToolbarWindow32", L"SysListView32", L"SysTreeView32", L"SysTabControl32"}) {
+            char narrow[32];
+            WideCharToMultiByte(CP_ACP, 0, cls, -1, narrow, 32, nullptr, nullptr);
+            const HWND c = wide ? CreateWindowExW(0, cls, L"", WS_CHILD, 0, 0, 100, 20, parent, nullptr, nullptr, nullptr)
+                                : CreateWindowExA(0, narrow, "", WS_CHILD, 0, 0, 100, 20, parent, nullptr, nullptr, nullptr);
+            RECT r{};
+            GetWindowRect(c, &r);
+            out.push_back({cls, fontOf(c), r.bottom - r.top});
+            DestroyWindow(c);
+        }
+    return out;
+}
+
+} // namespace
+
+int main()
+{
+    std::setvbuf(stdout, nullptr, _IONBF, 0);       // so that a crash does not take the lines before it along
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    INITCOMMONCONTROLSEX all{sizeof all, ICC_WIN95_CLASSES};
+    InitCommonControlsEx(&all);
+    const HWND window = CreateWindowExW(0, L"STATIC", L"", WS_OVERLAPPEDWINDOW, 0, 0, 400, 300, nullptr, nullptr, nullptr, nullptr);
+    const auto unaware = [&] {
+        const auto before = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
+        const Answers a(window);
+        SetThreadDpiAwarenessContext(before);
+        return a;
+    };
+    const auto own = GetThreadDpiAwarenessContext();
+    const Answers before(window), stretched = unaware();
+    const auto plain = controls(window);
+    const HGDIOBJ brush = GetStockObject(WHITE_BRUSH);
+    g_real = before.system;
+    g_fake = g_real * 3 / 2;
+
+    CHECK(MH_Initialize() == MH_OK);
+    fakeScale(g_real);      // the same scale changes nothing
+    CHECK(GetDpiForSystem() == g_real);
+    fakeScale(g_fake);
+
+    const Answers after(window);
+    CHECK(AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), own));
+    CHECK(after.system == g_fake && after.window == g_fake && after.x == g_fake && after.y == g_fake);
+    CHECK(after.caps[0] == static_cast<int>(g_fake) && after.caps[1] == static_cast<int>(g_fake));
+    CHECK(after.paper[0] == before.paper[0] && after.paper[1] == before.paper[1]);
+    CHECK(after.pixels == before.pixels && after.screen[0] == before.screen[0] && after.screen[1] == before.screen[1]);
+    for (const int index : {SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN})
+        CHECK(GetSystemMetrics(index) == GetSystemMetricsForDpi(index, g_real));
+    CHECK(after.icon == GetSystemMetricsForDpi(SM_CXICON, g_fake) && after.caption == GetSystemMetricsForDpi(SM_CYCAPTION, g_fake));
+    NONCLIENTMETRICSW metrics{};
+    metrics.cbSize = sizeof metrics;
+    SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof metrics, &metrics, 0, g_fake);
+    CHECK(!std::memcmp(&metrics, &after.metrics, sizeof metrics) && after.message != before.message);
+    ICONMETRICSW icons{};
+    icons.cbSize = sizeof icons;
+    SystemParametersInfoForDpi(SPI_GETICONMETRICS, sizeof icons, &icons, 0, g_fake);
+    CHECK(after.icons == icons.lfFont.lfHeight && after.icons != before.icons);
+    LOGFONTW title{};
+    SystemParametersInfoForDpi(SPI_GETICONTITLELOGFONT, sizeof title, &title, 0, g_fake);
+    CHECK(after.title == title.lfHeight && after.title != before.title);
+    CHECK(after.gui == grown(before.gui) && GetStockObject(DEFAULT_GUI_FONT) == GetStockObject(DEFAULT_GUI_FONT));
+    CHECK(GetStockObject(WHITE_BRUSH) == brush);
+    RECT area{-1, -1, -1, -1};
+    CHECK(SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0) && area.right > 0);
+
+    const Answers other = unaware();
+    CHECK(!std::memcmp(&other, &stretched, sizeof other));
+
+    shortStructure();
+    dialogs();
+
+    for (int twice = 0; twice < 2; ++twice) {
+        const auto now = controls(window);
+        for (std::size_t i = 0; i < now.size(); ++i) {
+            const bool plainFont = i % 5 == 4;        // the fifth keeps the font that every control has
+            const bool good = std::abs(now[i].font - (plainFont ? plain[i].font : grown(plain[i].font))) <= 1
+                && (i % 5 ? now[i].height == plain[i].height : now[i].height > plain[i].height && now[i].height <= grown(plain[i].height) + 3);     // 36 at a real 150%
+            if (!good)
+                std::printf("%ls %s: font %ld, was %ld, height %d, was %d\n", now[i].cls, i < 5 ? "W" : "A", now[i].font, plain[i].font, now[i].height, plain[i].height);
+            CHECK(good);
+        }
+    }
+
+    std::printf("%d wrong at %u, told %u\n", g_failed, g_real, g_fake);
+    return g_failed != 0;
+}

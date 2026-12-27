@@ -14,6 +14,7 @@ $expected = @{
         'cut-text: Sent at 14:20',
         'covered-text: Tray 1 is full', 'covered-text: Tray 2 is full', 'covered-text: Tray 3 is full', 'covered-text: Tray 4 is full', 'covered-text: Tray 5 is full',
         'covered-text: Tray 6 is full', 'covered-text: Tray 7 is full', 'covered-text: Tray 8 is full', 'covered-text: Tray 9 is full', 'covered-text: Tray 10 is full',
+        'covered-text: 纸盒已满', 'covered-text: Tray 12 is full',
         'cut-text: ')    # an edit field, whose text is not reported
     'forms-clean'    = @()
     'forms-planted'  = @('cut-text: Back up now', 'cut-text: Free space: 212 GB', 'covered-text: Keep old copies', 'cut-text: Starts when the computer has been idle for ten minutes')
@@ -33,8 +34,7 @@ foreach ($name in $expected.Keys | Sort-Object | ForEach-Object { $_, "${_}32" }
     New-Item -ItemType Directory -Force $folder | Out-Null
     $arguments = @($tool, '--mode', $Mode, '--scales', $Scale, '--settle', 700, '--json', "$folder/report.json", '--pictures', $folder, '--keep', $folder)
     foreach ($p in $press[$name.Split('-')[0]]) { $arguments += '--press', $p }
-    $runs += @{ label = $name; folder = $folder; want = $expected[$name -replace '32$']; command = $arguments + "$Bin/$name.exe"
-        alone = $name -like '*clean*' }
+    $runs += @{ label = $name; folder = $folder; want = $expected[$name -replace '32$']; command = $arguments + "$Bin/$name.exe" }
 }
 
 # The clean sample behaves differently when it is watched, or only on its first start.
@@ -57,20 +57,22 @@ if ($Mode -eq 'fake') {
 foreach ($case in $cases) {
     $name, $argument, $code, $text = $case
     if ($Few -and "$name $argument" -notin 'sample-clean cross', 'forms-unaware ') { continue }
-    $runs += @{ label = "$name $($argument -replace '=.*')".Trim(); code = $code; text = $text; alone = $argument -eq 'cross'
+    $runs += @{ label = "$name $($argument -replace '=.*')".Trim(); code = $code; text = $text
         command = @($tool, '--mode', $Mode, '--scales', $Scale, '--settle', 700, "$Bin/$name.exe") + @($argument | Where-Object { $_ }) }
 }
 
-# The look of a window is compared only between starts in which the same window is in front. So a run that is about the look, or
-# has to show that nothing looks different, is alone on the screen. A real scale is the same for all, so nothing runs beside it.
+# A real scale is the same for all, so nothing runs beside it. In a fake run each has a desktop of its own, see aside.cpp.
 $run = {
     $program, $arguments = $_.command
     $_.output = & $program @arguments 2>&1 | Out-String
     $_.exit = $LASTEXITCODE
 }
-$together = @($runs | Where-Object { $Mode -eq 'fake' -and -not $_.alone })
-$together | ForEach-Object -ThrottleLimit 3 -Parallel $run
-$runs | Where-Object { $_ -notin $together } | ForEach-Object $run
+if ($Mode -eq 'fake') {
+    foreach ($r in $runs) { $r.command = @("$Bin/aside.exe") + $r.command }
+    $runs | ForEach-Object -ThrottleLimit 4 -Parallel $run
+} else {
+    $runs | ForEach-Object $run
+}
 Remove-Item $first -ErrorAction Ignore
 
 $bad = 0

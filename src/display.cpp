@@ -72,7 +72,10 @@ std::string Display::setSize(int width, int height)
         return "the screen is only changed on a GitHub-hosted runner";
     DEVMODEW mode{};
     mode.dmSize = sizeof mode;
-    if (!firstWidth_ && EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &mode)) {
+    const bool known = EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &mode);
+    if (known && mode.dmPelsWidth == static_cast<DWORD>(width) && mode.dmPelsHeight == static_cast<DWORD>(height))
+        return {};      // Windows would refuse even this to a program on another desktop
+    if (!firstWidth_ && known) {
         firstWidth_ = static_cast<int>(mode.dmPelsWidth);
         firstHeight_ = static_cast<int>(mode.dmPelsHeight);
     }

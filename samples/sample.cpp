@@ -241,7 +241,7 @@ LRESULT CALLBACK markProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
 }
 
 // The ways to place one line in a control that is much larger than its text
-enum Way { drawRight, drawMiddle, drawBottom, outRight, outBaseline, outBottom, outGoOn, plusRight, plusMiddle, plusPoint, ways };
+enum Way { drawRight, drawMiddle, drawBottom, outRight, outBaseline, outBottom, outGoOn, plusRight, plusMiddle, plusPoint, chinese, pixelFont, ways };
 
 // Each writes its caption in one of these ways. The number of the control says which one.
 LRESULT CALLBACK placedProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
@@ -281,6 +281,16 @@ LRESULT CALLBACK placedProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
         MoveToEx(dc, scaled(180), 0, nullptr);
         out(TA_UPDATECP, 0, 0);
         break;
+    // Chinese letters come from another font, and a font made of pixels has no outlines that Windows could tell about.
+    case chinese: out(TA_LEFT, 0, 0); break;
+    case pixelFont: {
+        const HFONT font = CreateFontW(-scaled(11), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_RASTER_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, 0, L"MS Sans Serif");
+        SelectObject(dc, font);
+        out(TA_LEFT, 0, 0);
+        SelectObject(dc, g_font);
+        DeleteObject(font);
+        break;
+    }
     case plusRight: plus(Gdiplus::StringAlignmentFar, Gdiplus::StringAlignmentNear, all); break;
     case plusMiddle: plus(Gdiplus::StringAlignmentCenter, Gdiplus::StringAlignmentCenter, all); break;
     default: plus(Gdiplus::StringAlignmentNear, Gdiplus::StringAlignmentNear, {static_cast<float>(scaled(180)), 0, 0, 0});
@@ -396,17 +406,24 @@ void openWide(HWND owner)
     const HWND group = child(window, L"SampleInk", L"Happy with the paper?", 0, 0, scaled(16), scaled(126), scaled(300), scaled(60));
     child(group, L"BUTTON", L"Yes", WS_TABSTOP, 0, scaled(8), planted ? 20 : scaled(20), scaled(80), scaled(26));
     // bug: at a higher scale a panel lies on the text. Correct in the other one: it lies on the empty part of the same control.
-    constexpr RECT right{225, 0, 270, 40}, middle{135, 10, 180, 40}, start{0, 22, 40, 40}, goOn{180, 0, 220, 40};
+    constexpr RECT right{225, 0, 270, 40}, middle{135, 10, 180, 40}, start{0, 22, 40, 40}, first{0, 0, 20, 40}, goOn{180, 0, 220, 40};
     constexpr RECT leftHalf{0, 0, 100, 40}, above{0, 0, 270, 10}, upperHalf{0, 0, 270, 20};
     constexpr RECT covered[ways][2] = {{leftHalf, right}, {above, middle}, {upperHalf, start}, {leftHalf, right}, {upperHalf, middle}, {upperHalf, start},
-        {leftHalf, goOn}, {leftHalf, right}, {above, middle}, {leftHalf, goOn}};
+        {leftHalf, goOn}, {leftHalf, right}, {above, middle}, {leftHalf, goOn}, {right, first}, {right, first}};
     for (int i = 0; i < ways; ++i) {
         const int x = 16 + i % 3 * 284, y = 210 + i / 3 * 50;
         const RECT& c = covered[i][planted && g_dpi > 96];
-        const std::wstring text = L"Tray " + std::to_wstring(i + 1) + L" is full";
+        const std::wstring text = i == chinese ? L"\u7EB8\u76D2\u5DF2\u6EE1" : L"Tray " + std::to_wstring(i + 1) + L" is full";
         child(window, L"SamplePanel", L"", WS_CLIPSIBLINGS, 0, scaled(x + c.left), scaled(y + c.top), scaled(c.right - c.left), scaled(c.bottom - c.top));
         child(window, L"SamplePlaced", text.c_str(), WS_CLIPSIBLINGS, idPlaced + i, scaled(x), scaled(y), scaled(270), scaled(40));
     }
+    // Correct in both: only the first line has a letter that reaches below the line, and the control ends above that of the last.
+    TEXTMETRICW line{};
+    const HDC dc = GetDC(window);
+    SelectObject(dc, g_font);
+    GetTextMetricsW(dc, &line);
+    ReleaseDC(window, dc);
+    child(window, L"STATIC", L"Paper is low\nin the other one", 0, 0, scaled(16), scaled(414), scaled(300), 2 * line.tmHeight - line.tmDescent + 1);
     // Correct in both: these two take their font from Windows.
     const HWND tools = CreateWindowExW(0, TOOLBARCLASSNAMEW, nullptr, WS_CHILD | WS_VISIBLE | TBSTYLE_LIST | TBSTYLE_FLAT, 0, 0, 0, 0, window, nullptr, g_instance, nullptr);
     SendMessageW(tools, TB_BUTTONSTRUCTSIZE, sizeof(TBBUTTON), 0);

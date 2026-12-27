@@ -156,6 +156,9 @@ Known gaps:
 44. In a fake run on a display that is not at 100%, the program gets one more start in each pair, with the probe and without
     a fake scale. Its pictures are compared with those of the start without the probe. The windows and their titles are
     still compared with the start at a fake 100%, because the fake scale can break a program too.
+45. Where the probe has a box for every letter or line, the text needs no more room than all of the boxes together. Before,
+    the lowest letter of the whole text counted for the last line, and spaces at the start counted as text. When the probe
+    did not find the start of every line, the old size stays.
 
 ## Schedule
 
@@ -181,6 +184,7 @@ Known gaps:
 | 20 January | A warning when a control breaks without a message | Done on 26 December |
 | 20 January | The same on a display that is not at 100%, a shorter test on Windows | Done on 26 December |
 | 20 January | Read all of the code, change it on purpose, tests for what nobody noticed | Done on 26 December |
+| 20 January | Tests for the two parts of the probe, a shorter test on Windows | Done on 27 December |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -843,6 +847,12 @@ windows have settled, 8 are pictures, 5 are the probe waiting for the last text,
 - With this the 33 runs from before and three new ones on a display at 150% took 15 and 16 minutes in two tests. Compiling
   the files of one project side by side made no difference with two processors, so that is not in.
 
+On 27 December two more things made it shorter. `tests/aside.cpp` gives each fake run a desktop of its own, so nothing is in
+front of its windows and the look can be compared in several runs at once. Four run at a time. The 22 fake runs take 3
+minutes instead of 7 and a half, and the four on a display at 150% take 1 instead of 2. The whole test went from 18 to 13
+minutes, with the two new tests in it. The runs at the real scale take 6 of these. They share the display, so they stay one
+after the other.
+
 ## Changing the code on purpose
 
 On 26 December 2026 I read all of the code and changed the parts that know nothing about Windows in one place at a time: a
@@ -865,8 +875,32 @@ happened in 15 of 24 runs, and with the correction in none.
 For the probe I did the same in Wine with the start window of three samples, and with every second change up to the
 GDI+ part. 150 changes made no difference there. Many were about text that is centred, at the right or at the bottom, because
 no sample had such a text in a control larger than it. The second window of the samples has ten of them now, written with `DrawText`,
-`TextOut` and GDI+. In the clean one a panel lies on the empty part of the control, in the planted one on the text. Still
-without a sample: Chinese text, bitmap fonts, and GDI+ text from right to left. The field runs had such programs.
+`TextOut` and GDI+. In the clean one a panel lies on the empty part of the control, in the planted one on the text.
+
+On 27 December I did the rest, the fake scale and the end of the file that listens to the drawing. The samples in Wine
+did not notice 139 of 152 changes to the fake scale. No sample asks for the scale with `GetDeviceCaps`, passes the shorter
+structures or draws with the functions for ANSI text, and Wine asks for the scale itself where Windows does not. So both
+parts have a test of their own now, and `ctest` runs both on Windows:
+
+- `tests/fake_tests.cpp` tells itself that the display has another scale, asks Windows in every way that the probe answers,
+  and opens dialogs and controls in every way it knows. In Wine it does not notice 41 of the 152.
+- `tests/draw_tests.cpp` draws in the ways the probe listens to and compares what it noted with the pixels in the window.
+  On Windows the height has to be exact, except for GDI+ and for fonts without outlines. In Wine, where it has to be less
+  strict, it does not notice 478 of 978 changes to the whole file. 185 of these are in the part for GDI+, which Wine has
+  in a version of its own.
+
+What is left are mostly calls that ask for a lock, arguments that nobody reads, and limits that no text reaches. I did not
+look at each one in the part for GDI+.
+
+The second test showed that a text of several lines got too much height, and that spaces and wide advances counted as text.
+That is decision 45. Version 0.9.2 says that a label of the clean sample is cut off, which is whole. The saved snapshots of
+ten field runs have 4228 texts with letter boxes. Decision 45 makes 269 of them smaller, and no report changes.
+
+The first test only corrected me. I took the status bar without visual styles for 3 px too high at a fake 150%, but at a real
+150% it has the same 36 px. The one with visual styles has 33 instead of 36.
+
+Chinese text and a font made of pixels are in the second window of the samples now. GDI+ text from right to left is only in
+`draw_tests.cpp`, because Wine ignores the direction.
 
 ## Next
 
@@ -874,6 +908,7 @@ without a sample: Chinese text, bitmap fonts, and GDI+ text from right to left. 
    the action after a change in the settings, and that is for the owner to decide.
 2. Decision 34 gave no report in four samples. The one problem of its kind in them needed decision 42. Another list is
    not worth the runs for this. The list of the ninth sample has 72 repositories that were not asked for.
+3. At a fake 150% the status bar with visual styles is 3 px lower than at a real one.
 
 ## Limits to state in the README
 

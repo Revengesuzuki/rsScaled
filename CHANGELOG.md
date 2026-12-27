@@ -1,5 +1,12 @@
 # Changes
 
+## 0.9.3, 27 December 2026
+
+- A text of several lines was reported as cut off at the bottom when only the empty part under its last line was missing,
+  and another line had a letter like "p" that reaches below the line.
+- Spaces at the start of a text no longer count as a part that can be cut off. The same goes for the space behind the last
+  letter when a program says itself where each letter goes.
+
 ## 0.9.2, 26 December 2026
 
 - In a fake run on a display that is not set to 100%, the size of a program that is not DPI aware was multiplied by the
