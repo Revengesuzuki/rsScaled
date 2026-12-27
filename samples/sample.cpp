@@ -435,6 +435,27 @@ void openWide(HWND owner)
         child(window, L"BUTTON", L"Save paper", BS_AUTOCHECKBOX | WS_TABSTOP, 0, scaled(330), scaled(412), text.cx + (planted ? 20 : scaled(24)), scaled(22));
     }
 #endif
+    // Correct in both: the font that Windows Forms has by itself. It has 8 points, and there is room for exactly that.
+    {
+        // Windows gives it the size for the display only when it asks from a thread that is system aware, as those programs are.
+        const auto own = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
+        const HFONT gui = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
+        SetThreadDpiAwarenessContext(own);
+        LOGFONTW f{};
+        GetObjectW(gui, sizeof f, &f);
+        f.lfHeight = -MulDiv(8, static_cast<int>(g_dpi), 72);
+        const HFONT eight = CreateFontIndirectW(&f);
+        constexpr wchar_t text[] = L"Envelopes go into the upper tray with the flap to the left";
+        const HDC paper = GetDC(window);
+        const HGDIOBJ before = SelectObject(paper, eight);
+        SIZE size{};
+        GetTextExtentPoint32W(paper, text, static_cast<int>(std::size(text)) - 1, &size);
+        SelectObject(paper, before);
+        ReleaseDC(window, paper);
+        DeleteObject(eight);
+        const HWND label = child(window, L"STATIC", text, SS_LEFTNOWORDWRAP, 0, scaled(16), scaled(450), size.cx + scaled(2), scaled(20));
+        SendMessageW(label, WM_SETFONT, reinterpret_cast<WPARAM>(gui), FALSE);
+    }
     // Correct in both: these two take their font from Windows.
     const HWND tools = CreateWindowExW(0, TOOLBARCLASSNAMEW, nullptr, WS_CHILD | WS_VISIBLE | TBSTYLE_LIST | TBSTYLE_FLAT, 0, 0, 0, 0, window, nullptr, g_instance, nullptr);
     SendMessageW(tools, TB_BUTTONSTRUCTSIZE, sizeof(TBBUTTON), 0);

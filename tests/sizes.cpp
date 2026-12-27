@@ -202,6 +202,15 @@ int main(int argc, char** argv)
             return 2;
         fakeScale(static_cast<unsigned>(std::atoi(argv[1])));
     }
+    g_group = "height, system aware";
+    const auto own = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
+    for (const auto& [index, name] : {std::pair{OEM_FIXED_FONT, "OEM_FIXED_FONT"}, {ANSI_FIXED_FONT, "ANSI_FIXED_FONT"}, {ANSI_VAR_FONT, "ANSI_VAR_FONT"},
+             {SYSTEM_FONT, "SYSTEM_FONT"}, {DEVICE_DEFAULT_FONT, "DEVICE_DEFAULT_FONT"}, {SYSTEM_FIXED_FONT, "SYSTEM_FIXED_FONT"}, {DEFAULT_GUI_FONT, "DEFAULT_GUI_FONT"}}) {
+        LOGFONTW f{};
+        GetObjectW(GetStockObject(index), sizeof f, &f);
+        print(name, std::abs(f.lfHeight));
+    }
+    SetThreadDpiAwarenessContext(own);
     g_window = CreateWindowExW(0, L"STATIC", L"", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 0, 0, 800, 600, nullptr, nullptr, nullptr, nullptr);
     NONCLIENTMETRICSW metrics{};
     metrics.cbSize = sizeof metrics;
