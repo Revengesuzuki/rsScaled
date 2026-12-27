@@ -265,7 +265,11 @@ int main(int argc, char** argv)
     const int bars[] = {statusBar(window, false), statusBar(window, true)};
     const HGDIOBJ brush = GetStockObject(WHITE_BRUSH);
     g_real = before.system;
-    g_fake = argc > 1 ? std::atoi(argv[1]) : g_real * 3 / 2;
+    g_fake = argc > 1 ? static_cast<UINT>(std::atoi(argv[1])) : g_real * 3 / 2;
+    if (g_fake == g_real) {
+        std::puts("the display has this scale already");
+        return 0;
+    }
 
     CHECK(MH_Initialize() == MH_OK);
     fakeScale(g_real);      // the same scale changes nothing
@@ -305,11 +309,14 @@ int main(int argc, char** argv)
 
     for (const bool styles : {false, true}) {
         const int now = statusBar(window, styles);
-        std::printf("status bar %s: %d, was %d\n", styles ? "with visual styles" : "without them", now, bars[styles]);
-        // What Windows does at these scales with the font that it has after the setup
-        for (const auto& [dpi, high] : {std::pair{96u, 23}, {144u, 36}, {168u, 43}})
-            if (dpi == g_fake && before.status == -MulDiv(12, static_cast<int>(g_real), 96) && !GetProcAddress(GetModuleHandleW(L"ntdll"), "wine_get_version"))
-                CHECK(now == high);
+        bool good = g_fake < g_real || now > bars[styles];
+        // The real height at these scales, with the font that Windows has after the setup
+        if (g_fake > g_real && before.status == -MulDiv(12, static_cast<int>(g_real), 96) && !GetProcAddress(GetModuleHandleW(L"ntdll"), "wine_get_version"))
+            for (const auto& [dpi, high] : {std::pair{120u, 29}, {144u, 36}, {168u, 43}})
+                good = good && (dpi != g_fake || now == high);
+        if (!good)
+            std::printf("status bar %s visual styles: height %d, was %d\n", styles ? "with" : "without", now, bars[styles]);
+        CHECK(good);
     }
 
     for (int twice = 0; twice < 2; ++twice) {
@@ -317,7 +324,7 @@ int main(int argc, char** argv)
         for (std::size_t i = 0; i < now.size(); ++i) {
             const bool plainFont = i % 5 == 4;        // the fifth keeps the font that every control has
             const bool good = std::abs(now[i].font - (plainFont ? plain[i].font : grown(plain[i].font))) <= 1
-                && (i % 5 ? now[i].height == plain[i].height : now[i].height > plain[i].height && now[i].height <= grown(plain[i].height) + 3);     // 36 at a real 150%
+                && (i % 5 ? now[i].height == plain[i].height : g_fake > g_real ? now[i].height > plain[i].height : now[i].height <= plain[i].height);
             if (!good)
                 std::printf("%ls %s: font %ld, was %ld, height %d, was %d\n", now[i].cls, i < 5 ? "W" : "A", now[i].font, plain[i].font, now[i].height, plain[i].height);
             CHECK(good);

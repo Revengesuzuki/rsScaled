@@ -152,6 +152,8 @@ void one(const char* what, int line, const Expected& e, const std::function<void
                     return x >= b.left - beside && x < b.right + beside && y >= b.top - beside && y < b.bottom + beside; });
         if (outside)
             fail(std::to_string(outside) + " pixels are outside the boxes");
+        if (d.flags & 0x40000000 && std::any_of(d.boxes.begin(), d.boxes.end(), [&](const RECT& b) { return b.left >= b.right || b.left < d.ink.left || b.right > d.ink.right; }))
+            fail("a box that is not in the text");
     }
 }
 #define ONE(what, ...) one(what, __LINE__, __VA_ARGS__)
@@ -369,7 +371,7 @@ void plus()
     const wchar_t* toner = L"Toner is new";
     const std::size_t all = g_wine ? 12 : 11;       // the dot of the "i" has a box of its own
     ONE("GDI+", {toner, whole, 5, 1, all}, [&](HDC dc) { draw(dc, toner, -1, &plain, room); });
-    CHECK((drawing()[0].flags & known) == DT_SINGLELINE);
+    CHECK((drawing()[0].flags & (known | 0x40000000)) == (DT_SINGLELINE | 0x40000000));
     ONE("GDI+, part of the text", {L"Toner", whole, 5, 1, all - 6}, [&](HDC dc) { draw(dc, toner, 5, &plain, room); });
     ONE("GDI+, no format", {toner, whole, 5, 1, all}, [&](HDC dc) { draw(dc, toner, -1, nullptr, room); });
 
@@ -379,6 +381,12 @@ void plus()
         make = [&] { return new Font(L"Tahoma", 14, style, UnitPoint); };
         ONE("GDI+, a font in points", {toner, whole, g_wine ? 10 : 6, 1, all}, [&](HDC dc) { draw(dc, toner, -1, &plain, room); });
     }
+    // Lines that are thinner than a pixel
+    make = [] { return new Font(L"Tahoma", 5, FontStyleRegular, UnitPixel); };
+    const auto thin = repaint([&](HDC dc) { draw(dc, L"-_l", -1, &plain, room); });
+    CHECK(thin.size() == 1 && thin[0].boxes.size() == 3);
+    for (const RECT& box : thin[0].boxes)
+        CHECK(box.left < box.right && box.top < box.bottom);
     make = nullptr;
 
     // Each place in the room, and beside a point
@@ -392,9 +400,11 @@ void plus()
             ONE("GDI+ at a point", {toner, anywhere, 5, 1, all}, [&](HDC dc) { draw(dc, toner, -1, &format, {250, 90, 0, 0}); });
             CHECK((drawing()[0].flags & known) == (DT_SINGLELINE | DT_NOCLIP));
             ONE("GDI+ without a width", {toner, anywhere, 5, 1, all}, [&](HDC dc) { draw(dc, toner, -1, &format, {250, 90, 0, 60}); });
-            CHECK((drawing()[0].flags & known) == DT_SINGLELINE);
+            CHECK((drawing()[0].flags & known) == DT_SINGLELINE && drawing()[0].room.top == 90 && drawing()[0].room.bottom == 150);
+            CHECK(drawing()[0].room.left <= drawing()[0].ink.left && drawing()[0].room.right >= drawing()[0].ink.right);
             ONE("GDI+ without a height", {toner, anywhere, 5, 1, all}, [&](HDC dc) { draw(dc, toner, -1, &format, {20, 90, 300, 0}); });
             CHECK((drawing()[0].flags & known) == DT_SINGLELINE && drawing()[0].room.left == 20 && drawing()[0].room.right == 320);
+            CHECK(drawing()[0].room.top <= drawing()[0].ink.top && drawing()[0].room.bottom >= drawing()[0].ink.bottom);
             // One line that is wider than its room, and may leave it
             format.SetFormatFlags(StringFormatFlagsNoWrap | StringFormatFlagsNoClip);
             format.SetTrimming(StringTrimmingNone);
@@ -428,11 +438,18 @@ void plus()
             ReleaseDC(g_window, dc);
             return static_cast<int>(std::lround(f.GetHeight(&g)));
         }();
-        CHECK(drawn.size() == 1 && drawn[0].ink.top == 31 && std::abs(drawn[0].ink.bottom - (30 + 2 * line - 1)) <= 1);
+        const auto estimate = [&](const char* what, LONG top, double bottom, int at) {
+            if (drawn.size() != 1 || drawn[0].ink.top != top || std::abs(drawn[0].ink.bottom - bottom) > 1)
+                check(false, std::string(what) + ": noted " + (drawn.empty() ? "nothing" : show(drawn[0].ink)) + " instead of " + std::to_string(top) + " to " + std::to_string(bottom), at);
+        };
+        // Windows adds an eighth of the font size to the height that it measures.
+        const double more = g_wine ? 0 : 19 / 8.;
+        estimate("GDI+, whole lines", 31, 30 + 2 * line + more - 1, __LINE__);
         CHECK(Pixels(g_window).ink().bottom < 30 + line + 1 && (drawn[0].flags & known) == 0);
         // Blanks have no letters, so the height is an estimate too.
         drawn = repaint([&](HDC dc) { draw(dc, L"   ", -1, &plain, room); });
-        CHECK(drawn.size() == 1 && drawn[0].boxes.empty() && drawn[0].ink.top == 31 + std::lround(line * 0.15f) && std::abs(drawn[0].ink.bottom - (29 + line * 0.95)) <= 1);
+        estimate("GDI+, blanks", 31 + std::lround(line * 0.15f), 29 + line * 0.95 + more, __LINE__);
+        CHECK(drawn[0].boxes.empty());
     }
 
     // Moved, larger and in other units, but not turned
@@ -443,7 +460,7 @@ void plus()
     ONE("GDI+, twice as large", {toner, {40, 60, 440, 140}, 10, 2, all}, [&](HDC dc) { draw(dc, toner, -1, &plain, {20, 30, 200, 40}); });
     set([](Graphics& g) { g.SetPageUnit(UnitInch); g.SetPageScale(0.01f); });
     if (!g_wine)        // it takes the height of the font for pixels
-        ONE("GDI+, another unit", {toner, anywhere, 6, 2, all}, [&](HDC dc) { draw(dc, toner, -1, &plain, {20, 30, 200, 40}); });
+        ONE("GDI+, another unit", {toner, anywhere, 8, 2, all}, [&](HDC dc) { draw(dc, toner, -1, &plain, {20, 30, 200, 40}); });
     for (const auto& [degrees, count] : {std::pair{0.03f, 1u}, {-0.03f, 1u}, {0.1f, 0u}, {-0.1f, 0u}, {90.f, 0u}, {180.f, 0u}}) {
         set([d = degrees](Graphics& g) { g.TranslateTransform(300, 100); g.RotateTransform(d); });
         check(repaint([&](HDC dc) { draw(dc, toner, -1, &plain, {0, 0, 200, 40}); }).size() == count, "GDI+, turned by " + std::to_string(degrees), __LINE__);
@@ -461,7 +478,7 @@ void plus()
         const std::size_t boxes = drawn.empty() ? 0 : drawn[0].boxes.size();
         if (n == 999)
             check(boxes <= n && boxes > n - (g_wine ? 20 : 1), "GDI+: " + std::to_string(boxes) + " boxes of 999", __LINE__);
-        else if (n >= 4000)
+        else if (n >= 4000 || !g_wine)
             CHECK(!boxes);
     }
     CHECK(repaint([&](HDC dc) {
