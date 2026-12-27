@@ -7,6 +7,7 @@
 #include <shellscalingapi.h>
 #include <uxtheme.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -319,6 +320,119 @@ void namedScale()
     FreeLibrary(controls);
 }
 
+// Common controls as older versions of Windows have them: each keeps the font that it had before the probe came.
+// The classes belong to this program, so they come before those of Windows with the same names.
+struct Older {
+    HFONT font = nullptr;
+    bool fits = true;           // a status bar that takes its height from its font when its size is asked for
+    int least = 0, asked = 0, painted = 0;
+} g_older;
+constexpr int oldBorders[] = {5, 3, 7};
+constexpr DWORD setFontError = 0x20000005;
+
+int heightFor(HFONT font)
+{
+    const HDC dc = GetDC(nullptr);
+    const HGDIOBJ before = SelectObject(dc, font);
+    TEXTMETRICW m{};
+    GetTextMetricsW(dc, &m);
+    SelectObject(dc, before);
+    ReleaseDC(nullptr, dc);
+    return m.tmHeight + m.tmInternalLeading + 2 * oldBorders[1];
+}
+
+LRESULT CALLBACK olderProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    switch (message) {
+    case WM_GETFONT:
+        return reinterpret_cast<LRESULT>(g_older.font);
+    case WM_SETFONT:
+        g_older.font = reinterpret_cast<HFONT>(wParam);
+        g_older.painted += LOWORD(lParam);
+        SetLastError(setFontError);      // the program must not see this
+        return 0;
+    case SB_GETBORDERS:
+        std::memcpy(reinterpret_cast<void*>(lParam), oldBorders, sizeof oldBorders);
+        return TRUE;
+    case SB_SETMINHEIGHT:
+        g_older.least = static_cast<int>(wParam);
+        ++g_older.asked;
+        return 0;
+    case WM_SIZE:
+        if (GetWindowLongPtrW(w, GWLP_USERDATA))        // the call comes from this one
+            return 0;
+        SetWindowLongPtrW(w, GWLP_USERDATA, 1);
+        if (g_older.fits && g_older.font)
+            SetWindowPos(w, nullptr, 0, 0, 100, heightFor(g_older.font), SWP_NOMOVE | SWP_NOZORDER);
+        else if (g_older.least)
+            SetWindowPos(w, nullptr, 0, 0, 100, g_older.least + oldBorders[1], SWP_NOMOVE | SWP_NOZORDER);
+        SetWindowLongPtrW(w, GWLP_USERDATA, 0);
+        return 0;
+    }
+    return DefWindowProcW(w, message, wParam, lParam);
+}
+
+struct Made {
+    HFONT font;
+    int height, asked, painted;
+    DWORD error;
+};
+
+Made older(HWND parent, const wchar_t* cls, HFONT font, bool fits = true)
+{
+    g_older = {};
+    g_older.font = font;
+    g_older.fits = fits;
+    const HINSTANCE m = GetModuleHandleW(nullptr);
+    WNDCLASSW c{};
+    c.lpfnWndProc = olderProc;
+    c.hInstance = m;
+    c.lpszClassName = cls;
+    RegisterClassW(&c);
+    const HWND w = CreateWindowExW(0, cls, L"", WS_CHILD, 0, 0, 100, 20, parent, nullptr, m, nullptr);
+    const DWORD error = GetLastError();
+    RECT r{};
+    GetWindowRect(w, &r);
+    DestroyWindow(w);
+    UnregisterClassW(cls, m);
+    return {g_older.font, r.bottom - r.top, g_older.asked, g_older.painted, error};
+}
+
+void olderControls(HWND window, LOGFONTW face)
+{
+    // The font of Windows itself, one that only has its height, and one of a program
+    LOGFONTW same = face, other = face;
+    same.lfWeight = 700;
+    lstrcpyW(same.lfFaceName, L"Arial");
+    other.lfHeight = face.lfHeight - 1;
+    for (const LOGFONTW& f : {face, same, other}) {
+        const HFONT font = CreateFontIndirectW(&f);
+        for (const wchar_t* cls : {L"ToolbarWindow32", L"SysListView32", L"SysTreeView32", L"msctls_statusbar32", L"SysTabControl32", L"FakeTestsOwn"}) {
+            const bool counts = f.lfHeight == face.lfHeight && lstrcmpW(cls, L"SysTabControl32") && lstrcmpW(cls, L"FakeTestsOwn");
+            LOGFONTW want = f, got{};
+            want.lfHeight = counts ? grown(f.lfHeight) : f.lfHeight;
+            const Made made = older(window, cls, font);
+            GetObjectW(made.font, sizeof got, &got);
+            const bool good = !std::memcmp(&want, &got, sizeof got) && (made.font == font) == !counts && made.error != setFontError && !made.painted
+                && made.font == older(window, cls, font).font;
+            if (!good)
+                std::printf("%ls: font %ld %ls, should be %ld %ls, error %lu\n", cls, got.lfHeight, got.lfFaceName, want.lfHeight, want.lfFaceName, made.error);
+            CHECK(good);
+        }
+        // One that finds its height itself is left alone. For the other one the least height is set.
+        const Made fits = older(window, L"msctls_statusbar32", font), fixed = older(window, L"msctls_statusbar32", font, false);
+        CHECK(fits.height == heightFor(fits.font) && !fits.asked);
+        CHECK(fixed.height == std::max(20, heightFor(fixed.font)) && fixed.asked == (heightFor(fixed.font) > 20));
+        const auto before = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
+        const HFONT kept = older(nullptr, L"ToolbarWindow32", font).font;
+        SetThreadDpiAwarenessContext(before);
+        CHECK(kept == font);
+        DeleteObject(font);
+    }
+    const Made none = older(window, L"msctls_statusbar32", nullptr);
+    CHECK(!none.font && !none.asked && none.height == 20);
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -390,6 +504,7 @@ int main(int argc, char** argv)
     shortStructure();
     dialogs();
     namedScale();
+    olderControls(window, before.metrics.lfMessageFont);
     CHECK(box > 0 && themedBox(window) == themedBox(window, g_fake));
     CHECK(themedBox(window, g_real) == box && unawareBox() == stretchedBox);
 
