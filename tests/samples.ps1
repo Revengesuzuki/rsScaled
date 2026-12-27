@@ -34,8 +34,7 @@ foreach ($name in $expected.Keys | Sort-Object | ForEach-Object { $_, "${_}32" }
     New-Item -ItemType Directory -Force $folder | Out-Null
     $arguments = @($tool, '--mode', $Mode, '--scales', $Scale, '--settle', 700, '--json', "$folder/report.json", '--pictures', $folder, '--keep', $folder)
     foreach ($p in $press[$name.Split('-')[0]]) { $arguments += '--press', $p }
-    $runs += @{ label = $name; folder = $folder; want = $expected[$name -replace '32$']; command = $arguments + "$Bin/$name.exe"
-    }
+    $runs += @{ label = $name; folder = $folder; want = $expected[$name -replace '32$']; command = $arguments + "$Bin/$name.exe" }
 }
 
 # The clean sample behaves differently when it is watched, or only on its first start.
@@ -58,7 +57,7 @@ if ($Mode -eq 'fake') {
 foreach ($case in $cases) {
     $name, $argument, $code, $text = $case
     if ($Few -and "$name $argument" -notin 'sample-clean cross', 'forms-unaware ') { continue }
-    $runs += @{ label = "$name $($argument -replace '=.*')".Trim(); code = $code; text = $text;
+    $runs += @{ label = "$name $($argument -replace '=.*')".Trim(); code = $code; text = $text
         command = @($tool, '--mode', $Mode, '--scales', $Scale, '--settle', 700, "$Bin/$name.exe") + @($argument | Where-Object { $_ }) }
 }
 

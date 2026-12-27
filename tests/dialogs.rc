@@ -1,5 +1,10 @@
 #include <windows.h>
 
+7 MENU
+BEGIN
+    MENUITEM "Help", 1
+END
+
 100 DIALOGEX 0, 0, 100, 40
 STYLE DS_SHELLFONT | WS_POPUP | WS_CAPTION
 CAPTION "New form"

@@ -165,10 +165,10 @@ void drawText()
     ONE("DrawTextA", {L"Page 14", room, 1, 0, 6}, [&](HDC dc) { DrawTextA(dc, "Page 14", -1, &r, DT_SINGLELINE | DT_RIGHT); });
     ONE("DrawTextA, part of the text", {L"Page", room, 1, 0, 4}, [&](HDC dc) { DrawTextA(dc, "Page 14", 4, &r, DT_SINGLELINE); });
     wchar_t wide[] = L"Look again";
-    char narrow[] = "Look again";
+    char bytes[] = "Look again";
     DRAWTEXTPARAMS margins{sizeof margins, 0, 7, 3, 0};
     ONE("DrawTextExW", {L"Look again", room, 1, 0, 9}, [&](HDC dc) { DrawTextExW(dc, wide, -1, &r, DT_SINGLELINE | DT_BOTTOM, &margins); });
-    ONE("DrawTextExA", {L"Look again", room, 1, 0, 9}, [&](HDC dc) { DrawTextExA(dc, narrow, -1, &r, DT_SINGLELINE, &margins); });
+    ONE("DrawTextExA", {L"Look again", room, 1, 0, 9}, [&](HDC dc) { DrawTextExA(dc, bytes, -1, &r, DT_SINGLELINE, &margins); });
     RECT high{20, 30, 320, 130};
     // Another text in the same place takes the place of the first, one beside it does not.
     const auto pair = [&](const wchar_t* first, UINT how, const wchar_t* second, UINT then, LONG lower) {
@@ -298,7 +298,7 @@ void bitmaps()
             const auto drawn = drawing();
             const RECT ink = Pixels(g_window).ink();
             CHECK(drawn.size() == 1 && drawn[0].window == g_window && drawn[0].text == (twice ? L"Page 15" : L"Page 14"));
-            CHECK(!drawn.empty() && std::abs(drawn[0].ink.left - ink.left) <= 1 && std::abs(drawn[0].ink.top - ink.top) <= g_wine);
+            CHECK(!drawn.empty() && std::abs(drawn[0].ink.left - ink.left) <= 1 && std::abs(drawn[0].ink.top - ink.top) <= (g_wine ? 1 : 0));
             CHECK(drawingCount() == before + 1 + twice);
         }
     repaint({});
@@ -406,7 +406,8 @@ void fields()
         if (!drawn.empty() && f && *text > L' ' && !(style & ES_PASSWORD)) {
             UpdateWindow(field);
             const RECT ink = Pixels(field).ink();
-            check(std::abs(drawn[0].ink.top - ink.top) <= g_wine && std::abs(drawn[0].ink.bottom - ink.bottom) <= g_wine, "field: noted " + show(drawn[0].ink) + ", pixels " + show(ink), __LINE__);
+            const int off = g_wine ? 1 : 0;
+            check(std::abs(drawn[0].ink.top - ink.top) <= off && std::abs(drawn[0].ink.bottom - ink.bottom) <= off, "field: noted " + show(drawn[0].ink) + ", pixels " + show(ink), __LINE__);
         }
         CHECK(drawn.empty() || (drawn[0].window == field && drawn[0].text.empty() && drawn[0].room.right == 200 && drawn[0].ink.left == 0 && drawn[0].ink.right == 200 && drawn[0].placed));
         DestroyWindow(field);
@@ -448,7 +449,7 @@ int main()
     c.lpszClassName = L"DrawTest";
     RegisterClassW(&c);
     g_font = font(L"Tahoma", 19);
-    g_window = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, L"DrawTest", L"", WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0, width, height, nullptr, nullptr, c.hInstance, nullptr);
+    g_window = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, L"DrawTest", L"", WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN, 40, 30, width, height, nullptr, nullptr, c.hInstance, nullptr);
 
     drawText();
     textOut();

@@ -117,8 +117,8 @@ INT_PTR CALLBACK dialogProc(HWND dialog, UINT message, WPARAM, LPARAM modal)
     return TRUE;
 }
 
-// A dialog without controls. The class is left out, given as a number, or by name.
-std::vector<WORD> form(bool extended, int points, int cls, const wchar_t* title)
+// A dialog without controls, with or without a menu, which has a number, and the name of a class
+std::vector<WORD> form(bool extended, int points, int parts, const wchar_t* title)
 {
     const DWORD style = WS_POPUP | WS_CAPTION | (points ? DS_SETFONT : 0);
     std::vector<WORD> t;
@@ -127,12 +127,13 @@ std::vector<WORD> form(bool extended, int points, int cls, const wchar_t* title)
     t.insert(t.end(), {LOWORD(style), HIWORD(style)});
     if (!extended)
         t.insert(t.end(), {0, 0});
-    t.insert(t.end(), {0, 0, 0, 100, 40, 0});
+    t.insert(t.end(), {0, 0, 0, 100, 40});
     const auto text = [&](const std::wstring& s) { t.insert(t.end(), s.c_str(), s.c_str() + s.size() + 1); };
-    if (cls == 1)
-        t.insert(t.end(), {0xFFFF, 0x8002});
+    if (parts & 1)
+        t.insert(t.end(), {0xFFFF, 7});
     else
-        text(cls ? L"#32770" : L"");
+        text(L"");
+    text(parts & 2 ? L"#32770" : L"");
     text(title);
     if (points) {
         t.push_back(static_cast<WORD>(points));
@@ -159,9 +160,9 @@ void dialogs()
     };
     const auto own = [](int points, bool modal) { return static_cast<LPARAM>(MulDiv(points, static_cast<int>(g_real), 72)) << 1 | (modal ? 1 : 0); };
     for (const bool extended : {false, true})
-        for (int cls = 0; cls < 3; ++cls)
+        for (int parts = 0; parts < 4; ++parts)
             for (const wchar_t* title : {L"", L"A form"}) {
-                const auto t = form(extended, 40, cls, title);
+                const auto t = form(extended, 40, parts, title);
                 DestroyWindow(CreateDialogIndirectParamW(m, reinterpret_cast<const DLGTEMPLATE*>(t.data()), nullptr, dialogProc, own(40, false)));
                 expect(40, __LINE__, "CreateDialogIndirectParamW");
             }
