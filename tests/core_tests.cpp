@@ -670,7 +670,8 @@ void ownText()
     CHECK(findProblems(Group(26, 18).scene.s).empty());             // nobody knows what it was like at 100%
     CHECK(found(Group(26, 18), Group(30, 18)).empty());             // covered at 100% too, so it is on purpose
     CHECK(found(Group(14, 18, scrollBar), Group(26, 18, scrollBar)).empty());
-    CHECK(found(before, Group(26, 18, scrollBar)).size() == 1);     // it got the bar because it no longer fits the screen
+    const auto bar = found(before, Group(26, 18, scrollBar));       // it got the bar because it no longer fits the screen
+    CHECK(bar.size() == 1 && bar[0].where.left == 126 && bar[0].where.top == 141);
     CHECK(found(before, Group(18, 18, scrollBar)).empty());
 
     Group letters(26, 18);                                          // the button lies between the two letters
@@ -1422,6 +1423,112 @@ void windowLimits()
     CHECK(bars.clean());
 }
 
+// What a change to the rules on purpose showed to be untested
+void notNoticed()
+{
+    // A wide blank is not the whole text.
+    Scene letter;
+    letter.label(2, "\xC2\xA0" "A", {10, 10, 20, 26}, 30);
+    CHECK(letter.only(Rule::cutText));
+
+    // The same text drawn twice in one control is one problem.
+    Scene twice;
+    twice.label(2, "Name", {10, 10, 110, 26}, 120);
+    twice.draw(2, "Name", {0, 0, 100, 16}, {0, 0, 120, 16});
+    CHECK(twice.only(Rule::cutText));
+
+    // A text of the form belongs to a control when it is the text of the control too.
+    Scene both;
+    both.draw(1, "Name", {0, 0, 400, 20}, {0, 0, 50, 16});
+    both.label(2, "Name", {10, 40, 110, 56}, 120);
+    CHECK(both.only(Rule::cutText));
+
+    // The place in the picture is that of the text, or of the control where dots stand for the rest.
+    Scene places;
+    places.label(2, "Name", {20, 10, 120, 26}, 130);
+    const auto at = [&](int left, int right) {
+        const Rect r = places.problems()[0].where;
+        return r.left == left && r.top == 140 && r.right == right && r.bottom == 156;
+    };
+    CHECK(at(128, 258));
+    places.s.drawn.back().flags |= endEllipsis;
+    CHECK(places.only(Rule::shortened) && at(128, 228));
+
+    // The panel around the label has room, but it sticks out of the page itself.
+    Scene page;
+    page.add(2, "Page", "", {10, 10, 210, 60});
+    page.add(3, "Panel", "", {10, 10, 190, 90}, 2);
+    page.label(4, "Name", {10, 30, 110, 46}, 50, 16, 3);
+    CHECK(page.only(Rule::cutText));
+    CHECK(page.problems()[0].message == "6 of 16 px are past the edge of its container");
+
+    // Letters under a field, not in order, in the upper right corner of the screen
+    Scene cover;
+    cover.s.windows[0].client = {1000, 10, 1500, 300};
+    cover.add(3, "Edit", "", {40, 0, 140, 12});
+    cover.add(2, "Static", "ab", {0, 0, 200, 20}, 1, clipSiblings);
+    cover.draw(2, "ab", {0, 0, 200, 20}, {50, 2, 120, 18});
+    cover.s.drawn.back().boxes = {{50, 2, 70, 18}, {90, 2, 120, 18}, {52, 2, 60, 18}};
+    CHECK(cover.only(Rule::coveredText));
+    CHECK(cover.problems()[0].message == "70x10 of it is under Edit");
+
+    // A text of the window under a frame that hides nothing
+    Scene free, framed;
+    free.draw(1, "Heading", {0, 0, 200, 20}, {0, 2, 80, 18});
+    framed.draw(1, "Heading", {0, 0, 200, 20}, {0, 2, 80, 18});
+    framed.add(2, "Button", "", {0, 10, 200, 100}, 1, groupBox);
+    CHECK(findProblems(framed.s, &free.s).empty());
+    framed.s.windows.back().style = child;
+    CHECK(findProblems(framed.s, &free.s).size() == 1);
+
+    // Two fields in a window that kept its size in a fake run
+    Scene pair;
+    pair.add(2, "Edit", "", {10, 10, 110, 30});
+    pair.add(3, "Edit", "", {10, 25, 110, 45});
+    CHECK(pair.only(Rule::overlap));
+    pair.s.scale = 200;
+    CHECK(pair.clean());                                // 5 px are little at 200%
+    pair.s.scale = 199;
+    CHECK(pair.only(Rule::overlap));
+    pair.s.windows[0].followed = false;
+    CHECK(pair.clean());
+
+    // Far below in a panel that scrolls
+    Scene scrolled;
+    scrolled.add(2, "Panel", "", {10, 10, 210, 60}, 1, scrollBar);
+    scrolled.add(3, "Edit", "", {10, 200, 110, 220}, 2);
+    CHECK(scrolled.clean());
+
+    // A label is lost, and a button beside it sticks out. That is two problems.
+    const auto dialog = [](int top) {
+        Scene s;
+        s.add(2, "Panel", "", {10, 10, 210, 110});
+        s.add(4, "Button", "Go", {150, 10, 150 + top, 30}, 2);
+        s.add(3, "Static", "Language", {10, top, 90, top + 16}, 2, clipSiblings);
+        return s;
+    };
+    Scene before = dialog(40);
+    before.draw(3, "Language", {0, 0, 80, 16}, {0, 0, 60, 16});
+    const auto lost = findProblems(dialog(105).s, &before.s);
+    CHECK(lost.size() == 2);
+    // The panel kept its size, so nobody knows.
+    Scene kept = dialog(105);
+    kept.s.windows[1].followed = false;
+    CHECK(findProblems(kept.s, &before.s).empty());
+
+    // Windows enlarges a program that is not DPI aware from its upper left corner.
+    Scene stretched;
+    stretched.s.scale = 150;
+    stretched.s.fake = true;
+    stretched.s.windows[0].awareness = Awareness::unaware;
+    stretched.s.windows[0].frame = {300, 30, 1300, 630};
+    CHECK(stretched.clean());                           // 1500x900 at 300,30
+    stretched.s.windows[0].frame = {30, 300, 1030, 800};
+    CHECK(stretched.only(Rule::offScreen));             // 1500x750 at 30,300
+    stretched.s.windows[0].frame = {500, 30, 1500, 630};
+    CHECK(stretched.only(Rule::offScreen));
+}
+
 // Which controls stick out of their container, and which lie under or over each other
 void limits()
 {
@@ -1549,6 +1656,7 @@ int main()
     leftOut();
     sayings();
     windowLimits();
+    notNoticed();
     limits();
     std::puts(failures ? "failed" : "all good");
     return failures ? 1 : 0;

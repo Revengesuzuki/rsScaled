@@ -19,6 +19,7 @@
 namespace {
 
 int g_failed = 0;
+const bool g_wine = GetProcAddress(GetModuleHandleW(L"ntdll"), "wine_get_version") != nullptr;
 
 void check(bool good, const char* what, int line)
 {
@@ -174,7 +175,8 @@ struct AllSizes {
     {
         follow = {{"window", {true, DefWindowProcW}}, {"window for ANSI text", {false, DefWindowProcA}}, {"dialog", {true, DefDlgProcW}},
             {"dialog for ANSI text", {false, DefDlgProcA}}, {"frame", {true, frameW}}, {"frame for ANSI text", {false, frameA}},
-            {"window without a frame to pull", {true, DefWindowProcW, WS_OVERLAPPED | WS_CAPTION | WS_MAXIMIZEBOX}}};
+            {"window without a frame to pull", {true, DefWindowProcW, WS_OVERLAPPED | WS_CAPTION | WS_MAXIMIZEBOX}},
+            {"popup with a caption", {true, DefWindowProcW, WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_MAXIMIZEBOX}}};
         stay = {{"window with its own size", {true, ownSize}}, {"window over the taskbar", {true, wholeScreen}},
             {"window without a caption", {true, DefWindowProcW, WS_POPUP | WS_THICKFRAME | WS_MAXIMIZEBOX}},
             {"window without the button", {true, DefWindowProcW, WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX}},
@@ -196,11 +198,18 @@ void sizesOfWindows(const Work& before, const AllSizes& windows, HWND window)
         const auto& [name, got] = now.follow[i];
         const Sizes& old = windows.follow[i].second;
         // The borders are drawn by Windows and stay outside.
-        const RECT full{old.maximized.left - b.left + work.left, old.maximized.top - b.top + work.top, old.maximized.right - b.right + work.right, old.maximized.bottom - b.bottom + work.bottom};
-        // Wine leaves no room below.
-        const int room = GetProcAddress(GetModuleHandleW(L"ntdll"), "wine_get_version") ? (work.bottom - work.top) * 3 / 4 - (work.bottom - work.top - GetSystemMetricsForDpi(SM_CYMINIMIZED, g_real)) * 3 / 4 : 0;
+        RECT full{old.maximized.left - b.left + work.left, old.maximized.top - b.top + work.top, old.maximized.right - b.right + work.right, old.maximized.bottom - b.bottom + work.bottom};
+        // Windows gives the size without the place that was named, and leaves room below for a minimized window. Wine does neither.
         const auto quarters = [](LONG now, LONG before) { return now * 3 / 4 - before * 3 / 4; };
-        const RECT part{0, 0, old.without.right + quarters(work.right - work.left, b.right - b.left), old.without.bottom + quarters(work.bottom - work.top, b.bottom - b.top) - room};
+        const long high = b.bottom - b.top, less = g_wine ? (work.bottom - work.top) * 3 / 4 - (work.bottom - work.top - GetSystemMetricsForDpi(SM_CYMINIMIZED, g_real)) * 3 / 4 : 0;
+        RECT part{got.without.left, got.without.top, got.without.left + old.without.right - old.without.left + quarters(work.right - work.left, b.right - b.left),
+            got.without.top + old.without.bottom - old.without.top + quarters(work.bottom - work.top, high) - less};
+        if (!std::strcmp(name, "popup with a caption"))     // Windows chooses no size for one
+            part = old.without;
+        CHECK(g_wine || (got.without.left > 0) == (old.without.left > 0));
+        // Windows does not take a size that covers the work area.
+        if (!g_wine && full.right - full.left >= b.right - b.left && full.bottom - full.top >= high)
+            full = old.maximized;
         const RECT *const pairs[][2] = {{&got.without, &part}, {&got.named, &old.named}, {&got.maximized, &full}};
         for (int k = 0; k < 3; ++k) {
             const bool good = EqualRect(pairs[k][0], pairs[k][1]);
@@ -365,7 +374,7 @@ void dialogs()
     const auto expect = [](int points, int line, const char* what) {
         check(g_font == -MulDiv(points, static_cast<int>(g_fake), 72), what, line);
         // Wine asks for the scale when it makes the font of a dialog, Windows does not.
-        if (!GetProcAddress(GetModuleHandleW(L"ntdll"), "wine_get_version"))
+        if (!g_wine)
             check(g_next == -MulDiv(points, static_cast<int>(g_real), 72), "a font of the program was changed", line);
         g_font = g_next = 0;
     };
@@ -757,7 +766,7 @@ int main(int argc, char** argv)
         const int now = statusBar(window, styles);
         bool good = g_fake < g_real || now > bars[styles];
         // The real height at these scales, with the font that Windows has after the setup
-        if (g_fake > g_real && before.status == -MulDiv(12, static_cast<int>(g_real), 96) && !GetProcAddress(GetModuleHandleW(L"ntdll"), "wine_get_version"))
+        if (g_fake > g_real && before.status == -MulDiv(12, static_cast<int>(g_real), 96) && !g_wine)
             for (const auto& [dpi, high] : {std::pair{120u, 29}, {144u, 36}, {168u, 43}})
                 good = good && (dpi != g_fake || now == high);
         if (!good)
