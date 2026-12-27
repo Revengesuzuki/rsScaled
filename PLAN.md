@@ -1004,7 +1004,8 @@ A small form of my own with the same settings gave the same two numbers. Version
 | Its label, 96 px at 100% | 121, 121, 121 | 153, 144, 144 | 175, 175, 175 |
 
 The program from the list has the real size at all three scales too. The clean sample has a label now with this font and room
-for exactly 8 points. Version 0.9.5 calls it cut off at a fake 150%, by 19 of 409 px on Windows.
+for exactly 8 points. Version 0.9.5 calls it cut off at a fake 150%, by 19 of 409 px on Windows. The label asks for the font
+from a system aware thread, for the reason below.
 
 I asked for all seven fonts of `GetStockObject` at four real scales and with every kind of DPI awareness:
 
