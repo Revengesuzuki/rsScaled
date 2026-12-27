@@ -49,6 +49,8 @@ jobs:
             & "$env:RUNNER_TEMP/some folder/rsscaled.exe" "C:\Windows\$folder\charmap.exe"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
+      - name: Sizes of controls
+        run: ./tests/sizes.ps1 -Bin build/bin
       - name: Samples, real scale
         run: ./tests/samples.ps1 -Bin build/bin -Mode real -Out out
       - name: Samples, fake scale
