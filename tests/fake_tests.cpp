@@ -378,7 +378,7 @@ int main(int argc, char** argv)
     LOGFONTW title{};
     SystemParametersInfoForDpi(SPI_GETICONTITLELOGFONT, sizeof title, &title, 0, g_fake);
     CHECK(after.title == title.lfHeight && after.title != before.title);
-    const int points = MulDiv(before.gui, 72, static_cast<int>(g_real));
+    const int points = MulDiv(stretched.gui, 72, 96);
     CHECK(after.gui == MulDiv(points, static_cast<int>(g_fake), 72) && GetStockObject(DEFAULT_GUI_FONT) == GetStockObject(DEFAULT_GUI_FONT));
     CHECK(GetStockObject(WHITE_BRUSH) == brush);
     RECT area{-1, -1, -1, -1};
