@@ -28,6 +28,9 @@ if(WIN32)
     add_executable(draw-tests draw_tests.cpp ../src/draw_watch.cpp)
     target_include_directories(draw-tests PRIVATE "${minhook_SOURCE_DIR}/src/hde")
     add_executable(fake-tests fake_tests.cpp ../src/fake_scale.cpp dialogs.rc)
+    # How large controls are at a fake scale and at a real one
+    add_executable(sizes sizes.cpp ../src/fake_scale.cpp)
+    target_link_libraries(sizes PRIVATE minhook windows_version gdi32 user32 comctl32)
     foreach(kind draw fake)
         target_link_libraries(${kind}-tests PRIVATE minhook windows_version gdiplus gdi32 user32 comctl32 shcore)
         add_test(NAME ${kind} COMMAND ${kind}-tests)
@@ -35,7 +38,7 @@ if(WIN32)
     foreach(dpi 120 168)        # without a number it is one and a half times the real one
         add_test(NAME fake-${dpi} COMMAND fake-tests ${dpi})
     endforeach()
-    list(APPEND tools plant at-scale aside draw-tests fake-tests)
+    list(APPEND tools plant at-scale aside draw-tests fake-tests sizes)
 endif()
 
 foreach(target ${tools})
