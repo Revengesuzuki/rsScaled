@@ -11,6 +11,7 @@
 #include <cstring>
 #include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -215,9 +216,37 @@ std::vector<Control> controls(HWND parent)
     return out;
 }
 
+// The height of a status bar as it was just created, with the controls that have visual styles or without
+int statusBar(HWND parent, bool styles)
+{
+    static const HANDLE newer = [] {
+        wchar_t folder[MAX_PATH];
+        GetSystemDirectoryW(folder, MAX_PATH);
+        ACTCTXW a{};
+        a.cbSize = sizeof a;
+        a.dwFlags = ACTCTX_FLAG_RESOURCE_NAME_VALID | ACTCTX_FLAG_ASSEMBLY_DIRECTORY_VALID;
+        a.lpSource = L"shell32.dll";
+        a.lpAssemblyDirectory = folder;
+        a.lpResourceName = MAKEINTRESOURCEW(124);       // asks for version 6 of the common controls
+        return CreateActCtxW(&a);
+    }();
+    CHECK(newer != INVALID_HANDLE_VALUE);
+    ULONG_PTR cookie = 0;
+    if (styles)
+        ActivateActCtx(newer, &cookie);
+    LoadLibraryW(L"comctl32.dll");
+    const HWND bar = CreateWindowExW(0, L"msctls_statusbar32", L"", WS_CHILD, 0, 0, 100, 20, parent, nullptr, nullptr, nullptr);
+    RECT r{};
+    GetWindowRect(bar, &r);
+    DestroyWindow(bar);
+    if (styles)
+        DeactivateActCtx(0, cookie);
+    return r.bottom - r.top;
+}
+
 } // namespace
 
-int main()
+int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);       // so that a crash does not take the lines before it along
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -233,9 +262,10 @@ int main()
     const auto own = GetThreadDpiAwarenessContext();
     const Answers before(window), stretched = unaware();
     const auto plain = controls(window);
+    const int bars[] = {statusBar(window, false), statusBar(window, true)};
     const HGDIOBJ brush = GetStockObject(WHITE_BRUSH);
     g_real = before.system;
-    g_fake = g_real * 3 / 2;
+    g_fake = argc > 1 ? std::atoi(argv[1]) : g_real * 3 / 2;
 
     CHECK(MH_Initialize() == MH_OK);
     fakeScale(g_real);      // the same scale changes nothing
@@ -272,6 +302,15 @@ int main()
 
     shortStructure();
     dialogs();
+
+    for (const bool styles : {false, true}) {
+        const int now = statusBar(window, styles);
+        std::printf("status bar %s: %d, was %d\n", styles ? "with visual styles" : "without them", now, bars[styles]);
+        // What Windows does at these scales with the font that it has after the setup
+        for (const auto& [dpi, high] : {std::pair{96u, 23}, {144u, 36}, {168u, 43}})
+            if (dpi == g_fake && before.status == -MulDiv(12, static_cast<int>(g_real), 96) && !GetProcAddress(GetModuleHandleW(L"ntdll"), "wine_get_version"))
+                CHECK(now == high);
+    }
 
     for (int twice = 0; twice < 2; ++twice) {
         const auto now = controls(window);
