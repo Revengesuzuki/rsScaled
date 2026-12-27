@@ -54,13 +54,15 @@ rsscaled --scales 125,150 --pictures out settings.exe
 Your display settings stay as they are. Only the program under test is told that the scale is different, which the
 report calls a fake scale. This does not reach everything:
 
-- The frames and menus of windows keep the size they have on your display. On a display at 100% the inside of a window can
-  be up to 27 px higher than it would really be at 150%, so something that just reaches the bottom edge may be missed. On
-  a display at 150% one of my sample windows was 38 px too wide.
+- The frames, menus and scroll bars of windows keep the size they have on your display. On a display at 100% the inside of a
+  window can be up to 27 px higher than it would really be at 150%, and a scroll bar leaves 9 px more beside it. So something
+  that just reaches the edge may be missed. On a display at 150% one of my sample windows was 38 px too wide.
+- In a program without visual styles the boxes of check boxes keep their size too.
 - Other texts that did not grow are listed as not checked.
 
 I compared fake and real scales in 18 programs at 150%. All but one of the texts that grew had the same size in both.
-One finding came up only at the fake scale. When the two disagree, believe the real one, which you get in a workflow.
+One finding came up only at the fake scale. In nine 32-bit programs all of the texts that grew had the same size, and one
+finding came up only at the real scale. When the two disagree, believe the real one, which you get in a workflow.
 
 The program and everything it started are closed at the end, so do not run rsScaled on something with unsaved work.
 It loads a DLL into the program and changes how a few Windows functions behave there. Virus scanners may dislike that.
