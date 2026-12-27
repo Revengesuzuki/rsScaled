@@ -11,7 +11,7 @@ $expected = @{
         'overlap: Apply', 'cut-text: Reset everything', 'cut-text: There is no way back', 'cut-text: 14 pages are left', 'cut-text: the help desk', 'cut-text: Ink left: 40 percent',
         "covered-text: How many more`ncopies at the end", 'covered-text: Paper size', 'covered-text: Happy with the paper?', 'window-too-big: More settings',
         "cut-text: Use dark ink`nin the other one", 'covered-text: Office/Printers/Second/Floor', 'cut-text: Toner is new',
-        'cut-text: Sent at 14:20',
+        'cut-text: Sent at 14:20', 'cut-text: Save paper',
         'covered-text: Tray 1 is full', 'covered-text: Tray 2 is full', 'covered-text: Tray 3 is full', 'covered-text: Tray 4 is full', 'covered-text: Tray 5 is full',
         'covered-text: Tray 6 is full', 'covered-text: Tray 7 is full', 'covered-text: Tray 8 is full', 'covered-text: Tray 9 is full', 'covered-text: Tray 10 is full',
         'covered-text: 纸盒已满', 'covered-text: Tray 12 is full',
@@ -21,7 +21,8 @@ $expected = @{
 }
 # The same program with the controls that Windows had before the visual styles
 $expected['sample-old-clean'] = $expected['sample-clean']
-$expected['sample-old-planted'] = $expected['sample-planted']
+# That one leaves out a check box, because the old box does not grow at a fake scale.
+$expected['sample-old-planted'] = $expected['sample-planted'] | Where-Object { $_ -ne 'cut-text: Save paper' }
 $press = @{ sample = @('More settings', 'Export'); forms = @('Schedule') }
 $tool = "$Bin/rsscaled.exe"
 $runs = @()
