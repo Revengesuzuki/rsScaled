@@ -123,10 +123,10 @@ std::string textReport(const Report& r)
 {
     std::ostringstream out;
     out << "rsScaled " << r.version << ", " << r.program << '\n';
-    if (r.mode == "real")
-        out << "real scale, screen " << r.screen.width() << 'x' << r.screen.height() << '\n';
-    else
-        out << "fake scale: only the program was told about it, screen " << r.screen.width() << 'x' << r.screen.height() << '\n';
+    out << (r.mode == "real" ? "real scale" : "fake scale: only the program was told about it");
+    if (r.screen.width())       // not known when the program did not start
+        out << ", screen " << r.screen.width() << 'x' << r.screen.height();
+    out << '\n';
     if (!r.error.empty())
         out << "could not check: " << r.error << '\n';
     for (const std::string& difference : r.disturbed)
