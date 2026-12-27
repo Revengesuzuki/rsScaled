@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstddef>
 #include <cstring>
 #include <utility>
 #include <vector>
@@ -27,7 +28,11 @@ HRESULT(WINAPI* realGetDpiForMonitor)(HMONITOR, int, UINT*, UINT*);
 decltype(&GetDeviceCaps) realGetDeviceCaps;
 decltype(&GetSystemMetrics) realGetSystemMetrics;
 decltype(&SystemParametersInfoW) realSystemParametersInfoW;
+decltype(&SystemParametersInfoA) realSystemParametersInfoA;
+decltype(&GetMonitorInfoW) realGetMonitorInfoW;
+decltype(&GetMonitorInfoA) realGetMonitorInfoA;
 decltype(&GetStockObject) realGetStockObject;
+decltype(&DeleteObject) realDeleteObject;
 decltype(&CreateFontIndirectW) realCreateFontIndirectW;
 decltype(&CreateFontIndirectExW) realCreateFontIndirectExW;
 decltype(&CreateWindowExW) realCreateWindowExW;
@@ -70,14 +75,59 @@ int WINAPI fakeGetDeviceCaps(HDC dc, int index)
     return realGetDeviceCaps(dc, index);
 }
 
+// The screen keeps its pixels, but the taskbar is as large as at the other scale.
+// Always starts from what Windows says about the monitor, because one of the functions below may use another one.
+bool workArea(HMONITOR monitor, RECT& work, RECT* real = nullptr)
+{
+    MONITORINFO m{};
+    m.cbSize = sizeof m;
+    if (!realGetMonitorInfoW(monitor, &m))
+        return false;
+    const auto grow = [](LONG margin) { return MulDiv(margin, static_cast<int>(g_dpi), static_cast<int>(g_realDpi)); };
+    const RECT &s = m.rcMonitor, &w = m.rcWork;
+    if (real)
+        *real = w;
+    work = {s.left + grow(w.left - s.left), s.top + grow(w.top - s.top), s.right - grow(s.right - w.right), s.bottom - grow(s.bottom - w.bottom)};
+    return true;
+}
+
+HMONITOR primaryMonitor() { return MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY); }
+
+BOOL WINAPI fakeGetMonitorInfoW(HMONITOR monitor, LPMONITORINFO info)
+{
+    return realGetMonitorInfoW(monitor, info) && (!aware() || workArea(monitor, info->rcWork));
+}
+
+BOOL WINAPI fakeGetMonitorInfoA(HMONITOR monitor, LPMONITORINFO info)
+{
+    return realGetMonitorInfoA(monitor, info) && (!aware() || workArea(monitor, info->rcWork));
+}
+
+// A maximized window covers the work area, and its borders lie outside. The other sizes are those of the room inside.
+int maximized(int index)
+{
+    const int size = realGetSystemMetrics(index);
+    RECT now{}, before{};
+    if (!aware() || !workArea(primaryMonitor(), now, &before))
+        return size;
+    const auto more = [](int part) { return realGetSystemMetricsForDpi(part, g_dpi) - realGetSystemMetricsForDpi(part, g_realDpi); };
+    const int width = (now.right - now.left) - (before.right - before.left), height = (now.bottom - now.top) - (before.bottom - before.top);
+    switch (index) {
+    case SM_CXFULLSCREEN: return size + width;
+    case SM_CYFULLSCREEN: return size + height - more(SM_CYCAPTION);
+    case SM_CXMAXIMIZED: return size + width + 2 * (more(SM_CXSIZEFRAME) + more(SM_CXPADDEDBORDER));
+    default: return size + height + 2 * (more(SM_CYSIZEFRAME) + more(SM_CXPADDEDBORDER));
+    }
+}
+
 int WINAPI fakeGetSystemMetrics(int index)
 {
     switch (index) {
-    // The screen keeps its pixels, only the scale is different.
     case SM_CXSCREEN: case SM_CYSCREEN:
     case SM_CXVIRTUALSCREEN: case SM_CYVIRTUALSCREEN: case SM_XVIRTUALSCREEN: case SM_YVIRTUALSCREEN:
-    case SM_CXFULLSCREEN: case SM_CYFULLSCREEN: case SM_CXMAXIMIZED: case SM_CYMAXIMIZED:
         return realGetSystemMetrics(index);
+    case SM_CXFULLSCREEN: case SM_CYFULLSCREEN: case SM_CXMAXIMIZED: case SM_CYMAXIMIZED:
+        return maximized(index);
     default:
         return aware() ? realGetSystemMetricsForDpi(index, g_dpi) : realGetSystemMetrics(index);
     }
@@ -113,7 +163,60 @@ BOOL WINAPI fakeSystemParametersInfoW(UINT action, UINT param, PVOID value, UINT
         LOGFONTW font{};
         if (realSystemParametersInfoForDpi(action, sizeof font, &font, 0, g_dpi))
             std::memcpy(value, &font, sizeof font);
-    }
+    } else if (action == SPI_GETWORKAREA)
+        workArea(primaryMonitor(), *static_cast<RECT*>(value));
+    return result;
+}
+
+// Everything about a font except its name, which is the same at every scale.
+void setSize(LOGFONTA& font, const LOGFONTW& scaled) { std::memcpy(&font, &scaled, offsetof(LOGFONTA, lfFaceName)); }
+
+// SystemParametersInfoForDpi knows the structures for Unicode only.
+BOOL WINAPI fakeSystemParametersInfoA(UINT action, UINT param, PVOID value, UINT flags)
+{
+    const BOOL result = realSystemParametersInfoA(action, param, value, flags);
+    if (!result || !value || !aware())
+        return result;
+    if (action == SPI_GETNONCLIENTMETRICS) {
+        NONCLIENTMETRICSA a{};
+        NONCLIENTMETRICSW w{};
+        UINT size;
+        std::memcpy(&size, value, sizeof size);
+        w.cbSize = sizeof w;
+        if (size > sizeof a || !realSystemParametersInfoForDpi(action, sizeof w, &w, 0, g_dpi))
+            return result;
+        std::memcpy(&a, value, size);
+        a.iBorderWidth = w.iBorderWidth;
+        a.iScrollWidth = w.iScrollWidth;
+        a.iScrollHeight = w.iScrollHeight;
+        a.iCaptionWidth = w.iCaptionWidth;
+        a.iCaptionHeight = w.iCaptionHeight;
+        setSize(a.lfCaptionFont, w.lfCaptionFont);
+        a.iSmCaptionWidth = w.iSmCaptionWidth;
+        a.iSmCaptionHeight = w.iSmCaptionHeight;
+        setSize(a.lfSmCaptionFont, w.lfSmCaptionFont);
+        a.iMenuWidth = w.iMenuWidth;
+        a.iMenuHeight = w.iMenuHeight;
+        setSize(a.lfMenuFont, w.lfMenuFont);
+        setSize(a.lfStatusFont, w.lfStatusFont);
+        setSize(a.lfMessageFont, w.lfMessageFont);
+        a.iPaddedBorderWidth = w.iPaddedBorderWidth;
+        std::memcpy(value, &a, size);
+    } else if (action == SPI_GETICONMETRICS) {
+        ICONMETRICSW w{};
+        w.cbSize = sizeof w;
+        auto* const a = static_cast<ICONMETRICSA*>(value);
+        if (!realSystemParametersInfoForDpi(action, sizeof w, &w, 0, g_dpi))
+            return result;
+        a->iHorzSpacing = w.iHorzSpacing;
+        a->iVertSpacing = w.iVertSpacing;
+        setSize(a->lfFont, w.lfFont);
+    } else if (action == SPI_GETICONTITLELOGFONT) {
+        LOGFONTW w{};
+        if (realSystemParametersInfoForDpi(action, sizeof w, &w, 0, g_dpi))
+            setSize(*static_cast<LOGFONTA*>(value), w);
+    } else if (action == SPI_GETWORKAREA)
+        workArea(primaryMonitor(), *static_cast<RECT*>(value));
     return result;
 }
 
@@ -155,6 +258,8 @@ HTHEME WINAPI fakeOpenThemeData(HWND window, LPCWSTR classes)
     return aware() ? openThemeDataForDpi(window, classes, g_dpi) : realOpenThemeData(window, classes);
 }
 
+std::atomic<HGDIOBJ> g_stockFont;
+
 HGDIOBJ WINAPI fakeGetStockObject(int index)
 {
     if (index != DEFAULT_GUI_FONT || !aware())
@@ -168,10 +273,15 @@ HGDIOBJ WINAPI fakeGetStockObject(int index)
         // Its points are the same at every scale. 11 px are a little more than 8 points, so 150% of them would be 17 px instead of 16.
         const int points = MulDiv(font.lfHeight, 72, 96);
         font.lfHeight = MulDiv(points, static_cast<int>(g_dpi), 72);
-        return CreateFontIndirectW(&font);
+        const HFONT made = CreateFontIndirectW(&font);
+        g_stockFont = made;
+        return made;
     }();
     return scaled;
 }
+
+// Windows never deletes a stock object, and programs rely on that.
+BOOL WINAPI fakeDeleteObject(HGDIOBJ object) { return object && object == g_stockFont ? TRUE : realDeleteObject(object); }
 
 // Windows sizes a dialog by its font, and works out the height of that font without asking anybody for the scale.
 // While a dialog is being created, the next font of exactly that height is replaced by one for the other scale.
@@ -269,8 +379,11 @@ HFONT scaledSystemFont(HFONT font)
 }
 
 // A status bar takes its height from its font, but one with visual styles does not always do that for a new font.
+// With this style the program sizes the bar itself.
 void fitStatusBar(HWND bar, HFONT font)
 {
+    if (GetWindowLongW(bar, GWL_STYLE) & CCS_NORESIZE)
+        return;
     SendMessageW(bar, WM_SIZE, 0, 0);
     RECT r{};
     int borders[3]{};
@@ -386,6 +499,9 @@ void fakeScale(unsigned dpi)
         return;
 
     // First, because the others use the real ones.
+    realGetMonitorInfoW = &GetMonitorInfoW;
+    hook(L"user32", "GetMonitorInfoW", &fakeGetMonitorInfoW, realGetMonitorInfoW);
+    hook(L"user32", "GetMonitorInfoA", &fakeGetMonitorInfoA, realGetMonitorInfoA);
     realGetSystemMetricsForDpi = &GetSystemMetricsForDpi;
     realSystemParametersInfoForDpi = &SystemParametersInfoForDpi;
     hook(L"user32", "GetSystemMetricsForDpi", &fakeGetSystemMetricsForDpi, realGetSystemMetricsForDpi);
@@ -398,10 +514,12 @@ void fakeScale(unsigned dpi)
     hook(L"shcore", "GetDpiForMonitor", &fakeGetDpiForMonitor, realGetDpiForMonitor);
     hook(L"gdi32", "GetDeviceCaps", &fakeGetDeviceCaps, realGetDeviceCaps);
     hook(L"gdi32", "GetStockObject", &fakeGetStockObject, realGetStockObject);
+    hook(L"gdi32", "DeleteObject", &fakeDeleteObject, realDeleteObject);
     hook(L"gdi32", "CreateFontIndirectW", &fakeCreateFontIndirectW, realCreateFontIndirectW);
     hook(L"gdi32", "CreateFontIndirectExW", &fakeCreateFontIndirectExW, realCreateFontIndirectExW);
     hook(L"user32", "GetSystemMetrics", &fakeGetSystemMetrics, realGetSystemMetrics);
     hook(L"user32", "SystemParametersInfoW", &fakeSystemParametersInfoW, realSystemParametersInfoW);
+    hook(L"user32", "SystemParametersInfoA", &fakeSystemParametersInfoA, realSystemParametersInfoA);
     hook(L"user32", "CreateWindowExW", &fakeCreateWindowExW, realCreateWindowExW);
     hook(L"user32", "CreateWindowExA", &fakeCreateWindowExA, realCreateWindowExA);
     hook(L"user32", "CreateDialogIndirectParamW", &fakeCreateDialogIndirectParamW, realCreateDialogIndirectParamW);

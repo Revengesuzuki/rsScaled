@@ -145,7 +145,7 @@ std::string format(const char* f, ...)
 
 class Finder {
 public:
-    Finder(const Snapshot& s, const Snapshot* base) : s_(s), work_(s.work), keys_(stableKeys(s))
+    Finder(const Snapshot& s, const Snapshot* base) : s_(s), keys_(stableKeys(s))
     {
         for (const Drawn& d : s.drawn)
             drew_.insert(d.handle);
@@ -163,12 +163,6 @@ public:
                     if (ownCover(*base, d, *w).by)
                         underOwnBefore_.insert(key);
                 }
-        }
-        // In a fake run the taskbar still has the size for the scale of the display.
-        if (s.fake) {
-            const auto grow = [&](int margin) { return margin * s.scale / s.display; };
-            work_ = {s.screen.left + grow(s.work.left - s.screen.left), s.screen.top + grow(s.work.top - s.screen.top),
-                s.screen.right - grow(s.screen.right - s.work.right), s.screen.bottom - grow(s.screen.bottom - s.work.bottom)};
         }
     }
 
@@ -525,12 +519,12 @@ private:
         }
         // The frame has an invisible border of about 7 px at 100% on three sides.
         const int border = 8 * s_.scale / 100;
-        const int x = f.width() - 2 * border - work_.width(), y = f.height() - border - work_.height();
+        const int x = f.width() - 2 * border - s_.work.width(), y = f.height() - border - s_.work.height();
         const std::string key = keys_.at(w.handle);
         if (x > 0 || y > 0) {
             add(Rule::tooBig, w, key, w.text, w.frame,
-                format("%dx%d does not fit the work area of %dx%d", f.width(), f.height(), work_.width(), work_.height()));
-        } else if (f.right - border > work_.right || f.bottom - border > work_.bottom || f.left + border < work_.left || f.top < work_.top) {
+                format("%dx%d does not fit the work area of %dx%d", f.width(), f.height(), s_.work.width(), s_.work.height()));
+        } else if (f.right - border > s_.work.right || f.bottom - border > s_.work.bottom || f.left + border < s_.work.left || f.top < s_.work.top) {
             add(Rule::offScreen, w, key, w.text, w.frame, "would fit, but opened partly outside the work area");
         }
     }
@@ -542,7 +536,6 @@ private:
     }
 
     const Snapshot& s_;
-    Rect work_;
     std::unordered_map<std::uint64_t, std::string> keys_;
     std::set<std::string> seen_;
     std::set<std::uint64_t> drew_;
