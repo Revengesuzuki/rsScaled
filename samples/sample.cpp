@@ -437,7 +437,10 @@ void openWide(HWND owner)
 #endif
     // Correct in both: the font that Windows Forms has by itself. It has 8 points, and there is room for exactly that.
     {
+        // Windows gives it the size for the display only when it asks from a thread that is system aware, as those programs are.
+        const auto own = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
         const HFONT gui = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
+        SetThreadDpiAwarenessContext(own);
         LOGFONTW f{};
         GetObjectW(gui, sizeof f, &f);
         f.lfHeight = -MulDiv(8, static_cast<int>(g_dpi), 72);
