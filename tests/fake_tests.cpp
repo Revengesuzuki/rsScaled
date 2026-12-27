@@ -197,7 +197,10 @@ void sizesOfWindows(const Work& before, const AllSizes& windows, HWND window)
         const Sizes& old = windows.follow[i].second;
         // The borders are drawn by Windows and stay outside.
         const RECT full{old.maximized.left - b.left + work.left, old.maximized.top - b.top + work.top, old.maximized.right - b.right + work.right, old.maximized.bottom - b.bottom + work.bottom};
-        const RECT part{0, 0, (work.right - work.left) * 3 / 4, (work.bottom - work.top) * 3 / 4};
+        // Wine leaves no room below.
+        const int room = GetProcAddress(GetModuleHandleW(L"ntdll"), "wine_get_version") ? (work.bottom - work.top) * 3 / 4 - (work.bottom - work.top - GetSystemMetricsForDpi(SM_CYMINIMIZED, g_real)) * 3 / 4 : 0;
+        const auto quarters = [](LONG now, LONG before) { return now * 3 / 4 - before * 3 / 4; };
+        const RECT part{0, 0, old.without.right + quarters(work.right - work.left, b.right - b.left), old.without.bottom + quarters(work.bottom - work.top, b.bottom - b.top) - room};
         const RECT *const pairs[][2] = {{&got.without, &part}, {&got.named, &old.named}, {&got.maximized, &full}};
         for (int k = 0; k < 3; ++k) {
             const bool good = EqualRect(pairs[k][0], pairs[k][1]);
