@@ -1,5 +1,10 @@
 # Changes
 
+## Not released yet
+
+- In a text whose letters rsScaled cannot place one by one, the "&" of a shortcut letter counted as a letter. It could make
+  the noted text a pixel higher than what is drawn.
+
 ## 0.9.6, 27 December 2026
 
 - At a fake 150% the font that Windows Forms uses by itself was 17 px high instead of 16. A form that takes its size from

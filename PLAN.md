@@ -1044,13 +1044,41 @@ Written on 27 December 2026, before the run.
    When a control or a text inside the frame has another size, that is a mistake of the fake scale. Without one there is
    nothing to change.
 
+### What it showed
+
+Not finished. The run is done, and the pictures of three programs are still to be looked at.
+
+The form. .NET 8 and .NET 10 take the font for messages, and all of its texts and controls have the real size, with these
+exceptions: the header of a list, which was known, the older default font in a per-monitor aware program, which was known too,
+and a check box of .NET 8 in a system aware program. That one is 119 px wide instead of 122 at 125%, and 170 instead of 167 at
+175%. With .NET 10 it is right. I do not know the reason.
+
+The samples. 114 of the 125 programs could still be downloaded and ran. They had 73 different reports in the runs for their
+samples and have 47 at a fake 150% now. 22 programs differ and ran at a real 150% too:
+
+- 16 wrong reports of the older versions are gone at both scales: spaces in status bars, a check mark, labels under
+  controls that do not cover them, and a progress text for every number.
+- Four windows were reported as too big, and they are not at the real scale. These programs ask Windows for the work area and
+  fill it. On the display it is 1032 px high, and rsScaled reckons with the 1008 px that a larger taskbar would leave. The
+  probe has to answer that question for the other scale.
+- Three programs have other reports only at the fake scale, ten together. Not looked at yet.
+- Seven programs lose reports only at the fake scale. In one of them nothing grew, and the report says so.
+- At the real scale two programs have two new reports each. The one I looked at is right.
+
+Changes on purpose. The new tests run with controls that keep an old font, with letters of 110 px, and with a window of which
+only a part is painted again. In Wine `fake_tests.cpp` does not notice 19 of 58 changes to the fonts of the controls, and
+`draw_tests.cpp` 40 of 100 changes to the box around the letters and 16 of 89 to what is painted again. The large letters
+showed a mistake: a "&" that marks a shortcut letter, or one that is drawn, counted for the ends and the height of a text when
+the places of its letters are not known.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use
    the action after a change in the settings, and that is for the owner to decide.
 2. Decision 34 gave no report in four samples. The one problem of its kind in them needed decision 42. Another list is
    not worth the runs for this. The list of the ninth sample has 72 repositories that were not asked for.
-3. Compare fake and real scales in programs made with a .NET that is newer than .NET Framework. It has another default font.
+3. Tell the program the work area of the other scale: `SPI_GETWORKAREA` and `GetMonitorInfo`. Show the wrong report first.
+4. Look at the ten reports that are there only at the fake scale, and find out why others are missing there.
 
 ## Limits to state in the README
 
