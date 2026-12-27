@@ -422,8 +422,8 @@ void scaleControlFont(HWND window)
     SetLastError(error);
 }
 
-// A main window for which the program names no size gets three quarters of the work area from Windows.
-// With more than one monitor, only Windows knows on which of them it will be.
+// A main window for which the program names no size gets three quarters of the work area from Windows. Below, room is
+// left for a minimized window first. With more than one monitor, only Windows knows on which of them it will be.
 void defaultSize(DWORD style, int& width, int& height)
 {
     RECT work{};
@@ -434,63 +434,65 @@ void defaultSize(DWORD style, int& width, int& height)
     if (start.dwFlags & STARTF_USESIZE)
         return;
     width = (work.right - work.left) * 3 / 4;
-    height = (work.bottom - work.top) * 3 / 4;
+    height = (work.bottom - work.top - realGetSystemMetricsForDpi(SM_CYMINIMIZED, g_realDpi)) * 3 / 4;
 }
 
-// Before a window is maximized, Windows asks it for the size, and offers that of the whole screen with the borders outside.
-// If the window agrees, Windows takes the work area instead. This names the work area for the other scale.
-// A size that the program chose is left alone, and so is a window that covers the taskbar too.
-void maximizedSize(HWND window, UINT message, LPARAM l)
+// Windows gives a maximized window the work area, with the borders outside, and asks the window before it does so.
+// The program is told of another work area, so it does not come to exactly these numbers by itself.
+void maximizedSize(UINT message, LPARAM l)
 {
-    if (message != WM_GETMINMAXINFO || !l || !aware())
+    if (message != WM_WINDOWPOSCHANGING || !l || !aware())
         return;
-    const LONG style = GetWindowLongW(window, GWL_STYLE);
-    if (style & WS_CHILD || !(style & WS_MAXIMIZEBOX) || (style & WS_POPUP && (style & WS_CAPTION) != WS_CAPTION))
-        return;
+    auto& p = *reinterpret_cast<WINDOWPOS*>(l);
     const HMONITOR monitor = primaryMonitor();
-    auto& m = *reinterpret_cast<MINMAXINFO*>(l);
-    const int x = -m.ptMaxPosition.x, y = -m.ptMaxPosition.y;
+    MONITORINFO m{};
+    m.cbSize = sizeof m;
     RECT work{};
-    if (x <= 0 || y <= 0 || m.ptMaxSize.x - 2 * x != realGetSystemMetrics(SM_CXSCREEN) || m.ptMaxSize.y - 2 * y != realGetSystemMetrics(SM_CYSCREEN)
-        || MonitorFromWindow(window, MONITOR_DEFAULTTOPRIMARY) != monitor || !workArea(monitor, work))
+    if (p.flags & (SWP_NOSIZE | SWP_NOMOVE) || !realGetMonitorInfoW(monitor, &m) || !workArea(monitor, work))
         return;
-    m.ptMaxPosition = {work.left - x, work.top - y};
-    m.ptMaxSize = {work.right - work.left + 2 * x, work.bottom - work.top + 2 * y};
+    const RECT& r = m.rcWork;
+    const int border = r.left - p.x;
+    if (border <= 0 || r.top - p.y != border || p.cx != r.right - r.left + 2 * border || p.cy != r.bottom - r.top + 2 * border)
+        return;
+    p.x = work.left - border;
+    p.y = work.top - border;
+    p.cx = work.right - work.left + 2 * border;
+    p.cy = work.bottom - work.top + 2 * border;
 }
 
 LRESULT WINAPI fakeDefWindowProcW(HWND window, UINT message, WPARAM w, LPARAM l)
 {
-    maximizedSize(window, message, l);
+    maximizedSize(message, l);
     return realDefWindowProcW(window, message, w, l);
 }
 
 LRESULT WINAPI fakeDefWindowProcA(HWND window, UINT message, WPARAM w, LPARAM l)
 {
-    maximizedSize(window, message, l);
+    maximizedSize(message, l);
     return realDefWindowProcA(window, message, w, l);
 }
 
 LRESULT WINAPI fakeDefDlgProcW(HWND window, UINT message, WPARAM w, LPARAM l)
 {
-    maximizedSize(window, message, l);
+    maximizedSize(message, l);
     return realDefDlgProcW(window, message, w, l);
 }
 
 LRESULT WINAPI fakeDefDlgProcA(HWND window, UINT message, WPARAM w, LPARAM l)
 {
-    maximizedSize(window, message, l);
+    maximizedSize(message, l);
     return realDefDlgProcA(window, message, w, l);
 }
 
 LRESULT WINAPI fakeDefFrameProcW(HWND window, HWND client, UINT message, WPARAM w, LPARAM l)
 {
-    maximizedSize(window, message, l);
+    maximizedSize(message, l);
     return realDefFrameProcW(window, client, message, w, l);
 }
 
 LRESULT WINAPI fakeDefFrameProcA(HWND window, HWND client, UINT message, WPARAM w, LPARAM l)
 {
-    maximizedSize(window, message, l);
+    maximizedSize(message, l);
     return realDefFrameProcA(window, client, message, w, l);
 }
 
