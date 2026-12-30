@@ -659,9 +659,10 @@ LRESULT CALLBACK frameProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam) {
 
 // What the pixels of the monitor measure. The scale has no part in it.
 struct Densities {
-    UINT value[4]{};
+    UINT value[4]{}, desktop;
     Densities()
     {
+        desktop = GetDpiForWindow(GetDesktopWindow());
         const HMONITOR monitor = MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
         GetDpiForMonitor(monitor, MDT_ANGULAR_DPI, &value[0], &value[1]);
         GetDpiForMonitor(monitor, MDT_RAW_DPI, &value[2], &value[3]);
@@ -671,7 +672,9 @@ struct Densities {
 void otherQuestions(const Densities& before)
 {
     const Densities now;
-    CHECK(!std::memcmp(&now, &before, sizeof now));
+    CHECK(!std::memcmp(now.value, before.value, sizeof now.value));
+    // This window belongs to Windows, and programs ask it before they have one of their own.
+    CHECK(now.desktop == (before.desktop ? g_fake : 0));
 
     // The answer belongs to the window, whoever asks. No window has none.
     const HINSTANCE m = GetModuleHandleW(nullptr);

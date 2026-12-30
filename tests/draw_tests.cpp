@@ -283,6 +283,22 @@ void otherDirections()
         RECT r{10, 40, 100, 140};
         DrawTextW(dc, L"How many more copies at the end", -1, &r, DT_WORDBREAK);
     });
+    ONE("mirrored, wide and narrow letters", {L"Will", anywhere, 1, 0, 4}, mirrored([](HDC dc, RECT r) { TextOutW(dc, r.left, r.top, L"Will", 4); }));
+    ONE("mirrored, a sign at the end", {L"Paper.", anywhere, 8, 0}, mirrored([](HDC dc, RECT r) { TextOutW(dc, r.left, r.top, L"Paper.", 6); }));
+    CHECK(drawing()[0].boxes.empty());
+    // The space beside the first letter is not the one beside the last. In large letters that shows.
+    const HFONT large = font(L"Tahoma", 180);
+    ONE("mirrored, large", {L"1L", anywhere, 2, 1}, mirrored([&](HDC dc, RECT r) {
+        SelectObject(dc, large);
+        TextOutW(dc, r.left, r.top, L"1L", 2);
+        SelectObject(dc, g_font);
+    }));
+    ONE("Hebrew, large", {L"\u05D3\u05DC", anywhere, 3, 2}, [&](HDC dc) {
+        SelectObject(dc, large);
+        TextOutW(dc, 40, 30, L"\u05D3\u05DC", 2);
+        SelectObject(dc, g_font);
+    });
+    DeleteObject(large);
     ONE("mirrored, a number first", {L"14 pages", anywhere, 1, 0}, mirrored([](HDC dc, RECT r) { TextOutW(dc, r.left, r.top, L"14 pages", 8); }));
     CHECK(drawing()[0].boxes.empty());
     // A whole window that counts from the right, painted twice, so that the first text has to be found again.
@@ -293,6 +309,14 @@ void otherDirections()
             RECT r{width - room.right, room.top, width - room.left, room.bottom};
             DrawTextW(dc, text, -1, &r, DT_SINGLELINE);
         });
+    for (const UINT how : {DSS_NORMAL, DSS_DISABLED})
+        ONE("DrawStateW in a mirrored window", {L"Apply", anywhere, 1 + (how ? 1 : 0), how ? 1 : 0, 5}, [&](HDC dc) {
+            DrawStateW(dc, nullptr, [](HDC to, LPARAM, WPARAM, int, int) -> BOOL { return TextOutW(to, 3, 2, L"Apply", 5); }, 0, 0, 40, 30, 200, 40, DST_COMPLEX | how);
+        });
+    repaint([&](HDC dc) {
+        RECT r{width - room.right, room.top, width - room.left, room.bottom};
+        DrawTextW(dc, L"Toner", -1, &r, DT_SINGLELINE);
+    });
     // Without forgetting everything first, only what is painted again goes.
     g_paint = [&](HDC dc) { TextOutW(dc, 20, 45, L"Ink", 3); };
     const RECT left{width - 200, 0, width, height}, right{0, 0, 320, height};
