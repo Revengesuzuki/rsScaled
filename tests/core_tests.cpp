@@ -886,7 +886,7 @@ void wholeReports()
         "    text not checked in " + times(160, 'c') + "...\n"
         "    not checked, the fake scale did not reach them: \"one\", \"two\", \"3\", \"4\", \"5\", \"6\", \"7\", \"" + times(30, 'd') + "...\"\n"
         "    not checked, nobody saw them being drawn: \"1\", \"2\", \"3\", \"4\", \"5\", \"6\", \"7\", \"8\" and 2 more\n"
-        "    not checked, outside the visible part of their container: \"a\x01\"\n"
+        "    not checked, outside the visible part of their container: \"a \"\n"
         "  Go: 2 windows, 0 texts checked, 2 problems\n"
         "    not there at 100%:\n"
         "      cut-text \"Save   now\": 2 of 40 px are cut off at the right\n"
@@ -1530,6 +1530,67 @@ void notNoticed()
 }
 
 // Which controls stick out of their container, and which lie under or over each other
+// The same window after several steps
+void steps()
+{
+    const auto one = [](const char* key, int list) {
+        Verdict v;
+        Finding f;
+        f.key = key;
+        (list == 0 ? v.problems : list == 1 ? v.before : v.notes).push_back(f);
+        return v;
+    };
+    const auto left = [](Known& known, Verdict v) {
+        known.drop(v);
+        return std::to_string(v.problems.size()) + std::to_string(v.before.size()) + std::to_string(v.notes.size());
+    };
+    Known known;
+    CHECK(left(known, one("a", 0)) == "100" && left(known, one("a", 0)) == "000" && left(known, one("a", 1)) == "000");
+    CHECK(left(known, one("b", 1)) == "010" && left(known, one("b", 1)) == "000");
+    CHECK(left(known, one("c", 2)) == "001" && left(known, one("c", 2)) == "000");
+    // At 100% the text was cut at first too. After the step it fits there, and only there.
+    CHECK(left(known, one("b", 0)) == "100");
+    CHECK(left(known, one("b", 0)) == "000" && left(known, one("b", 1)) == "000");
+    Known other;
+    CHECK(left(other, one("a", 0)) == "100");
+}
+
+// What a program writes on its controls goes into the messages about others.
+void foreignTexts()
+{
+    Scene s;
+    s.label(2, "Name", {10, 10, 110, 26}, 50);
+    s.add(3, "Button", "Two\nlines", {40, 10, 90, 30}, 1);
+    const auto lines = s.problems();
+    CHECK(lines.size() == 1 && lines[0].message.find("Two\nlines") != std::string::npos);
+    Report r;
+    r.scales.resize(1);
+    r.scales[0].states.resize(1);
+    r.scales[0].states[0].verdict.problems = lines;
+    CHECK(textReport(r).find("is under Button \"Two lines\"\n") != std::string::npos);
+    r.scales[0].states[0].verdict.problems[0].text = "\x1B[2Jred\x7F";
+    CHECK(textReport(r).find("covered-text \" [2Jred \": ") != std::string::npos);
+    CHECK(jsonReport(r).find("Two\\u000alines") != std::string::npos);
+
+    // The name of a class can have 256 letters of three bytes each. No message ends in the middle of one.
+    std::string name;
+    for (int i = 0; i < 256; ++i)
+        name += "\xE7\xBA\xB8";
+    Scene longName;
+    longName.label(2, "Name", {10, 10, 110, 26}, 50);
+    longName.add(3, name.c_str(), "", {40, 10, 90, 30}, 1);
+    const auto found = longName.problems();
+    CHECK(found.size() == 1);
+    int open = 0;       // bytes that are still missing
+    bool good = true;
+    for (const char c : found.empty() ? std::string() : found[0].message) {
+        const auto u = static_cast<unsigned char>(c);
+        good &= ((u & 0xC0) == 0x80) == (open > 0);
+        open = open ? open - 1 : u >= 0xE0 ? 2 : 0;
+    }
+    CHECK(good && open == 0);
+}
+
 void limits()
 {
     const auto sticks = [](Rect r, int scale = 100) {
@@ -1658,6 +1719,8 @@ int main()
     windowLimits();
     notNoticed();
     limits();
+    steps();
+    foreignTexts();
     std::puts(failures ? "failed" : "all good");
     return failures ? 1 : 0;
 }

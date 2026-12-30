@@ -653,6 +653,66 @@ void olderControls(HWND window, LOGFONTW face)
     CHECK(!none.font && !none.asked && none.height == 20);
 }
 
+HWND g_client;
+
+LRESULT CALLBACK frameProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam) { return DefFrameProcW(w, g_client, message, wParam, lParam); }
+
+// What the pixels of the monitor measure. The scale has no part in it.
+struct Densities {
+    UINT value[4]{};
+    Densities()
+    {
+        const HMONITOR monitor = MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
+        GetDpiForMonitor(monitor, MDT_ANGULAR_DPI, &value[0], &value[1]);
+        GetDpiForMonitor(monitor, MDT_RAW_DPI, &value[2], &value[3]);
+    }
+};
+
+void otherQuestions(const Densities& before)
+{
+    const Densities now;
+    CHECK(!std::memcmp(&now, &before, sizeof now));
+
+    // The answer belongs to the window, whoever asks. No window has none.
+    const HINSTANCE m = GetModuleHandleW(nullptr);
+    const auto context = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
+    const HWND stretched = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 100, 100, nullptr, nullptr, m, nullptr);
+    SetThreadDpiAwarenessContext(context);
+    CHECK(GetDpiForWindow(stretched) == 96);
+    CHECK(GetDpiForWindow(nullptr) == 0 && GetDpiForWindow(reinterpret_cast<HWND>(static_cast<INT_PTR>(0x7FFF1234))) == 0);
+    const HWND sharp = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 100, 100, nullptr, nullptr, m, nullptr);
+    SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
+    CHECK(GetDpiForWindow(sharp) == g_fake && GetDpiForWindow(stretched) == 96);
+    SetThreadDpiAwarenessContext(context);
+    DestroyWindow(sharp);
+    DestroyWindow(stretched);
+
+    // A window inside another one gets its size from that one. With this style Windows adds WS_CHILD itself.
+    WNDCLASSW c{};
+    c.lpfnWndProc = frameProc;
+    c.hInstance = m;
+    c.lpszClassName = L"FakeTestsFrame";
+    RegisterClassW(&c);
+    c.lpfnWndProc = DefMDIChildProcW;
+    c.lpszClassName = L"FakeTestsInside";
+    RegisterClassW(&c);
+    const HWND frame = CreateWindowExW(0, L"FakeTestsFrame", L"", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, 0, 0, 500, 400, nullptr, nullptr, m, nullptr);
+    CLIENTCREATESTRUCT create{nullptr, 100};
+    g_client = CreateWindowExW(0, L"MDICLIENT", nullptr, WS_CHILD | WS_CLIPCHILDREN, 0, 0, 480, 360, frame, nullptr, m, &create);
+    const auto inside = [&](DWORD style) {
+        const HWND w = CreateWindowExW(WS_EX_MDICHILD, L"FakeTestsInside", L"", style, CW_USEDEFAULT, 0, CW_USEDEFAULT, 0, g_client, nullptr, m, nullptr);
+        RECT r{};
+        GetWindowRect(w, &r);
+        DestroyWindow(w);
+        return std::pair(r.right - r.left, r.bottom - r.top);
+    };
+    const auto named = inside(WS_CHILD | WS_OVERLAPPEDWINDOW), bare = inside(WS_OVERLAPPEDWINDOW);
+    if (named != bare)
+        std::printf("inside another window: %ldx%ld instead of %ldx%ld\n", bare.first, bare.second, named.first, named.second);
+    CHECK(named.first > 0 && named == bare);
+    DestroyWindow(frame);
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -676,6 +736,7 @@ int main(int argc, char** argv)
         SetThreadDpiAwarenessContext(context);
         return w;
     };
+    const Densities density;
     const Work room, unawareRoom = unawareWork();
     if (EqualRect(&room.screen, &room.room[0]))
         std::puts("this display has no taskbar");
@@ -712,6 +773,7 @@ int main(int argc, char** argv)
     const Answers after(window);
     CHECK(AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), own));
     CHECK(after.system == g_fake && after.window == g_fake && after.x == g_fake && after.y == g_fake);
+    otherQuestions(density);
     CHECK(after.caps[0] == static_cast<int>(g_fake) && after.caps[1] == static_cast<int>(g_fake));
     CHECK(after.paper[0] == before.paper[0] && after.paper[1] == before.paper[1]);
     CHECK(after.pixels == before.pixels && after.screen[0] == before.screen[0] && after.screen[1] == before.screen[1]);
@@ -740,7 +802,9 @@ int main(int argc, char** argv)
     RECT area{-1, -1, -1, -1};
     CHECK(SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0) && area.right > 0);
 
-    const Answers other = unaware();
+    Answers other = unaware();
+    CHECK(other.window == g_fake);
+    other.window = stretched.window;    // the answer belongs to the window, not to the thread
     CHECK(!std::memcmp(&other, &stretched, sizeof other));
 
     workArea(room);

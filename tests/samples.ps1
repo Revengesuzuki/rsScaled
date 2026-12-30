@@ -51,6 +51,7 @@ if ($Mode -eq 'fake') {
         @('sample-clean32', 'error', 2, 'the window "Printer error" is there only while rsScaled looks at the program'),
         @('sample-clean32', 'cross', 2, $cross),
         @('sample-clean', 'late', 0, ''),
+        @('sample-planted', 'mirrored', 1, 'covered-text "Printing region"'),
         @('sample-clean', 'less', 2, 'the window "More settings" is there only without rsScaled'),
         @('forms-unaware', '', 2, 'Backup settings: the program is not DPI aware'),
         @('sample-clean', 'end', 2, 'the program ended by itself with code 7. Without rsScaled it opens a window'))
