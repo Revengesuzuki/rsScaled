@@ -986,11 +986,11 @@ BOOL WINAPI watchDrawStateW(HDC dc, HBRUSH brush, DRAWSTATEPROC draw, LPARAM dat
     }
     const DrawingState before = t_state;
     if (const HWND window = WindowFromDC(dc)) {
-        POINT at{x, y}, origin{};
-        LPtoDP(dc, &at, 1);
+        const RECT at = pixelsOf(dc, {x, y, x + cx, y + cy});
+        POINT origin{};
         GetDCOrgEx(dc, &origin);
         const POINT client = cornerOf(window);
-        t_state = {window, {origin.x + at.x - client.x, origin.y + at.y - client.y}};
+        t_state = {window, {origin.x + at.left - client.x, origin.y + at.top - client.y}};
     }
     const BOOL done = realDrawStateW(dc, brush, draw, data, size, x, y, cx, cy, flags);
     t_state = before;
