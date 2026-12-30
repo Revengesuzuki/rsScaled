@@ -58,7 +58,8 @@ report calls a fake scale. This does not reach everything:
   window can be up to 27 px higher than it would really be at 150%, and a scroll bar leaves 9 px more beside it. So something
   that just reaches the edge may be missed. On a display at 150% one of my sample windows was 38 px too wide.
 - The text of menus is not checked for that reason.
-- A maximized window at a fake 125% is 12 px higher than it would really be.
+- A maximized window at a fake 125% is 12 px higher than it would really be. In a program that sets a least size for its window
+  it can be too high at every fake scale, by 24 px at 150%.
 - In a program without visual styles the boxes of check boxes keep their size too. With visual styles they can have another
   size than at the real scale, because Windows has not loaded its pictures for a scale that the display does not have. At a
   fake 125% a box had 13 px instead of 16.
@@ -132,6 +133,7 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
 - Programs that start themselves a second time and end. The report only says that they ended, with and without rsScaled.
 - Text in lists and trees, and the width of text in edit fields. They scroll, so text that is cut there is normal.
 - A picture that runs into the text of the same button.
+- Text drawn with GDI+ in a window that runs from right to left. It is checked, but I have not tested whether its place is right.
 - Text that a window or a group box writes itself, when one of its own controls lies on it at 100% too, or when the
   window scrolls at 100% too. Many programs do that on purpose.
 - Text that is scrolled out of a panel. The report lists it as not checked.

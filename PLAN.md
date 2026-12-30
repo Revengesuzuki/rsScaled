@@ -186,6 +186,7 @@ Known gaps:
 | 20 January | Read all of the code, change it on purpose, tests for what nobody noticed | Done on 26 December |
 | 20 January | Tests for the two parts of the probe, a shorter test on Windows | Done on 27 December |
 | 20 January | Sizes of all common controls at a fake scale, 32-bit programs, the default font of Windows Forms | Done on 27 December |
+| 20 January | Read all of the code once more, tests for what starts the program | Done on 31 December, only in Wine |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -1128,10 +1129,10 @@ changes to the new parts of the probe, 18 stay unnoticed in Wine.
 
 ## Reading the code once more
 
-Written on 31 December 2026. Nothing under "Next" can be done in Wine or on Linux: 1 needs a decision, 2 is not worth it, and
-3 and 4 depend on what Windows does. So I read all of `src` again, compared the README with the program, and added nothing.
+Written on 31 December 2026. Nothing under "Next" could be done in Wine or on Linux: one point needs another
+repository, one is not worth it, and two depend on what Windows does. So I read all of `src` again, compared the README with the program, and added nothing.
 
-The reading gave 14 mistakes. For 12 of them a test or a run failed before the correction:
+The reading gave 14 mistakes. For each of them a test or a run failed before the correction:
 
 1. A DC that counts from the right (`LAYOUT_RTL`) gave rectangles with the left side on the right, which the rules take for empty.
    The texts counted as checked. The letters of a text are not turned around in such a window, so their places are only used when
@@ -1148,8 +1149,9 @@ The reading gave 14 mistakes. For 12 of them a test or a run failed before the c
 10. Line breaks and control characters of a program in the messages of the text report.
 11. A message was cut off after 511 bytes, also in the middle of a letter.
 12. No word about pictures that could not be written.
-13. "There is no element with this name" was also the answer when the search took more than 10 seconds. Not tested.
-14. The reason why a program could not be put into a job was asked for too late. Not tested.
+13. "There is no element with this name" was also the answer when the search took more than 10 seconds.
+14. The reason why a program could not be put into a job was asked for too late. `program_tests.cpp` has
+    tests for these two. It makes the search slow and has Windows refuse the job.
 
 The README had one mistake: at a fake scale the size of WPF, Qt and similar windows is not checked either. The commands, the
 warnings, the exit codes and the names of the pictures in it are those of the program.
@@ -1160,22 +1162,34 @@ space on both sides, the advances of bytes with a multi-byte code page, and the 
 All of this ran only in Wine. On Windows these are still open: the new parts of `draw_tests.cpp` and `fake_tests.cpp`, above all
 where the DC of a mirrored window begins and which side of its region is painted again, and the sizes from the section before.
 
+I read the parts about windows from right to left and about the sizes of windows a second time on the same day. That gave one
+more mistake and three limits:
+
+- A program that draws its own scroll bar pushes the one of the list out of sight. When that one is on the left, the list was
+  reported as sticking out. The test failed before.
+- A window that answers `WM_GETMINMAXINFO` itself, without the default window procedure, gets the real work area when it is
+  maximized. Many programs do this to set a least size. It is in the README now.
+- In a mirrored window, Wine gives the places of the items of a menu bar as if it were not mirrored, and the rule for menu bars
+  fits that. If Windows gives the true places, the texts in such a bar are reported as before version 0.9.8.
+- GDI+ text in a mirrored window is not tested. Wine draws it at another height than in a normal window.
+
 ## Next
 
-1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use the
-   action after a change in the settings, and that is for the owner to decide.
-2. Decision 34 gave no report in four samples. The one problem of its kind in them needed decision 42. Another list is not
+1. The test on Windows for version 0.9.8. Actions are turned off in this repository, so it has not run.
+2. Try the action from another repository. Not tried yet. This repository is public since 31 December 2026, so no setting stands
+   in the way any more.
+3. Decision 34 gave no report in four samples. The one problem of its kind in them needed decision 42. Another list is not
    worth the runs for this. The list of the ninth sample has 72 repositories that were not asked for.
-3. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does
+4. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does
    not have. Nothing in the program can change that, see below. A table with the real sizes would have to be kept for every
    version of Windows.
-4. A maximized window at a fake 125% is 12 px too high. Windows does not take the smaller size there.
+5. A maximized window at a fake 125% is 12 px too high. Windows does not take the smaller size there.
 
 ## Limits to state in the README
 
 Programs that draw their own interface without UI Automation, programs that need administrator rights, scales above what the runner's screen allows, macOS and Linux.
 
-## Before the repository is made public
+## The repository is public
 
-Delete the workflow runs of `experiment` and `field`, because their logs name other projects. Decide whether
-`field.yml` stays.
+Since 31 December 2026. Actions are turned off in the settings. Before they are turned on again, somebody has to decide what
+happens to the old runs.

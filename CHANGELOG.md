@@ -1,6 +1,8 @@
 # Changes
 
-## 0.9.8, 31 December 2026
+## 0.9.8, not released yet
+
+Tested in Wine and on Linux. The test on Windows has not run for it.
 
 - A window for which the program names no size was too high at a fake scale, by 18 px at 150%, because Windows made it for
   the taskbar of the display. A maximized window was too high too, by 24 px. So text at the lower edge that is cut off at
@@ -18,6 +20,8 @@
 - At a fake scale a document window inside the main window of a program could open as large as three quarters of the screen.
   Programs also got a wrong scale for windows that are not DPI aware, for windows that do not exist, and when they asked how fine
   the pixels of the monitor are.
+- A list whose own scroll bar is on the left and pushed out of sight, because the program draws another one, was reported as sticking
+  out of its container.
 - The report says when it could not write the pictures. A line break in the name of a control no longer breaks a line of the
   report, and a very long class name no longer makes the JSON file invalid.
 
