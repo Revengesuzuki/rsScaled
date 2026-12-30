@@ -135,12 +135,14 @@ bool onlyReal(const Window& top)
 
 std::string format(const char* f, ...)
 {
-    char buffer[512];
-    va_list args;
+    va_list args, again;
     va_start(args, f);
-    std::vsnprintf(buffer, sizeof buffer, f, args);
+    va_copy(again, args);
+    std::string out(std::max(std::vsnprintf(nullptr, 0, f, args), 0), '\0');
+    std::vsnprintf(out.data(), out.size() + 1, f, again);
+    va_end(again);
     va_end(args);
-    return buffer;
+    return out;
 }
 
 class Finder {
@@ -635,6 +637,13 @@ Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled)
             v.before.push_back(std::move(f));   // the other rules see intended layouts at 100% too
     }
     return v;
+}
+
+void Known::drop(Verdict& v)
+{
+    std::erase_if(v.problems, [&](const Finding& f) { return !problems_.insert(f.key).second; });
+    for (auto* list : {&v.before, &v.notes})
+        std::erase_if(*list, [&](const Finding& f) { return problems_.contains(f.key) || !others_.insert(f.key).second; });
 }
 
 Coverage coverage(const Snapshot& s, const std::vector<Finding>& found)

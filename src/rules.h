@@ -3,6 +3,7 @@
 
 #include "snapshot.h"
 
+#include <set>
 #include <string>
 #include <vector>
 
@@ -50,6 +51,16 @@ struct Verdict {
 };
 
 Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled);
+
+// A window that stays open is looked at again after every step, and its findings are not repeated then. What is there at
+// 100% too in one step and only at the higher scale in a later one is a problem from then on.
+class Known {
+public:
+    void drop(Verdict& v);
+
+private:
+    std::set<std::string> problems_, others_;
+};
 
 // How much of a snapshot the text rules could look at.
 struct Coverage {

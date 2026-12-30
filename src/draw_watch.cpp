@@ -67,6 +67,49 @@ struct Inside {
     ~Inside() { --t_inside; }
 };
 
+// The DC of a window for Arabic or Hebrew counts from the right. Letters are not turned around.
+bool mirrored(HDC dc)
+{
+    const DWORD layout = GetLayout(dc);
+    return layout != GDI_ERROR && layout & LAYOUT_RTL;
+}
+
+// Some programs let y grow upwards. For them everything here is worked out with the other sign.
+bool goesUp(HDC dc)
+{
+    POINT p[] = {{0, 0}, {0, 1000}};
+    LPtoDP(dc, p, 2);
+    return p[1].y < p[0].y;
+}
+
+void turn(RECT& r)
+{
+    r.top = -r.top;
+    r.bottom = -r.bottom;
+}
+
+RECT pixelsOf(HDC dc, RECT r)
+{
+    LPtoDP(dc, reinterpret_cast<POINT*>(&r), 2);
+    if (r.left > r.right) {
+        std::swap(r.left, r.right);
+        if (mirrored(dc))
+            OffsetRect(&r, 1, 0);       // the first pixel of the one side is the last of the other
+    }
+    return r;
+}
+
+// The upper left corner of the client area on the screen, also when the window counts from the right
+POINT cornerOf(HWND window)
+{
+    RECT client{};
+    GetClientRect(window, &client);
+    MapWindowPoints(window, nullptr, reinterpret_cast<POINT*>(&client), 2);
+    return {client.left, client.top};
+}
+
+bool readsFromRight(wchar_t c) { return (c >= 0x590 && c < 0x900) || (c >= 0xFB1D && c < 0xFE00) || (c >= 0xFE70 && c < 0xFEFF); }
+
 // Where the text would be if nothing cut it, following the alignment flags of the call.
 RECT inkOf(const RECT& room, SIZE need, UINT flags)
 {
@@ -100,10 +143,13 @@ void shrinkToLetters(HDC dc, const std::wstring& text, const TEXTMETRICW& metric
     // where the others end.
     if (ink.bottom - ink.top < metrics.tmHeight * 3 / 2) {
         GLYPHMETRICS left{}, right{};
-        if (GetGlyphOutlineW(dc, text[0], GGO_METRICS, &left, 0, nullptr, &same) != GDI_ERROR
-            && GetGlyphOutlineW(dc, text[last], GGO_METRICS, &right, 0, nullptr, &same) != GDI_ERROR) {
-            const LONG before = std::max(0L, left.gmptGlyphOrigin.x);
-            const LONG after = std::max(0L, right.gmCellIncX - right.gmptGlyphOrigin.x - static_cast<LONG>(right.gmBlackBoxX));
+        const bool turned = readsFromRight(text[0]);
+        if (GetGlyphOutlineW(dc, text[turned ? last : 0], GGO_METRICS, &left, 0, nullptr, &same) != GDI_ERROR
+            && GetGlyphOutlineW(dc, text[turned ? 0 : last], GGO_METRICS, &right, 0, nullptr, &same) != GDI_ERROR) {
+            LONG before = std::max(0L, left.gmptGlyphOrigin.x);
+            LONG after = std::max(0L, right.gmCellIncX - right.gmptGlyphOrigin.x - static_cast<LONG>(right.gmBlackBoxX));
+            if (mirrored(dc))
+                std::swap(before, after);
             if (ink.left + before < ink.right - after) {
                 ink.left += before;
                 ink.right -= after;
@@ -175,11 +221,15 @@ std::wstring withoutMarks(const std::wstring& text, UINT flags)
 }
 
 // A box around each letter of one line that starts at this point. Nothing when the places of the letters are not
-// certain: scripts that join letters or turn them around, bitmap fonts, tabs, or a width that does not add up.
+// certain: scripts that join letters or turn them around, bitmap fonts, tabs, or a width that does not add up. In a window
+// that counts from the right, a number or a sign at the end of a text may change sides.
 std::vector<RECT> lettersOf(HDC dc, const std::wstring& line, POINT at, LONG width, const TEXTMETRICW& metrics, const INT* advance = nullptr)
 {
     const int n = static_cast<int>(line.size());
     if (n == 0 || n > 400 || std::any_of(line.begin(), line.end(), [](wchar_t c) { return c < L' ' || (c >= 0x590 && c < 0x2000) || c > 0x2BFF; }))
+        return {};
+    const bool fromRight = mirrored(dc);
+    if (fromRight && (!IsCharAlphaW(line.front()) || !IsCharAlphaNumericW(line.back())))
         return {};
     std::vector<INT> ends(line.size());
     SIZE size{};
@@ -198,7 +248,10 @@ std::vector<RECT> lettersOf(HDC dc, const std::wstring& line, POINT at, LONG wid
         if (GetGlyphOutlineW(dc, line[i], GGO_METRICS, &glyph, 0, nullptr, &same) == GDI_ERROR)
             return {};
         const LONG x = at.x + (i ? ends[i - 1] : 0) + glyph.gmptGlyphOrigin.x, y = at.y + metrics.tmAscent - glyph.gmptGlyphOrigin.y;
-        letters.push_back({x, y, x + static_cast<LONG>(glyph.gmBlackBoxX), y + static_cast<LONG>(glyph.gmBlackBoxY)});
+        RECT box{x, y, x + static_cast<LONG>(glyph.gmBlackBoxX), y + static_cast<LONG>(glyph.gmBlackBoxY)};
+        if (fromRight)
+            box = {2 * at.x + width - box.right, box.top, 2 * at.x + width - box.left, box.bottom};
+        letters.push_back(box);
     }
     return letters;
 }
@@ -232,7 +285,7 @@ std::vector<RECT> linesOf(HDC dc, const std::wstring& text, const RECT& room, UI
         std::wstring part = text.substr(0, n);
         part.resize(n + 8);
         RECT r{0, 0, room.right - room.left, 0};
-        return realDrawTextExW(dc, part.data(), static_cast<int>(n), &r, flags, &params) ? (r.bottom + step / 2) / step - 1 : 0;
+        return realDrawTextExW(dc, part.data(), static_cast<int>(n), &r, flags, &params) ? (std::abs(r.bottom) + step / 2) / step - 1 : 0;
     };
     struct Start {
         std::size_t at;
@@ -322,20 +375,14 @@ bool inMenuBar(HWND window, const RECT& room, RECT& item)
     return false;
 }
 
-// Turns the coordinates of the call into client coordinates, and says whether that was possible.
-void place(HDC dc, DrawnText& d)
+// Turns pixels of the DC into client coordinates, and says whether that was possible. The room is the one of the call.
+void place(HDC dc, DrawnText& d, const RECT& room)
 {
     if (WindowFromDC(dc)) {
-        POINT origin{}, client{};
+        POINT origin{};
         GetDCOrgEx(dc, &origin);
-        ClientToScreen(d.window, &client);
-        const auto move = [&](RECT& r) {
-            LPtoDP(dc, reinterpret_cast<POINT*>(&r), 2);
-            OffsetRect(&r, origin.x - client.x, origin.y - client.y);
-        };
-        move(d.room);
-        move(d.ink);
-        std::for_each(d.boxes.begin(), d.boxes.end(), move);
+        const POINT client = cornerOf(d.window);
+        moveText(d, origin.x - client.x, origin.y - client.y);
         d.placed = true;
         return;
     }
@@ -345,7 +392,7 @@ void place(HDC dc, DrawnText& d)
         return;
     }
     RECT item{};
-    if (inMenuBar(d.window, d.room, item)) {
+    if (inMenuBar(d.window, room, item)) {
         moveText(d, item.left - d.room.left, item.top - d.room.top);
         d.placed = true;
         return;
@@ -401,15 +448,21 @@ void keep(DrawnText&& d)
 // The text goes to its window, or stays with the bitmap until that is copied to one.
 void settle(HDC dc, DrawnText&& d)
 {
-    if (d.window) {
-        place(dc, d);
-        keep(std::move(d));
-        return;
-    }
-    const auto pixels = [&](RECT& r) { LPtoDP(dc, reinterpret_cast<POINT*>(&r), 2); };
+    const bool up = goesUp(dc);
+    const RECT room = d.room;
+    const auto pixels = [&](RECT& r) {
+        if (up)
+            turn(r);
+        r = pixelsOf(dc, r);
+    };
     pixels(d.room);
     pixels(d.ink);
     std::for_each(d.boxes.begin(), d.boxes.end(), pixels);
+    if (d.window) {
+        place(dc, d, room);
+        keep(std::move(d));
+        return;
+    }
     const HGDIOBJ bitmap = GetCurrentObject(dc, OBJ_BITMAP);
     AcquireSRWLockExclusive(&g_lock);
     auto canvas = std::find_if(g_canvases.begin(), g_canvases.end(), [&](const Canvas& c) { return c.bitmap == bitmap; });
@@ -432,12 +485,11 @@ void copied(HDC to, int x, int y, int width, int height, HDC from, int fromX, in
     if (!window || GetObjectType(from) != OBJ_MEMDC)
         return;
     const HGDIOBJ bitmap = GetCurrentObject(from, OBJ_BITMAP);
-    RECT target{x, y, x + width, y + height};
-    POINT source{fromX, fromY}, origin{}, client{};
-    LPtoDP(to, reinterpret_cast<POINT*>(&target), 2);
-    LPtoDP(from, &source, 1);
+    RECT target = pixelsOf(to, {x, y, x + width, y + height});
+    const RECT source = pixelsOf(from, {fromX, fromY, fromX + width, fromY + height});
+    POINT origin{};
     GetDCOrgEx(to, &origin);
-    ClientToScreen(window, &client);
+    const POINT client = cornerOf(window);
     OffsetRect(&target, origin.x - client.x, origin.y - client.y);
 
     AcquireSRWLockExclusive(&g_lock);
@@ -447,7 +499,7 @@ void copied(HDC to, int x, int y, int width, int height, HDC from, int fromX, in
         canvas->copied = true;
         std::vector<DrawnText> texts;
         for (DrawnText d : canvas->texts) {
-            moveText(d, target.left - source.x, target.top - source.y);
+            moveText(d, target.left - source.left, target.top - source.top);
             RECT both{};
             if (!IntersectRect(&both, &d.ink, &target))
                 continue;
@@ -484,15 +536,18 @@ void forgetBelow(const Painting& p)
         MapWindowPoints(w, p.window, reinterpret_cast<POINT*>(&around), 2);
         IntersectRect(&visible, &visible, &around);
     }
+    const bool fromRight = GetWindowLongW(p.window, GWL_EXSTYLE) & WS_EX_LAYOUTRTL;
     AcquireSRWLockExclusive(&g_lock);
     std::erase_if(g_drawn, [&](const DrawnText& x) {
         if (x.window != p.window || x.order > p.since || x.text.empty())
             return false;
         // Nothing of it is in the window when that was larger before.
         RECT r = x.ink;
+        if (fromRight)      // and so does the region
+            r = {client.right - r.right, r.top, client.right - r.left, r.bottom};
         if (!x.placed)
             r = visible;
-        else if (!IntersectRect(&r, &x.ink, &client))
+        else if (!IntersectRect(&r, &r, &client))
             return true;
         else
             IntersectRect(&r, &r, &visible);
@@ -520,23 +575,26 @@ void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const 
     constexpr UINT leaveOut = DT_END_ELLIPSIS | DT_WORD_ELLIPSIS | DT_PATH_ELLIPSIS | DT_MODIFYSTRING | DT_CENTER | DT_RIGHT | DT_VCENTER | DT_BOTTOM;
     std::wstring buffer = text;
     buffer.resize(text.size() + 8);
-    RECT size = *room;
+    RECT size = *room, asked = *room;
+    if (goesUp(dc))
+        turn(asked);
     if (!realDrawTextExW(dc, buffer.data(), static_cast<int>(text.size()), &size, (flags & ~leaveOut) | DT_CALCRECT, &p))
         return;
 
     TEXTMETRICW metrics{};
     GetTextMetricsW(dc, &metrics);
-    DrawnText d{window, *room, inkOf(*room, {size.right - size.left, size.bottom - size.top}, flags), flags, false, text};
+    const LONG high = std::abs(size.bottom - size.top);
+    DrawnText d{window, asked, inkOf(asked, {size.right - size.left, high}, flags), flags, false, text};
     const Margins margins = marginsOf(dc, p);
     bool complete = true;
     d.ink.left += margins.left;
     d.ink.right -= margins.right;
-    if (size.bottom - size.top < metrics.tmHeight * 3 / 2) {
+    if (high < metrics.tmHeight * 3 / 2) {
         d.flags |= DT_SINGLELINE;   // also when the call would have allowed more
         d.boxes = lettersOf(dc, withoutMarks(text, flags), {d.ink.left, d.ink.top}, d.ink.right - d.ink.left, metrics);
     } else if (text.size() < 1000) {
         t_midWord = false;
-        d.boxes = linesOf(dc, text, *room, (flags & ~leaveOut) | DT_CALCRECT, flags, p, margins, metrics, complete);
+        d.boxes = linesOf(dc, text, asked, (flags & ~leaveOut) | DT_CALCRECT, flags, p, margins, metrics, complete);
         if (t_midWord)
             d.flags |= 0x20000000;      // no meaning in Windows, tells in a kept snapshot that a line starts inside a word
     }
@@ -547,8 +605,8 @@ void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const 
     if (flags & DT_EDITCONTROL && !(d.flags & (DT_SINGLELINE | DT_NOCLIP)) && !d.boxes.empty()) {
         const LONG lowest = std::max_element(d.boxes.begin(), d.boxes.end(), [](const RECT& a, const RECT& b) { return a.bottom < b.bottom; })->bottom;
         const LONG step = metrics.tmHeight + (flags & DT_EXTERNALLEADING ? metrics.tmExternalLeading : 0);
-        const LONG end = room->top + (lowest - room->top - 1) / step * step + metrics.tmHeight;
-        if (end > room->bottom)
+        const LONG end = asked.top + (lowest - asked.top - 1) / step * step + metrics.tmHeight;
+        if (end > asked.bottom)
             d.ink.bottom = std::max(d.ink.bottom, end);
     }
     settle(dc, std::move(d));
@@ -576,6 +634,9 @@ void noteLine(HDC dc, int x, int y, UINT options, const RECT* clip, const std::w
     POINT at{x, y};
     if (align & TA_UPDATECP)
         GetCurrentPositionEx(dc, &at);
+    const bool up = goesUp(dc);
+    if (up)
+        at.y = -at.y;
     if ((align & TA_CENTER) == TA_CENTER)
         at.x -= size.cx / 2;
     else if (align & TA_RIGHT)
@@ -589,7 +650,10 @@ void noteLine(HDC dc, int x, int y, UINT options, const RECT* clip, const std::w
     shrinkToLetters(dc, text, metrics, ink);
     shrinkToBoxes(ink, letters);
     const bool clipped = clip && (options & ETO_CLIPPED);
-    DrawnText d{window, clipped ? *clip : ink, ink, static_cast<UINT>(clipped ? DT_SINGLELINE : DT_SINGLELINE | DT_NOCLIP), false,
+    RECT room = clipped ? *clip : ink;
+    if (clipped && up)
+        turn(room);
+    DrawnText d{window, room, ink, static_cast<UINT>(clipped ? DT_SINGLELINE : DT_SINGLELINE | DT_NOCLIP), false,
         caption.empty() ? text : caption, letters};
     settle(dc, std::move(d));
 }
@@ -823,16 +887,26 @@ BOOL WINAPI watchEndPaint(HWND window, const PAINTSTRUCT* p)
     return realEndPaint(window, p);
 }
 
+// Here the width of a tab is a part of the flags, in place of four others. DrawTextEx takes it separately.
+void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags)
+{
+    const DRAWTEXTPARAMS tabs{sizeof tabs, static_cast<int>(flags >> 8 & 0xFF), 0, 0, 0};
+    if (flags & DT_TABSTOP)
+        note(dc, text, room, flags & ~0xFF00u, &tabs);
+    else
+        note(dc, text, room, flags, nullptr);
+}
+
 int WINAPI watchDrawTextW(HDC dc, LPCWSTR s, int n, LPRECT r, UINT f)
 {
-    note(dc, wide(s, n), r, f, nullptr);
+    note(dc, wide(s, n), r, f);
     const Inside inside;
     return realDrawTextW(dc, s, n, r, f);
 }
 
 int WINAPI watchDrawTextA(HDC dc, LPCSTR s, int n, LPRECT r, UINT f)
 {
-    note(dc, wide(s, n), r, f, nullptr);
+    note(dc, wide(s, n), r, f);
     const Inside inside;
     return realDrawTextA(dc, s, n, r, f);
 }
@@ -861,9 +935,11 @@ BOOL WINAPI watchExtTextOutW(HDC dc, int x, int y, UINT options, const RECT* r, 
 
 BOOL WINAPI watchExtTextOutA(HDC dc, int x, int y, UINT options, const RECT* r, LPCSTR s, UINT n, const INT* dx)
 {
-    // With a multi-byte code page the advances belong to bytes, so they are left out.
-    if (!(options & ETO_GLYPH_INDEX) && n)
-        noteLine(dc, x, y, options, r, wide(s, static_cast<int>(n)), nullptr);
+    // The advances belong to bytes, so they are left out when some letters have more than one.
+    if (!(options & ETO_GLYPH_INDEX) && n) {
+        const std::wstring text = wide(s, static_cast<int>(n));
+        noteLine(dc, x, y, options, r, text, text.size() == n ? dx : nullptr);
+    }
     const Inside inside;
     return realExtTextOutA(dc, x, y, options, r, s, n, dx);
 }
@@ -913,8 +989,8 @@ BOOL WINAPI watchDrawStateW(HDC dc, HBRUSH brush, DRAWSTATEPROC draw, LPARAM dat
         POINT at{x, y}, origin{};
         LPtoDP(dc, &at, 1);
         GetDCOrgEx(dc, &origin);
-        t_state = {window, {origin.x + at.x, origin.y + at.y}};
-        ScreenToClient(window, &t_state.origin);
+        const POINT client = cornerOf(window);
+        t_state = {window, {origin.x + at.x - client.x, origin.y + at.y - client.y}};
     }
     const BOOL done = realDrawStateW(dc, brush, draw, data, size, x, y, cx, cy, flags);
     t_state = before;

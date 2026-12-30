@@ -134,8 +134,9 @@ std::string Program::create(const std::string& program, const std::vector<std::s
     thread_ = own(info.hThread);
     id_ = info.dwProcessId;
     if (!AssignProcessToJobObject(job_.get(), process_.get())) {
+        const DWORD error = GetLastError();
         TerminateProcess(process_.get(), 0);
-        return "the program could not be put into a job: " + systemError(GetLastError());
+        return "the program could not be put into a job: " + systemError(error);
     }
     threadId = info.dwThreadId;
     return {};

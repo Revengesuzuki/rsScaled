@@ -64,12 +64,23 @@ bool aware()
 
 UINT WINAPI fakeGetDpiForSystem() { return aware() ? g_dpi : realGetDpiForSystem(); }
 
-UINT WINAPI fakeGetDpiForWindow(HWND window) { return aware() ? g_dpi : realGetDpiForWindow(window); }
+// The answer belongs to the window, whoever asks. It is 0 when there is no such window.
+UINT WINAPI fakeGetDpiForWindow(HWND window)
+{
+    const UINT real = realGetDpiForWindow(window);
+    DWORD process = 0;
+    GetWindowThreadProcessId(window, &process);
+    const bool follows = process == GetCurrentProcessId()
+        ? GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(window)) != DPI_AWARENESS_UNAWARE : aware();
+    return real && follows ? g_dpi : real;
+}
+
+constexpr int effectiveDpi = 0;     // MDT_EFFECTIVE_DPI. The others tell how fine the pixels are, whatever the scale is.
 
 HRESULT WINAPI fakeGetDpiForMonitor(HMONITOR monitor, int type, UINT* x, UINT* y)
 {
     const HRESULT result = realGetDpiForMonitor(monitor, type, x, y);
-    if (SUCCEEDED(result) && aware())
+    if (SUCCEEDED(result) && type == effectiveDpi && aware())
         *x = *y = g_dpi;
     return result;
 }
@@ -424,12 +435,13 @@ void scaleControlFont(HWND window)
 
 // A main window for which the program names no size gets three quarters of the work area from Windows. Below, room is
 // left for a minimized window first. The place that the program names does not count then.
-// With more than one monitor, only Windows knows on which of them it will be.
-void defaultSize(DWORD style, int& x, int& y, int& width, int& height)
+// With more than one monitor, only Windows knows on which of them it will be. A window inside the main window of a program
+// may come without WS_CHILD, and gets its size from that one.
+void defaultSize(DWORD ex, DWORD style, int& x, int& y, int& width, int& height)
 {
     RECT work{};
     STARTUPINFOW start{};
-    if (width != CW_USEDEFAULT || style & (WS_CHILD | WS_POPUP) || !aware() || realGetSystemMetrics(SM_CMONITORS) != 1 || !workArea(primaryMonitor(), work))
+    if (width != CW_USEDEFAULT || style & (WS_CHILD | WS_POPUP) || ex & WS_EX_MDICHILD || !aware() || realGetSystemMetrics(SM_CMONITORS) != 1 || !workArea(primaryMonitor(), work))
         return;
     GetStartupInfoW(&start);
     if (start.dwFlags & STARTF_USESIZE)
@@ -500,7 +512,7 @@ LRESULT WINAPI fakeDefFrameProcA(HWND window, HWND client, UINT message, WPARAM 
 
 HWND WINAPI fakeCreateWindowExW(DWORD ex, LPCWSTR cls, LPCWSTR text, DWORD style, int x, int y, int w, int h, HWND parent, HMENU menu, HINSTANCE m, LPVOID p)
 {
-    defaultSize(style, x, y, w, h);
+    defaultSize(ex, style, x, y, w, h);
     const HWND window = realCreateWindowExW(ex, cls, text, style, x, y, w, h, parent, menu, m, p);
     scaleControlFont(window);
     return window;
@@ -508,7 +520,7 @@ HWND WINAPI fakeCreateWindowExW(DWORD ex, LPCWSTR cls, LPCWSTR text, DWORD style
 
 HWND WINAPI fakeCreateWindowExA(DWORD ex, LPCSTR cls, LPCSTR text, DWORD style, int x, int y, int w, int h, HWND parent, HMENU menu, HINSTANCE m, LPVOID p)
 {
-    defaultSize(style, x, y, w, h);
+    defaultSize(ex, style, x, y, w, h);
     const HWND window = realCreateWindowExA(ex, cls, text, style, x, y, w, h, parent, menu, m, p);
     scaleControlFont(window);
     return window;
