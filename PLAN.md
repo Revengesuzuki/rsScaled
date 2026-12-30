@@ -1136,6 +1136,7 @@ The reading gave 14 mistakes. For 12 of them a test or a run failed before the c
 1. A DC that counts from the right (`LAYOUT_RTL`) gave rectangles with the left side on the right, which the rules take for empty.
    The texts counted as checked. The letters of a text are not turned around in such a window, so their places are only used when
    the text begins with a letter and ends with a letter or a number. `sample-planted.exe mirrored` is a test for this.
+   `DrawState` lends the callback a bitmap for a disabled text, and that lies at the other end too.
 2. The same with the top and the bottom when y points upwards.
 3. `DrawText` with `DT_TABSTOP` has the width of the tabs in the bits of four other flags. A width of 4 looked like `DT_CALCRECT`.
 4. `ExtTextOutA` with its own advances.
@@ -1152,6 +1153,9 @@ The reading gave 14 mistakes. For 12 of them a test or a run failed before the c
 
 The README had one mistake: at a fake scale the size of WPF, Qt and similar windows is not checked either. The commands, the
 warnings, the exit codes and the names of the pictures in it are those of the program.
+
+Of 20 changes on purpose to the new lines, 3 stay unnoticed in Wine: the ends of a Hebrew text, whose letters have about the same
+space on both sides, the advances of bytes with a multi-byte code page, and the scale of a window of another program.
 
 All of this ran only in Wine. On Windows these are still open: the new parts of `draw_tests.cpp` and `fake_tests.cpp`, above all
 where the DC of a mirrored window begins and which side of its region is painted again, and the sizes from the section before.
