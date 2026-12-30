@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cmake -S . -B build && cmake --build build -j 4 && ctest --test-dir build --output-on-failure
-  # Started by hand, because Windows minutes are scarce while the repository is private.
+  # Started by hand, because it takes about half an hour.
   windows:
     if: github.event_name == 'workflow_dispatch' && inputs.windows
     runs-on: windows-latest
