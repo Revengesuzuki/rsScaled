@@ -1126,6 +1126,36 @@ label in a panel that sticks out of a page, a label that is lost beside a button
 stretched window. They have tests now. Of the 30 that are left, most change nothing, like `return 0` for `return false`. Of 117
 changes to the new parts of the probe, 18 stay unnoticed in Wine.
 
+## Reading the code once more
+
+Written on 31 December 2026. Nothing under "Next" can be done in Wine or on Linux: 1 needs a decision, 2 is not worth it, and
+3 and 4 depend on what Windows does. So I read all of `src` again, compared the README with the program, and added nothing.
+
+The reading gave 14 mistakes. For 12 of them a test or a run failed before the correction:
+
+1. A DC that counts from the right (`LAYOUT_RTL`) gave rectangles with the left side on the right, which the rules take for empty.
+   The texts counted as checked. The letters of a text are not turned around in such a window, so their places are only used when
+   the text begins with a letter and ends with a letter or a number. `sample-planted.exe mirrored` is a test for this.
+2. The same with the top and the bottom when y points upwards.
+3. `DrawText` with `DT_TABSTOP` has the width of the tabs in the bits of four other flags. A width of 4 looked like `DT_CALCRECT`.
+4. `ExtTextOutA` with its own advances.
+5. A buffer as large as the window with a moved origin.
+6. `GetDpiForWindow` goes by the window and not by the thread, and gives 0 for no window.
+7. `GetDpiForMonitor` gives the scale only for `MDT_EFFECTIVE_DPI`.
+8. `CW_USEDEFAULT` with `WS_EX_MDICHILD` and without `WS_CHILD`. This came with the sizes of windows above.
+9. A finding that was there at 100% too in one step hid the same finding as a problem in a later step.
+10. Line breaks and control characters of a program in the messages of the text report.
+11. A message was cut off after 511 bytes, also in the middle of a letter.
+12. No word about pictures that could not be written.
+13. "There is no element with this name" was also the answer when the search took more than 10 seconds. Not tested.
+14. The reason why a program could not be put into a job was asked for too late. Not tested.
+
+The README had one mistake: at a fake scale the size of WPF, Qt and similar windows is not checked either. The commands, the
+warnings, the exit codes and the names of the pictures in it are those of the program.
+
+All of this ran only in Wine. On Windows these are still open: the new parts of `draw_tests.cpp` and `fake_tests.cpp`, above all
+where the DC of a mirrored window begins and which side of its region is painted again, and the sizes from the section before.
+
 ## Next
 
 1. Try the action from another repository. Not tried yet: as long as this repository is private, another one can only use the

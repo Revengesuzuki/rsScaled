@@ -124,8 +124,8 @@ described in [action.yml](action.yml). So far the action has only run inside thi
 rsScaled sits inside the program while the program draws, and asks Windows how much room each text needs. That works
 for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs built on them. It does not work for:
 
-- Text drawn with DirectWrite: WPF, WinUI, Avalonia, Qt, browsers. Only the size of their windows is checked, and the
-  result is 2 unless that finds something.
+- Text drawn with DirectWrite: WPF, WinUI, Avalonia, Qt, browsers. Only the size of their windows is checked, and only at the
+  real scale. The result is 2 unless that finds something.
 - Programs that are not DPI aware. Windows enlarges them like a picture, so nothing inside moves. Again only the
   window size is checked.
 - Programs that ask for administrator rights.
@@ -145,7 +145,8 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
   time, or if the window has another size on every start. Only the picture shows that.
 
 A control that lies on the blank end of a line, or beside the lower part of a "p", hides nothing and is not reported.
-Where rsScaled cannot tell the places of the letters it still is: in bitmap fonts and in scripts that join their letters.
+Where rsScaled cannot tell the places of the letters it still is: in bitmap fonts, in scripts that join their letters, and in a
+window that runs from right to left when the text begins with a number or ends with a sign.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
 
