@@ -501,6 +501,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR line, int)
     if (argument == L"end" && watched())
         return 7;
     g_crossed = argument == L"cross" && watched();
+    if (argument == L"mirrored")
+        SetProcessDefaultLayout(LAYOUT_RTL);
     g_instance = instance;
     InitCommonControls();
     const Gdiplus::GdiplusStartupInput input;
