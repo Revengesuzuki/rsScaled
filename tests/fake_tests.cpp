@@ -105,6 +105,14 @@ struct Work {
     }
 };
 
+LRESULT CALLBACK leastSize(HWND w, UINT message, WPARAM a, LPARAM b)
+{
+    if (message != WM_GETMINMAXINFO)
+        return DefWindowProcW(w, message, a, b);
+    reinterpret_cast<MINMAXINFO*>(b)->ptMinTrackSize = {200, 100};
+    return 0;
+}
+
 LRESULT CALLBACK ownSize(HWND w, UINT message, WPARAM a, LPARAM b)
 {
     if (message != WM_GETMINMAXINFO)
@@ -177,10 +185,12 @@ struct AllSizes {
             {"dialog for ANSI text", {false, DefDlgProcA}}, {"frame", {true, frameW}}, {"frame for ANSI text", {false, frameA}},
             {"window without a frame to pull", {true, DefWindowProcW, WS_OVERLAPPED | WS_CAPTION | WS_MAXIMIZEBOX}},
             {"popup with a caption", {true, DefWindowProcW, WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_MAXIMIZEBOX}}};
+        // The last one answers by itself, so the call that would have the other work area never comes.
         stay = {{"window with its own size", {true, ownSize}}, {"window over the taskbar", {true, wholeScreen}},
             {"window without a caption", {true, DefWindowProcW, WS_POPUP | WS_THICKFRAME | WS_MAXIMIZEBOX}},
             {"window without the button", {true, DefWindowProcW, WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX}},
-            {"window inside", {true, DefWindowProcW, WS_CHILD | WS_CAPTION | WS_MAXIMIZEBOX, window}}};
+            {"window inside", {true, DefWindowProcW, WS_CHILD | WS_CAPTION | WS_MAXIMIZEBOX, window}},
+            {"window with a least size", {true, leastSize}}};
     }
 };
 

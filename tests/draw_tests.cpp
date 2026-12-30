@@ -492,7 +492,7 @@ LRESULT CALLBACK withMenu(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
 }
 
 // The letters in a menu bar that the program draws itself lie above the inside of the window.
-void menuBar()
+void menuBar(DWORD ex)
 {
     WNDCLASSW c{};
     c.lpfnWndProc = withMenu;
@@ -505,7 +505,7 @@ void menuBar()
     AppendMenuW(menu, MF_OWNERDRAW, 7, nullptr);
     AppendMenuW(menu, MF_OWNERDRAW, 8, nullptr);
     g_paint = nullptr;
-    const HWND w = CreateWindowExW(WS_EX_TOPMOST, L"MenuTest", L"Title", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 60, 50, 500, 200, nullptr, menu, c.hInstance, nullptr);
+    const HWND w = CreateWindowExW(WS_EX_TOPMOST | ex, L"MenuTest", L"Title", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 60, 50, 500, 200, nullptr, menu, c.hInstance, nullptr);
     UpdateWindow(w);
     forgetDrawing();
     g_paint = [&](HDC dc) {
@@ -527,10 +527,16 @@ void menuBar()
         CHECK(d != drawn.end() && GetMenuItemRect(w, menu, index, &want));
         if (d == drawn.end())
             continue;
-        MapWindowPoints(nullptr, w, reinterpret_cast<POINT*>(&want), 2);
+        RECT client{};
+        GetClientRect(w, &client);
+        MapWindowPoints(w, nullptr, reinterpret_cast<POINT*>(&client), 2);
+        OffsetRect(&want, -client.left, -client.top);
+        // Wine draws the items of a mirrored window on the right, and gives places on the left.
+        if (g_wine && ex & WS_EX_LAYOUTRTL)
+            want = {client.right - client.left - want.right, want.top, client.right - client.left - want.left, want.bottom};
         const LONG away = std::max({std::abs(d->room.left - want.left), std::abs(d->room.top - want.top), std::abs(d->room.right - want.right), std::abs(d->room.bottom - want.bottom)});
         if (!d->placed || away > 1)
-            std::printf("menu item %u: %s %s, should be %s\n", index, d->placed ? "room" : "no place,", show(d->room).c_str(), show(want).c_str());
+            std::printf("menu item %u%s: %s %s, should be %s\n", index, ex ? ", mirrored" : "", d->placed ? "room" : "no place,", show(d->room).c_str(), show(want).c_str());
         CHECK(d->window == w && d->placed && away <= 1 && d->room.bottom <= 0 && d->ink.top >= d->room.top - 1);
     }
     CHECK(std::any_of(drawn.begin(), drawn.end(), [](const DrawnText& x) { return x.text == L"Inside" && !x.placed && x.room.top == 2; }));
@@ -927,7 +933,8 @@ int main()
     otherDirections();
     drawState();
     bitmaps();
-    menuBar();
+    menuBar(0);
+    menuBar(WS_EX_LAYOUTRTL);
     paintedAgain();
     partsPaintedAgain();
     plus();

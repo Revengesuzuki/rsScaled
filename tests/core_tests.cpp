@@ -1591,6 +1591,20 @@ void foreignTexts()
     CHECK(good && open == 0);
 }
 
+// A program that draws its own scroll bar pushes the one of the list out of sight. In a window that runs from right to left
+// that one is on the left.
+void barOnTheLeft()
+{
+    for (const bool left : {false, true})
+        for (const int shift : {0, 12}) {
+            Scene s;
+            s.add(2, "Panel", "", {50, 50, 250, 250});
+            Window& list = s.add(3, "ListBox", "", left ? Rect{-17 - shift, 0, 200, 200} : Rect{0, 0, 217 + shift, 200}, 2, scrollBar);
+            (left ? list.client.left : list.client.right) += left ? 17 : -17;
+            CHECK(s.problems().size() == (shift ? 1u : 0u));
+        }
+}
+
 void limits()
 {
     const auto sticks = [](Rect r, int scale = 100) {
@@ -1720,6 +1734,7 @@ int main()
     notNoticed();
     limits();
     steps();
+    barOnTheLeft();
     foreignTexts();
     std::puts(failures ? "failed" : "all good");
     return failures ? 1 : 0;

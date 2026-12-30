@@ -1,0 +1,131 @@
+// Starts this program itself, and breaks what Windows seldom breaks, to see what the user is told then.
+#include "hook.h"
+#include "press.h"
+#include "program.h"
+#include "utf8.h"
+
+#include <objbase.h>
+
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
+
+namespace {
+
+int g_failed = 0;
+
+void check(bool good, const char* what, int line)
+{
+    if (!good) {
+        std::printf("program_tests.cpp:%d: %s\n", line, what);
+        ++g_failed;
+    }
+}
+#define CHECK(x) check(x, #x, __LINE__)
+
+decltype(&AssignProcessToJobObject) realAssign;
+decltype(&TerminateProcess) realTerminate;
+decltype(&CoCreateInstance) realCreate;
+bool g_refuse = false, g_slow = false;
+
+BOOL WINAPI refuseJob(HANDLE job, HANDLE process)
+{
+    if (!g_refuse)
+        return realAssign(job, process);
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+// Windows may change the last error in a call that works too.
+BOOL WINAPI terminate(HANDLE process, UINT code)
+{
+    const BOOL done = realTerminate(process, code);
+    if (g_refuse)
+        SetLastError(ERROR_INVALID_HANDLE);
+    return done;
+}
+
+HRESULT WINAPI createSlowly(REFCLSID cls, IUnknown* outer, DWORD context, REFIID id, void** out)
+{
+    if (g_slow)
+        Sleep(12000);
+    return realCreate(cls, outer, context, id, out);
+}
+
+std::wstring ownPath()
+{
+    std::wstring path(32768, L'\0');
+    path.resize(GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size())));
+    return path;
+}
+
+} // namespace
+
+int wmain(int argc, wchar_t** argv)
+{
+    // Started by the test below: writes down what arrived, one argument in each line.
+    if (argc > 2 && !wcscmp(argv[1], L"arguments")) {
+        std::ofstream out(std::filesystem::path(argv[2]), std::ios::binary);
+        for (int i = 3; i < argc; ++i)
+            out << toUtf8(argv[i]) << '\n';
+        return 0;
+    }
+    if (argc > 1 && !wcscmp(argv[1], L"wait")) {
+        Sleep(60000);
+        return 0;
+    }
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    CHECK(MH_Initialize() == MH_OK && hook(L"kernel32", "AssignProcessToJobObject", &refuseJob, realAssign)
+        && hook(L"kernel32", "TerminateProcess", &terminate, realTerminate) && hook(L"ole32", "CoCreateInstance", &createSlowly, realCreate));
+    const std::string own = toUtf8(ownPath());
+
+    // Every argument arrives as it was given.
+    wchar_t folder[MAX_PATH + 1] = L"";
+    GetTempPathW(MAX_PATH + 1, folder);
+    const std::string file = toUtf8(std::wstring(folder) + L"rsscaled arguments " + std::to_wstring(GetCurrentProcessId()));
+    const std::vector<std::string> given = {"plain", "two words", "", "a\\", "a b\\", "a b\\\\", "say \"hi\"", "\\\"", "a\\\\\"b", "tab\there", "%PATH%", "--strict", "ağ"};
+    std::vector<std::string> arguments = {"arguments", file};
+    arguments.insert(arguments.end(), given.begin(), given.end());
+    {
+        Program p;
+        CHECK(p.startAlone(own, arguments).empty());
+        for (int i = 0; i < 100 && !p.over(); ++i)
+            Sleep(100);
+        std::ifstream in(std::filesystem::path(fromUtf8(file)), std::ios::binary);
+        const std::string got{std::istreambuf_iterator<char>(in), {}};
+        std::string want;
+        for (const std::string& a : given)
+            want += a + '\n';
+        if (got != want)
+            std::printf("arrived:\n%s", got.c_str());
+        CHECK(got == want);
+    }
+    DeleteFileW(fromUtf8(file).c_str());
+
+    // A program that cannot be watched is ended, and the report has the reason why it cannot.
+    g_refuse = true;
+    {
+        Program p;
+        const std::string e = p.startAlone(own, {"wait"});
+        const bool good = e.starts_with("the program could not be put into a job: ") && e.ends_with("not supported");
+        if (!good)
+            std::printf("%s\n", e.c_str());
+        CHECK(good && p.over());
+    }
+    g_refuse = false;
+
+    // Nobody knows yet whether there is such a button.
+    g_slow = true;
+    const std::string e = press(GetCurrentProcessId(), "Save");
+    if (e != "looking for \"Save\" took more than 10 seconds")
+        std::printf("%s\n", e.c_str());
+    CHECK(e == "looking for \"Save\" took more than 10 seconds");
+    g_slow = false;
+    CHECK(press(GetCurrentProcessId(), "Save") == "there is no element named \"Save\"");
+
+    std::printf("%d wrong\n", g_failed);
+    return g_failed != 0;
+}
