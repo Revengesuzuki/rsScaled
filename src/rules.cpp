@@ -472,7 +472,9 @@ private:
         const int x = w.frame.width() - in.width(), y = down ? 0 : w.frame.height() - in.height();
         const int frame = 3 * s_.scale / 100;   // that much may be only the frame
         // Programs that draw their own scroll bar push the one of the list exactly out of sight.
-        if (w.style & wsVerticalScroll && y <= frame && w.frame.right - w.client.right > frame && std::abs(w.client.right - p.client.right) <= 1)
+        const bool onRight = w.frame.right - w.client.right > frame && std::abs(w.client.right - p.client.right) <= 1;
+        const bool onLeft = w.client.left - w.frame.left > frame && std::abs(w.client.left - p.client.left) <= 1;
+        if (w.style & wsVerticalScroll && y <= frame && (onRight || onLeft))
             return;
         if (x > frame || y > frame)
             add(Rule::outside, w, keys_.at(w.handle), w.text, w.frame,
