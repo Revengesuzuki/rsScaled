@@ -1,5 +1,6 @@
 // Tests for everything that does not need Windows. No framework: a failed check prints its line.
 #include "apart.h"
+#include "longer.h"
 #include "options.h"
 #include "report.h"
 #include "rules.h"
@@ -912,17 +913,17 @@ void wholeReports()
     CHECK(jsonReport(r) == "{\n  \"tool\": \"rsScaled\",\n  \"version\": \"1.2\",\n  \"program\": \"a.exe\",\n  \"mode\": \"real\",\n"
         "  \"screen\": [1920, 1080],\n  \"strict\": false,\n  \"result\": \"problem found\",\n  \"exitCode\": 1,\n  \"error\": null,\n"
         "  \"remarks\": [\"one remark\", \"another\"],\n  \"disturbed\": [\"z\"],\n  \"scales\": [\n"
-        "    {\n      \"scale\": 150,\n      \"changed\": false,\n      \"error\": null,\n      \"states\": [\n"
+        "    {\n      \"scale\": 150,\n      \"changed\": false,\n      \"longer\": 0,\n      \"error\": null,\n      \"states\": [\n"
         "        {\n          \"name\": \"start\",\n          \"windows\": 1,\n          \"textsChecked\": 3,\n"
         "          \"problems\": [\n" + cut + "\n          ],\n"
         "          \"alsoAt100\": [\n            {\"rule\": \"window-too-big\", \"text\": \"\", \"message\": \"too big\", \"window\": \"\", \"class\": \"\", "
         "\"id\": 0, \"rect\": [0, 0, 0, 0]}\n          ],\n"
-        "          \"notes\": [],\n          \"notChecked\": [\"w\"],\n          \"notScaled\": [\"x\", \"x2\"],\n          \"notSeen\": [\"y\"],\n"
+        "          \"notes\": [],\n          \"notChecked\": [\"w\"],\n          \"notScaled\": [\"x\", \"x2\"],\n          \"notLonger\": [],\n          \"notSeen\": [\"y\"],\n"
         "          \"notInView\": [\"a\\u0001\"]\n        },\n"
         "        {\n          \"name\": \"Go\",\n          \"windows\": 2,\n          \"textsChecked\": 0,\n"
         "          \"problems\": [\n" + cut + "\n          ],\n          \"alsoAt100\": [],\n          \"notes\": [],\n"
-        "          \"notChecked\": [],\n          \"notScaled\": [],\n          \"notSeen\": [],\n          \"notInView\": []\n        }\n      ]\n    },\n"
-        "    {\n      \"scale\": 175,\n      \"changed\": false,\n      \"error\": \"it ended\",\n      \"states\": []\n    }\n  ]\n}\n");
+        "          \"notChecked\": [],\n          \"notScaled\": [],\n          \"notLonger\": [],\n          \"notSeen\": [],\n          \"notInView\": []\n        }\n      ]\n    },\n"
+        "    {\n      \"scale\": 175,\n      \"changed\": false,\n      \"longer\": 0,\n      \"error\": \"it ended\",\n      \"states\": []\n    }\n  ]\n}\n");
 
     Report none;
     none.mode = "fake";
@@ -1849,6 +1850,140 @@ void changing()
     CHECK(jsonReport(r).find("\"changed\": true") != std::string::npos);
 }
 
+// Longer texts, as after a translation
+void longer()
+{
+    const auto made = [](const std::wstring& before, int percent = 40) {
+        LongerText t;
+        t.before = before;
+        const bool any = makeLonger(t, percent);
+        CHECK(any == !t.after.empty() && (any || t.added.empty()));
+        return any ? t.after : before;
+    };
+    CHECK(made(L"Save &changes") == L"Save &changes Save");
+    CHECK(made(L"Close") == L"CloseCl");
+    CHECK(made(L"Open...") == L"OpenOpe...");
+    CHECK(made(L"Folder:") == L"FolderFol:");
+    CHECK(made(L"Next >") == L"Next Ne >");
+    CHECK(made(L"100% of the files") == L"100% of the files of the");
+    CHECK(made(L"One\nTwo words") == L"OneOn\nTwo words Two");
+    CHECK(made(L"Save\tCtrl+S") == L"SaveSa\tCtrl+S");
+    CHECK(made(L"Name", 300) == L"NameNameNameName");
+    for (const wchar_t* same : {L"", L"%s", L"%d/%d", L"14:32", L"&", L"config.ini", L"MyWindowClass", L"IDS_NAME", L"a,b,c", L"Text (*.txt)|*.txt||", L"https://example.com/a b",
+             L"C:\\Program Files", L"See <a>this page</a>", L"dddd, d MMMM yyyy", L"HH:mm", L"X", L"100%"})
+        CHECK(made(same) == same);
+    LongerText place;
+    place.before = L"%d files are waiting.";
+    CHECK(makeLonger(place, 40) && place.tail == L"." && place.added == L" files ar." && place.after == L"%d files are waiting files ar.");
+    for (const wchar_t* form : {L"%-3.2lf units", L"%1!s! units", L"{0} units", L"%1 units", L"%I64u units"}) {
+        place.before = form;
+        CHECK(makeLonger(place, 40) && place.added.starts_with(L" uni"));
+    }
+
+    // Words of a resource
+    const auto put = [](std::vector<std::uint16_t>& out, const wchar_t* text) {
+        for (; *text; ++text)
+            out.push_back(static_cast<std::uint16_t>(*text));
+        out.push_back(0);
+    };
+    const auto dialog = [&](const wchar_t* title, const wchar_t* label, const wchar_t* field, bool extended) {
+        std::vector<std::uint16_t> d;
+        if (extended)
+            d = {1, 0xFFFF, 0, 0, 0, 0, 0x48, 0, 3, 0, 0, 100, 50, 0, 0};
+        else
+            d = {0x40, 0, 0, 0, 3, 0, 0, 100, 50, 0, 0};
+        put(d, title);
+        d.push_back(9);
+        if (extended)
+            d.insert(d.end(), {400, 0});
+        put(d, L"Segoe UI");
+        const auto item = [&](std::uint16_t cls, std::uint16_t style, const wchar_t* text, std::vector<std::uint16_t> data) {
+            if (d.size() & 1)
+                d.push_back(0);
+            if (extended)
+                d.insert(d.end(), {0, 0, 0, 0, style, 0, 1, 2, 3, 4, 7, 0});
+            else
+                d.insert(d.end(), {style, 0, 0, 0, 1, 2, 3, 4, 7});
+            d.insert(d.end(), {0xFFFF, cls});
+            put(d, text);
+            d.push_back(static_cast<std::uint16_t>(data.size() * 2));
+            d.insert(d.end(), data.begin(), data.end());
+        };
+        item(0x82, 0, label, {1, 2, 3});
+        item(0x81, 0, field, {});
+        item(0x82, 3, L"picture", {});      // the name of an icon
+        return d;
+    };
+    for (const bool extended : {false, true}) {
+        std::vector<LongerText> changes;
+        const auto before = dialog(L"Backup", L"Name of it:", L"typed text", extended);
+        const auto after = longerDialog(before.data(), before.size(), 40, changes);
+        CHECK(after == dialog(L"BackupBac", L"Name of it Name:", L"typed text", extended));
+        CHECK(changes.size() == 2 && changes[1].before == L"Name of it:");
+        // Whatever is cut off or damaged stays as it is, and nothing is read behind the end.
+        for (std::size_t n = 0; n < before.size() - 1; ++n) {
+            const std::vector<std::uint16_t> part(before.begin(), before.begin() + static_cast<std::ptrdiff_t>(n));
+            changes.clear();
+            CHECK(longerDialog(part.data(), part.size(), 40, changes).empty() && changes.empty());
+        }
+        for (std::size_t n = 0; n < before.size(); ++n)
+            for (const int value : {0, 1, 0x40, 0x7FFF, 0xFFFF}) {
+                auto damaged = before;
+                damaged[n] = static_cast<std::uint16_t>(value);
+                longerDialog(damaged.data(), damaged.size(), 40, changes);
+                longerStrings(damaged.data(), damaged.size(), 40, changes);
+            }
+        const auto nothing = dialog(L"", L"%d", L"", extended);
+        CHECK(longerDialog(nothing.data(), nothing.size(), 40, changes).empty());
+    }
+    std::vector<std::uint16_t> block(16), wanted(16);
+    block[1] = 5, wanted[1] = 7;
+    block.insert(block.begin() + 2, {'C', 'l', 'o', 's', 'e'});
+    wanted.insert(wanted.begin() + 2, {'C', 'l', 'o', 's', 'e', 'C', 'l'});
+    std::vector<LongerText> changes;
+    CHECK(longerStrings(block.data(), block.size(), 40, changes) == wanted && changes.size() == 1);
+    CHECK(longerStrings(block.data(), block.size() - 1, 40, changes).empty() && changes.size() == 1);
+
+    // The report names the texts as they were.
+    std::istringstream text("rsscaled 1\nwork\t0\t0\t1920\t1040\nscreen\t0\t0\t1920\t1080\n"
+        "window\t1\t0\t0\t0\t0\t1\t0\t0\t300\t200\t0\t0\t300\t200\t2\t96\tMain\tBackupBac\n"
+        "drawn\t1\t0\t0\t90\t20\t0\t0\t80\t15\t32\t1\tSave &changes Save\n"
+        "drawn\t1\t0\t30\t90\t50\t0\t30\t80\t45\t32\t1\t14 files files.\n"
+        "drawn\t1\t0\t60\t90\t80\t0\t60\t80\t75\t32\t1\tTwo words Two\n"
+        "drawn\t1\t0\t90\t90\t99\t0\t90\t80\t99\t32\t1\tNot from there\n"
+        "drawn\t1\t0\t90\t90\t99\t0\t90\t80\t99\t32\t1\t14:32\n"
+        "longer\tBackup\tBackupBac\t\t\nlonger\tSave &changes\tSave &changes Save\t\t\n"
+        "longer\t%d files.\t%d files files.\t.\t files.\nlonger\tOne\\nTwo words\tOneOn\\nTwo words Two\t\t\nend\n");
+    Snapshot s;
+    std::string error;
+    CHECK(readSnapshot(text, s, error) && s.windows[0].text == "Backup" && s.windows[0].longer);
+    CHECK(s.drawn[0].text == "Save &changes" && s.drawn[0].longer && s.drawn[1].text == "14 files." && s.drawn[2].text == "Two words");
+    CHECK(s.drawn[3].text == "Not from there" && !s.drawn[3].longer);
+    CHECK(longerName(s, "save CHANGES") == "Save changes Save" && longerName(s, "Other").empty());
+    Coverage c;
+    addSameTexts(s, c);
+    CHECK((c.sameText == std::vector<std::string>{"Not from there"}) && c.notChecked.empty());
+    for (Drawn& d : s.drawn)
+        d.longer = false;
+    c = {};
+    addSameTexts(s, c);
+    CHECK(c.sameText.empty() && (c.notChecked == std::vector<std::string>{"Backup: no text got longer, the program does not take them from its resources"}));
+
+    Options o;
+    CHECK(parseOptions({"--longer", "40", "a.exe"}, o).empty() && o.longer == 40);
+    CHECK(parseOptions({"--longer", "5", "a.exe"}, o) == "\"5\" is not a value for --longer");
+    Report r;
+    ScaleResult result;
+    result.scale = 100;
+    result.longer = 40;
+    result.states.emplace_back();
+    result.states[0].coverage.sameText = {"Two"};
+    r.scales.push_back(result);
+    CHECK(textReport(r).find("\n100%, texts 40% longer\n") != std::string::npos);
+    CHECK(textReport(r).find("not longer because the program does not take them from its resources: \"Two\"") != std::string::npos);
+    CHECK(jsonReport(r).find("\"longer\": 40") != std::string::npos && jsonReport(r).find("\"notLonger\": [\"Two\"]") != std::string::npos);
+}
+
 } // namespace
 
 int main()
@@ -1891,6 +2026,7 @@ int main()
     foreignTexts();
     crowds();
     changing();
+    longer();
     std::puts(failures ? "failed" : "all good");
     return failures ? 1 : 0;
 }

@@ -89,10 +89,12 @@ $screen = Screen
 # "desk" is what somebody gets at home: without this variable rsScaled does not take the machine for a runner of GitHub, and may
 # not touch the display. On a runner Windows writes down which screens and scales there were, and nobody can take that back.
 $runner = $env:RUNNER_ENVIRONMENT
-foreach ($mode in 'desk', 'fake', 'real', 'change') {
+$ways = @{ desk = @(); fake = @(); longer = @('--longer', '40'); real = @('--mode', 'real'); change = @('--mode', 'real', '--change') }
+$samples = @{ longer = 'translated-clean', 'translated-clean32'; change = 'changing-clean', 'sample-clean32' }
+foreach ($mode in 'desk', 'fake', 'longer', 'real', 'change') {
     $env:RUNNER_ENVIRONMENT = $mode -eq 'desk' ? 'self-hosted' : $runner
-    foreach ($sample in $mode -eq 'change' ? 'changing-clean' : 'sample-clean', 'sample-clean32') {
-        $r = Run ($mode -eq 'change' ? @('--mode', 'real', '--change', "$Bin\$sample.exe") : @('--mode', ($mode -eq 'real' ? 'real' : 'fake'), "$Bin\$sample.exe"))
+    foreach ($sample in $samples[$mode] ?? ('sample-clean', 'sample-clean32')) {
+        $r = Run ($ways[$mode] + "$Bin\$sample.exe")
         $ids += $r.id
         # A runner starts with a screen of 1024x768, which rsScaled leaves alone here, and the sample is larger than that at 150%.
         Say ($r.code -eq 0 -or ($mode -eq 'desk' -and $r.text.Contains(' 1 problem') -and $r.text.Contains('window-too-big'))) "$mode $sample ended with $($r.code) after $($r.seconds) s, $($r.memory) MB"
@@ -176,9 +178,9 @@ foreach ($arguments in @('--scales', "1`n::error::a", 'x.exe'), @("--x`n##[error
 
 # --- Programs that behave badly
 $screen = Screen
-foreach ($case in 'texts', 'never', 'lies', 'restless', 'child', 'crash', 'hang', 'grow', 'stack', 'deep', 'many', 'large', 'slow', 'overwrite', 'never --change', 'restless --change', 'hang --change', 'child --change') {
+foreach ($case in 'texts', 'never', 'lies', 'restless', 'child', 'crash', 'hang', 'grow', 'stack', 'deep', 'many', 'large', 'slow', 'overwrite', 'never --change', 'restless --change', 'hang --change', 'child --change', 'texts --longer', 'never --longer') {
     $way, $change = $case -split ' '
-    $r = Run (@(if ($change) { '--mode', 'real', '--change' }) + @('--pictures', "$place\$case", '--json', "$place\$way.json", "$Bin\rude.exe", $way)) $project 600
+    $r = Run (@(if ($change -eq '--longer') { '--longer', '300' } elseif ($change) { '--mode', 'real', '--change' }) + @('--pictures', "$place\$case", '--json', "$place\$way.json", "$Bin\rude.exe", $way)) $project 600
     Start-Sleep 1
     $json = try { Get-Content "$place\$way.json" -Raw | ConvertFrom-Json | Out-Null; 'read' } catch { 'broken' }
     Say ($r.code -in 0, 1, 2 -and -not $r.commands -and -not (Left rude) -and $r.memory -lt 3000 -and $json -eq 'read') `

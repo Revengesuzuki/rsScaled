@@ -27,7 +27,10 @@ $expected['sample-old-planted'] = $expected['sample-planted'] | Where-Object { $
 $expected['changing-clean'] = @()
 $expected['changing-planted'] = if ($Mode -eq 'real') { @('cut-text: Save changes', 'kept-size: Last copy: yesterday at 22:10', 'kept-size: Copies are removed after one year',
         'cut-text: Copies are removed after one year', 'outside-container: Remove old copies', 'overlap: More', 'overlap: Options') } else { @() }
-$press = @{ changing = @('More', 'Options'); sample = @('More settings', 'Export'); forms = @('Schedule') }
+# These take their texts from their resources, and run with longer texts too.
+$expected['translated-clean'] = @()
+$expected['translated-planted'] = @('cut-text: &Name of the copy:', 'cut-text: Files are copied when the computer is idle', 'cut-text: Save &changes')
+$press = @{ translated = @('More'); changing = @('More', 'Options'); sample = @('More settings', 'Export'); forms = @('Schedule') }
 $tool = "$Bin/rsscaled.exe"
 $runs = @()
 
@@ -39,6 +42,7 @@ foreach ($name in $expected.Keys | Sort-Object | ForEach-Object { $_, "${_}32" }
     New-Item -ItemType Directory -Force $folder | Out-Null
     $arguments = @($tool, '--mode', $Mode, '--scales', $Scale, '--settle', 700, '--json', "$folder/report.json", '--pictures', $folder, '--keep', $folder)
     if ($Mode -eq 'real' -and $name -like 'changing-*') { $arguments += '--change' }
+    if ($name -like 'translated-*') { $arguments += '--longer', '40' }
     foreach ($p in $press[$name.Split('-')[0]]) { $arguments += '--press', $p }
     $runs += @{ label = $name; folder = $folder; want = $expected[$name -replace '32$']; command = $arguments + "$Bin/$name.exe" }
 }
@@ -64,6 +68,7 @@ if ($Mode -eq 'fake') {
 }
 if ($Mode -eq 'real') {
     $cases += @(
+        @('sample-clean', '', 2, 'no text got longer, the program does not take them from its resources', $null, @('--longer', '40')),
         @('changing-system', '', 2, 'the program takes the scale only when it starts', $null, '--change'),
         @('sample-clean', '', 1, '30 of 30 texts in this window still have the size for 100%', $null, '--change'))     # it does not listen at all
 }
