@@ -94,6 +94,7 @@ jobs:
           ./build/bin/stop.exe build/bin/rsscaled.exe --mode real --change build/bin/changing-clean.exe
           exit ($code + $LASTEXITCODE)
       - uses: actions/upload-artifact@v4
+        if: (success() || failure()) && steps.build.outcome == 'success'
         with:
           name: tests
           path: |
