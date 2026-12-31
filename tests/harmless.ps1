@@ -89,10 +89,10 @@ $screen = Screen
 # "desk" is what somebody gets at home: without this variable rsScaled does not take the machine for a runner of GitHub, and may
 # not touch the display. On a runner Windows writes down which screens and scales there were, and nobody can take that back.
 $runner = $env:RUNNER_ENVIRONMENT
-foreach ($mode in 'desk', 'fake', 'real') {
+foreach ($mode in 'desk', 'fake', 'real', 'change') {
     $env:RUNNER_ENVIRONMENT = $mode -eq 'desk' ? 'self-hosted' : $runner
-    foreach ($sample in 'sample-clean', 'sample-clean32') {
-        $r = Run @('--mode', ($mode -eq 'real' ? 'real' : 'fake'), "$Bin\$sample.exe")
+    foreach ($sample in $mode -eq 'change' ? 'changing-clean' : 'sample-clean', 'sample-clean32') {
+        $r = Run ($mode -eq 'change' ? @('--mode', 'real', '--change', "$Bin\$sample.exe") : @('--mode', ($mode -eq 'real' ? 'real' : 'fake'), "$Bin\$sample.exe"))
         $ids += $r.id
         # A runner starts with a screen of 1024x768, which rsScaled leaves alone here, and the sample is larger than that at 150%.
         Say ($r.code -eq 0 -or ($mode -eq 'desk' -and $r.text.Contains(' 1 problem') -and $r.text.Contains('window-too-big'))) "$mode $sample ended with $($r.code) after $($r.seconds) s, $($r.memory) MB"
@@ -112,7 +112,7 @@ Start-Sleep 3
 $starts = @(Get-Event -SourceIdentifier started | ForEach-Object { $_.SourceEventArgs.NewEvent } | Where-Object { $_.ParentProcessID -in $ids } | ForEach-Object ProcessName | Sort-Object -Unique)
 Unregister-Event started
 "rsscaled.exe started: $($starts -join ', ')"
-Say (-not ($starts | Where-Object { $_ -notin 'sample-clean.exe', 'sample-clean32.exe', 'rsscaled-load32.exe', 'conhost.exe' })) 'it started nothing else'
+Say (-not ($starts | Where-Object { $_ -notin 'changing-clean.exe', 'sample-clean.exe', 'sample-clean32.exe', 'rsscaled-load32.exe', 'conhost.exe' })) 'it started nothing else'
 
 # --- Programs and libraries of the project with well-known names, and paths with spaces
 $mark = "$place\mark.txt"
