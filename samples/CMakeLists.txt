@@ -85,6 +85,23 @@ foreach(language german english)
     add_dependencies(growing growing-${language})
 endforeach()
 
+# With MFC, which not every Visual Studio has
+if(MSVC)
+    include(CheckIncludeFileCXX)
+    set(CMAKE_REQUIRED_DEFINITIONS -D_WIN32_WINNT=0x0A00 -DUNICODE -D_UNICODE)
+    check_include_file_cxx(afxwin.h RSSCALED_MFC)
+    if(RSSCALED_MFC)
+        foreach(kind planted clean)
+            add_executable(mfc-${kind} WIN32 mfc.cpp mfc.rc)
+            set_target_properties(mfc-${kind} PROPERTIES OUTPUT_NAME "mfc-${kind}${RSSCALED_32}")
+            target_include_directories(mfc-${kind} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+            target_compile_definitions(mfc-${kind} PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0A00 $<$<STREQUAL:${kind},planted>:PLANTED>)
+            target_link_options(mfc-${kind} PRIVATE /MANIFEST:NO /ENTRY:wWinMainCRTStartup)
+            add_dependencies(growing mfc-${kind})
+        endforeach()
+    endif()
+endif()
+
 # Every Windows has this compiler, so the Windows Forms samples need no extra SDK.
 find_program(CSC csc.exe PATHS "$ENV{WINDIR}/Microsoft.NET/Framework64/v4.0.30319" NO_DEFAULT_PATH)
 if(CSC)
@@ -107,19 +124,24 @@ if(CSC)
     add_custom_target(forms-samples ALL DEPENDS ${forms})
 
     set(framework "$ENV{WINDIR}/Microsoft.NET/Framework64/v4.0.30319")
-    foreach(kind planted clean roomy)
+    foreach(kind planted clean roomy monitor)
         set(source backup.cs)
-        if(kind STREQUAL "roomy")
+        set(manifest)
+        if(kind STREQUAL "roomy" OR kind STREQUAL "monitor")
             set(source roomy.cs)
+        endif()
+        if(kind STREQUAL "monitor")     # follows a change of the scale
+            file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/monitor.manifest" native_manifest)
+            set(manifest "/win32manifest:${native_manifest}")
         endif()
         set(out "${RSSCALED_BIN}/wpf-${kind}${RSSCALED_32}.exe")
         file(TO_NATIVE_PATH "${out}" native_out)
         file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/${source}" native_source)
         string(TOUPPER "${kind}" define)
         add_custom_command(OUTPUT "${out}"
-            COMMAND "${CSC}" /nologo /target:winexe /platform:${platform} /define:${define} "/out:${native_out}" "/r:${framework}/WPF/PresentationFramework.dll"
+            COMMAND "${CSC}" /nologo /target:winexe /platform:${platform} /define:${define} ${manifest} "/out:${native_out}" "/r:${framework}/WPF/PresentationFramework.dll"
                 "/r:${framework}/WPF/PresentationCore.dll" "/r:${framework}/WPF/WindowsBase.dll" "/r:${framework}/System.Xaml.dll" "${native_source}"
-            DEPENDS ${source} VERBATIM)
+            DEPENDS ${source} monitor.manifest VERBATIM)
         list(APPEND wpf "${out}")
     endforeach()
     add_custom_target(wpf-samples ALL DEPENDS ${wpf})

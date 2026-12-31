@@ -9,6 +9,10 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 
+#if MONITOR
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]     // older ones do not follow a change of the scale
+#endif
+
 static class Program {
     static string way = "";
 
@@ -46,6 +50,16 @@ static class Program {
             var panel = new StackPanel();
             for (int i = 1; i <= 60; ++i) panel.Children.Add(i % 3 == 0 ? (UIElement)Press("Button " + i) : i % 3 == 1 ? (UIElement)Text("Text " + i) : new CheckBox { Content = "Box " + i });
             return new ScrollViewer { Content = panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
+        }
+        case "many": {      // more elements than rsScaled reads
+            var panel = new StackPanel();
+            for (int i = 1; i <= 8000; ++i) panel.Children.Add(Text("Text " + i));
+            return new ScrollViewer { Content = panel };
+        }
+        case "crowd": {     // nearly as many, all in sight
+            var panel = new WrapPanel();
+            for (int i = 1; i <= 2000; ++i) panel.Children.Add(new TextBlock { Text = "" + (i % 90 + 10), FontSize = 6, Margin = new Thickness(1) });
+            return panel;
         }
         case "lists": {
             var view = new GridView();
@@ -135,6 +149,8 @@ static class Program {
     static void Main(string[] arguments) {
         way = arguments[0];
         var area = SystemParameters.WorkArea;
-        new Application().Run(new Window { Title = "Roomy", Left = 10, Top = 10, Width = area.Width * 0.4, Height = area.Height * 0.8, Content = Make() });
+        // After a change the window keeps its size in units, so that one must not come from the screen.
+        bool follows = arguments.Length > 1;
+        new Application().Run(new Window { Title = "Roomy", Left = 10, Top = 10, Width = follows ? 640 : area.Width * 0.4, Height = follows ? 520 : area.Height * 0.8, Content = Make() });
     }
 }
