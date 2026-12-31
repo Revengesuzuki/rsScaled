@@ -49,14 +49,16 @@ function Run([string[]]$arguments, [string]$folder = $project, [int]$seconds = 3
     $info.RedirectStandardOutput = $info.RedirectStandardError = $true
     $info.StandardOutputEncoding = $info.StandardErrorEncoding = [Text.Encoding]::UTF8
     $time = [Diagnostics.Stopwatch]::StartNew()
+    $from = [DateTime]::UtcNow.ToFileTimeUtc()
     $p = [Diagnostics.Process]::Start($info)
     $out, $err = $p.StandardOutput.ReadToEndAsync(), $p.StandardError.ReadToEndAsync()
-    $r = @{ id = $p.Id; memory = 0; connections = 0; code = 'no end' }
+    $r = @{ id = $p.Id; from = $from; memory = 0; connections = 0; code = 'no end' }
     while (-not $p.WaitForExit(300) -and $time.Elapsed.TotalSeconds -lt $seconds) {
         try { $p.Refresh(); $r.memory = [Math]::Max($r.memory, [int]($p.PeakWorkingSet64 / 1MB)) } catch { }
         $r.connections += @(Get-NetTCPConnection -OwningProcess $p.Id -ErrorAction Ignore).Count + @(Get-NetUDPEndpoint -OwningProcess $p.Id -ErrorAction Ignore).Count
     }
     if ($p.HasExited) { $r.code = $p.ExitCode } else { $p.Kill() }
+    $r.to = [DateTime]::UtcNow.ToFileTimeUtc()
     $r.text = $out.Result + $err.Result
     $r.seconds = [int]$time.Elapsed.TotalSeconds
     # A runner obeys these, and a console the last one.
@@ -84,7 +86,7 @@ $alone.Kill()
 $before = Look $folders
 $always = Differences $first $before        # what changes on this machine by itself, and because of the sample
 "$($first.Count) files, folders and keys. Without rsScaled $($always.Count) of them changed in this time."
-$ids = @()
+$own = @()
 $screen = Screen
 # "desk" is what somebody gets at home: without this variable rsScaled does not take the machine for a runner of GitHub, and may
 # not touch the display. On a runner Windows writes down which screens and scales there were, and nobody can take that back.
@@ -95,7 +97,7 @@ foreach ($mode in 'desk', 'fake', 'longer', 'real', 'change', 'wpf') {
     $env:RUNNER_ENVIRONMENT = $mode -eq 'desk' ? 'self-hosted' : $runner
     foreach ($sample in $samples[$mode] ?? ('sample-clean', 'sample-clean32')) {
         $r = Run ($ways[$mode] + "$Bin\$sample.exe")
-        $ids += $r.id
+        $own += $r
         # A runner starts with a screen of 1024x768, which rsScaled leaves alone here, and the sample is larger than that at 150%.
         Say ($r.code -eq 0 -or ($mode -eq 'desk' -and $r.text.Contains(' 1 problem') -and $r.text.Contains('window-too-big'))) "$mode $sample ended with $($r.code) after $($r.seconds) s, $($r.memory) MB"
         Say ($r.connections -eq 0) "$mode $sample, $($r.connections) network connections"
@@ -111,8 +113,15 @@ foreach ($mode in 'desk', 'fake', 'longer', 'real', 'change', 'wpf') {
     $before = $after
 }
 Start-Sleep 3
-$starts = @(Get-Event -SourceIdentifier started | ForEach-Object { $_.SourceEventArgs.NewEvent } | Where-Object { $_.ParentProcessID -in $ids } | ForEach-Object ProcessName | Sort-Object -Unique)
+# Windows gives the number of a program that has ended to another one, so the time counts too.
+$children = @(Get-Event -SourceIdentifier started | ForEach-Object { $_.SourceEventArgs.NewEvent } | Where-Object { $_.ParentProcessID -in $own.id })
 Unregister-Event started
+$starts, $others = $children.Where({ $e = $_; $own | Where-Object { $_.id -eq $e.ParentProcessID -and $e.TIME_CREATED -ge $_.from -and $e.TIME_CREATED -le $_.to } }, 'Split')
+$starts = @($starts | ForEach-Object ProcessName | Sort-Object -Unique)
+foreach ($e in $others) {
+    $last = ($own | Where-Object { $_.id -eq $e.ParentProcessID } | ForEach-Object { $_.to } | Measure-Object -Maximum).Maximum
+    "$($e.ProcessName) was started by another program with the same number, $([int](([double]$e.TIME_CREATED - $last) / 1e7)) s after rsscaled.exe had ended"
+}
 "rsscaled.exe started: $($starts -join ', ')"
 Say (-not ($starts | Where-Object { $_ -notin 'changing-clean.exe', 'changing-clean32.exe', 'translated-clean.exe', 'translated-clean32.exe', 'wpf-clean.exe', 'sample-clean.exe', 'sample-clean32.exe', 'rsscaled-load32.exe', 'conhost.exe' })) 'it started nothing else'
 
