@@ -1493,7 +1493,11 @@ First run of `samples/backup.cs` on Windows Server 2025 (run 102, 125%, 150% and
 the same things at 150%. The planted one has a column with a rest of the width, and buttons that lie on a column that is too tall. rsScaled found the button that is
 cut off, the labels under a field and under a text, the check box under the buttons, and the texts below the window. In the clean one it found a text without room at 150%,
 and that was a mistake in the sample. So WPF windows do go wrong at another scale, mostly when their size comes from the screen.
-How often it is wrong is counted by `tests/wpf.ps1` with `samples/roomy.cs`, 15 ways to lay out a window. The result is not in yet.
+How often it is wrong: `tests/wpf.ps1` runs `samples/roomy.cs`, which lays out a window in 15 ways and has nothing wrong. With `backup.cs` 51 looks, 648 texts, no
+false alarm (run 105). At 100% it called the texts on the page of a tab cut off, because UI Automation puts the page into the tab, which is only as large
+as its caption. That is corrected, and has to run once more. In lists, trees and tables nothing is checked, because they scroll. A text
+that is too wide for its own place in a grid is only seen when it reaches the next one. These are samples of my own, programs of others are not tried. Also not tried:
+`harmless` with this code, `--change` with WPF, WPF of a newer .NET, and a window with thousands of elements.
 
 The candidates as they were written down first:
 
