@@ -11,6 +11,10 @@ on:
         description: Also try the action on the samples
         type: boolean
         default: false
+      following:
+        description: Also count the false alarms of a change of the scale
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -192,6 +196,22 @@ jobs:
         if: success() || failure()
         with:
           name: samples
+          path: out
+  following:
+    if: github.event_name == 'workflow_dispatch' && inputs.following
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake -S . -B build | Out-Null
+          cmake --build build --config Release -j 4 --target rsscaled following -- /verbosity:minimal /nologo
+      - run: ./tests/following.ps1 -Bin build/bin -Out out
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: following
           path: out
   # A machine that did not build the package, with a library beside rsscaled.exe that must not be loaded.
   package:
