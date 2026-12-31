@@ -175,14 +175,17 @@ foreach ($arguments in @('--scales', "1`n::error::a", 'x.exe'), @("--x`n##[error
 }
 
 # --- Programs that behave badly
-foreach ($way in 'texts', 'never', 'lies', 'restless', 'child', 'crash', 'hang', 'grow', 'stack', 'deep', 'many', 'large', 'slow', 'overwrite') {
-    $r = Run @('--pictures', "$place\$way", '--json', "$place\$way.json", "$Bin\rude.exe", $way) $project 600
+$screen = Screen
+foreach ($case in 'texts', 'never', 'lies', 'restless', 'child', 'crash', 'hang', 'grow', 'stack', 'deep', 'many', 'large', 'slow', 'overwrite', 'never --change', 'restless --change', 'hang --change', 'child --change') {
+    $way, $change = $case -split ' '
+    $r = Run (@(if ($change) { '--mode', 'real', '--change' }) + @('--pictures', "$place\$case", '--json', "$place\$way.json", "$Bin\rude.exe", $way)) $project 600
     Start-Sleep 1
     $json = try { Get-Content "$place\$way.json" -Raw | ConvertFrom-Json | Out-Null; 'read' } catch { 'broken' }
     Say ($r.code -in 0, 1, 2 -and -not $r.commands -and -not (Left rude) -and $r.memory -lt 3000 -and $json -eq 'read') `
-        "$way ended with $($r.code) after $($r.seconds) s, $($r.memory) MB, $($r.commands) lines with commands, $(Left rude) programs left, JSON $json"
+        "$case ended with $($r.code) after $($r.seconds) s, $($r.memory) MB, $($r.commands) lines with commands, $(Left rude) programs left, JSON $json"
     Get-Process rude -ErrorAction Ignore | Stop-Process -Force
 }
+Say ((Screen) -eq $screen) "the screen has $(Screen) again"
 
 # --- rsScaled itself is ended from outside, which it cannot notice
 $p = Start-Process "$Tool\rsscaled.exe" "`"$Bin\sample-clean.exe`"" -PassThru
