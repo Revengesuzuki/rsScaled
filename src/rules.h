@@ -20,6 +20,7 @@ enum class Rule {
 const char* ruleName(Rule rule);
 // As much of an UTF-8 text as fits into so many bytes, without the first part of a letter at the end
 std::string firstLetters(const std::string& text, std::size_t bytes);
+std::string shortened(const std::string& text, std::size_t bytes = 60);   // with "..." when that is not all
 bool isNote(Rule rule);
 
 struct Finding {

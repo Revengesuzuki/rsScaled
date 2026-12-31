@@ -1,5 +1,7 @@
 #include "apart.h"
 
+#include "rules.h"
+
 #include <algorithm>
 #include <map>
 #include <set>
@@ -40,7 +42,7 @@ void beyond(const std::map<std::string, Seen>& a, const std::map<std::string, Se
         const auto other = b.find(key);
         const int most = other == b.end() ? 0 : *std::max_element(other->second.times.begin(), other->second.times.end());
         if (*std::min_element(seen.times.begin(), seen.times.end()) > most)
-            out.push_back("the window \"" + seen.title + "\" is there only " + when);
+            out.push_back("the window \"" + shortened(seen.title) + "\" is there only " + when);
     }
 }
 

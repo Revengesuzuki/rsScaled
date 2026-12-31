@@ -1,28 +1,44 @@
 #include "report.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <sstream>
 
 namespace {
 
 // Line breaks would make the text report hard to read, and a console or a runner obeys some of what a program may write there.
+// "##[...]" is a command for a runner wherever it stands in a line.
 std::string plain(const std::string& s)
 {
     std::string out;
-    for (const char c : s)
-        out += static_cast<unsigned char>(c) < ' ' || c == 0x7F ? ' ' : c;
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        const auto c = static_cast<unsigned char>(s[i]), next = static_cast<unsigned char>(i + 1 < s.size() ? s[i + 1] : 0);
+        if (c < ' ' || c == 0x7F) {
+            out += ' ';
+        } else if (c == 0xC2 && next >= 0x80 && next < 0xA0) {     // U+0080 to U+009F
+            out += ' ';
+            ++i;
+        } else {
+            if (c == '#' && out.ends_with('#'))
+                out += ' ';
+            out += s[i];
+        }
+    }
+    return out;
+}
+
+// The same for the beginning of a line, where a runner also obeys "::". Spaces of any kind may stand before it.
+std::string plainStart(const std::string& s)
+{
+    std::string out = plain(s);
+    const std::size_t at = out.find("::");
+    if (at != std::string::npos && std::none_of(out.begin(), out.begin() + static_cast<std::ptrdiff_t>(at), [](char c) { return c > ' '; }))
+        out.insert(at + 1, 1, ' ');
     return out;
 }
 
 // Long captions too
-std::string brief(const std::string& s, std::size_t limit = 60)
-{
-    std::string out = plain(s);
-    if (out.size() > limit) {
-        out = firstLetters(out, limit) + "...";
-    }
-    return out;
-}
+std::string brief(const std::string& s, std::size_t limit = 60) { return shortened(plain(s), limit); }
 
 std::string quoted(const std::string& s)
 {
@@ -63,7 +79,7 @@ void writeFindings(std::ostream& out, const char* title, const std::vector<Findi
             out << " \"" << brief(f.text) << '"';
         out << ": " << brief(f.message, 400) << '\n';
         if (!f.control.empty()) {
-            out << "        " << plain(f.control);
+            out << "        " << plainStart(f.control);
             if (f.id)
                 out << " id " << f.id;
             out << " in \"" << brief(f.window) << "\"\n";
@@ -129,7 +145,7 @@ ExitCode exitCode(const Report& r)
 std::string textReport(const Report& r)
 {
     std::ostringstream out;
-    out << "rsScaled " << r.version << ", " << r.program << '\n';
+    out << "rsScaled " << r.version << ", " << plain(r.program) << '\n';
     out << (r.mode == "real" ? "real scale" : "fake scale: only the program was told about it");
     if (r.screen.width())       // not known when the program did not start
         out << ", screen " << r.screen.width() << 'x' << r.screen.height();
@@ -137,7 +153,7 @@ std::string textReport(const Report& r)
     if (!r.error.empty())
         out << "could not check: " << plain(r.error) << '\n';
     for (const std::string& difference : r.disturbed)
-        out << "warning: " << brief(difference, 200) << '\n';
+        out << "warning: " << brief(difference, 400) << '\n';
     for (const std::string& remark : r.remarks)
         out << "note: " << plain(remark) << '\n';
 
@@ -146,7 +162,7 @@ std::string textReport(const Report& r)
         if (!s.error.empty())
             out << "  could not check: " << plain(s.error) << '\n';
         for (const State& state : s.states) {
-            out << "  " << state.name << ": " << state.windows << (state.windows == 1 ? " window, " : " windows, ")
+            out << "  " << plainStart(state.name) << ": " << state.windows << (state.windows == 1 ? " window, " : " windows, ")
                 << state.coverage.texts << " texts checked, " << state.verdict.problems.size()
                 << (state.verdict.problems.size() == 1 ? " problem\n" : " problems\n");
             writeFindings(out, "not there at 100%:", state.verdict.problems);
