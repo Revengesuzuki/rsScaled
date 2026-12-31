@@ -1318,6 +1318,9 @@ the runner's folder for temporary files first now. The workflow `ci` puts files 
 into the folder before it tries the action. Each leaves a mark when it runs, and none may be there afterwards. The path of the
 program and the name of the report count from the folder of the repository as before, and the workflow looks for that too.
 
+On Windows Server 2025 the step was not affected before either. In that folder PowerShell started the `cmake.exe` of the runner by name,
+and none of the four files left a mark. The change stays, because the build does not depend on that any more.
+
 ## Fourth round of the last review
 
 On 31 December 2026: all of `src`, the action, both workflows and the README against the program, first by reading. It had findings, so it
@@ -1355,7 +1358,8 @@ program and 1 for the other, with the label at both scales. The same with versio
 
 ## What is missing for version 3.0.0
 
-Two rounds of the review in a row without a finding. The first four had findings, so the count is 0. Main has to be green after
+Two rounds of the review in a row without a finding. The first four had findings, so the count is 0. Version
+0.9.12 has the corrections of the fourth. Main has to be green after
 that, with no open pull request and no draft of a release.
 
 ## Next
