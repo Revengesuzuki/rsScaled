@@ -1095,7 +1095,7 @@ void coverageLimits()
     s.s.drawn.clear();
     s.s.windows[0].text.clear();
     c = coverage(s.s);
-    CHECK(c.notChecked.size() == 1 && c.notChecked[0] == "Qt5Window: no text that could be checked was seen" && c.unseen.empty());
+    CHECK(c.notChecked.size() == 1 && c.notChecked[0] == "Qt5Window: it draws its texts itself, so text that is cut off was not checked, only the size of the window" && c.unseen.empty());
 }
 
 void damagedFiles()
@@ -2063,6 +2063,17 @@ void elements()
     CHECK(c.texts == 2 && c.notChecked.empty() && c.unseen.empty());
     CHECK(shot({{5, text, false, {58, 81, 152, 97}, "", "Name:"}}).drawn.empty());       // no such parent
     CHECK(shot({}).windows.size() == 1);
+
+    // Too many of them, or too deep in each other
+    std::vector<Element> many(mostElements, label), deep;
+    CHECK(shot(many).windows[0].partly && coverage(shot(many)).notChecked.size() == 1);
+    many.pop_back();
+    CHECK(!shot(many).windows[0].partly && coverage(shot(many)).notChecked.empty());
+    for (int i = 0; i <= deepestElement; ++i)
+        deep.push_back({i - 1, pane, false, {58, 81, 300, 197}, "", ""});
+    CHECK(!shot(deep).windows[0].partly);
+    deep.push_back({deepestElement, pane, false, {58, 81, 300, 197}, "", ""});
+    CHECK(shot(deep).windows[0].partly);
 }
 
 int main()

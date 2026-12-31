@@ -28,6 +28,20 @@ foreach ($bits in '', '32') {
         if ($all.states.alsoAt100 | Where-Object { $_ }) { $broken++; Get-Content "$folder/100-0.tsv" | Where-Object { $_ -match '^(drawn|window)' } }
     }
 }
+# With MFC, where the machine has it. The planted one has no room.
+foreach ($name in 'mfc-clean', 'mfc-clean32', 'mfc-planted', 'mfc-planted32') {
+    foreach ($way in '', 'sheet') {
+        if (-not (Test-Path "$Bin/$name.exe")) { "$name was not built"; continue }
+        $output = & "$Bin/rsscaled.exe" --mode fake --longer $Percent --scales 125 --json "$Out/$name.json" --pictures $Out "$Bin/$name.exe" @(if ($way) { $way }) | Out-String
+        $code = $LASTEXITCODE
+        $longer = @((Get-Content "$Out/$name.json" -Raw | ConvertFrom-Json).scales | Where-Object longer)
+        $found = @($longer.states.problems | Where-Object { $_ } | ForEach-Object { "$($_.rule): $($_.text)" })
+        $left = @($longer.states.notLonger | Where-Object { $_ })
+        $good = $name -like '*planted*' ? $code -eq 1 -and $found.Count -ge 4 : $code -eq 0 -and -not $found
+        "$($good ? 'ok   ' : 'WRONG') $name $way`: $($found.Count) problems, $($left.Count) not longer, exit code $code"
+        if (-not $good -or $left) { $broken++; $output }
+    }
+}
 # Windows lays out a property sheet by itself. This shows whether it does the same at the real scale. Only on a runner.
 if ($env:GITHUB_ACTIONS) { & "$Bin/rsscaled.exe" --mode real --scales 125,150 "$Bin/growing.exe" sheet | Out-String }
 "`n$($ways.Count) ways to have room, for 64 and for 32 bits, $texts texts, $same of them not longer, $wrong false alarms, $broken without a clean result"

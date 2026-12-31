@@ -89,9 +89,9 @@ $screen = Screen
 # "desk" is what somebody gets at home: without this variable rsScaled does not take the machine for a runner of GitHub, and may
 # not touch the display. On a runner Windows writes down which screens and scales there were, and nobody can take that back.
 $runner = $env:RUNNER_ENVIRONMENT
-$ways = @{ desk = @(); fake = @(); longer = @('--longer', '40'); real = @('--mode', 'real'); change = @('--mode', 'real', '--change') }
-$samples = @{ longer = 'translated-clean', 'translated-clean32'; change = 'changing-clean', 'changing-clean32' }
-foreach ($mode in 'desk', 'fake', 'longer', 'real', 'change') {
+$ways = @{ desk = @(); fake = @(); longer = @('--longer', '40'); real = @('--mode', 'real'); change = @('--mode', 'real', '--change'); wpf = @('--mode', 'real', '--press', 'More') }
+$samples = @{ longer = 'translated-clean', 'translated-clean32'; change = 'changing-clean', 'changing-clean32'; wpf = , 'wpf-clean' }
+foreach ($mode in 'desk', 'fake', 'longer', 'real', 'change', 'wpf') {
     $env:RUNNER_ENVIRONMENT = $mode -eq 'desk' ? 'self-hosted' : $runner
     foreach ($sample in $samples[$mode] ?? ('sample-clean', 'sample-clean32')) {
         $r = Run ($ways[$mode] + "$Bin\$sample.exe")
@@ -114,7 +114,7 @@ Start-Sleep 3
 $starts = @(Get-Event -SourceIdentifier started | ForEach-Object { $_.SourceEventArgs.NewEvent } | Where-Object { $_.ParentProcessID -in $ids } | ForEach-Object ProcessName | Sort-Object -Unique)
 Unregister-Event started
 "rsscaled.exe started: $($starts -join ', ')"
-Say (-not ($starts | Where-Object { $_ -notin 'changing-clean.exe', 'changing-clean32.exe', 'translated-clean.exe', 'translated-clean32.exe', 'sample-clean.exe', 'sample-clean32.exe', 'rsscaled-load32.exe', 'conhost.exe' })) 'it started nothing else'
+Say (-not ($starts | Where-Object { $_ -notin 'changing-clean.exe', 'changing-clean32.exe', 'translated-clean.exe', 'translated-clean32.exe', 'wpf-clean.exe', 'sample-clean.exe', 'sample-clean32.exe', 'rsscaled-load32.exe', 'conhost.exe' })) 'it started nothing else'
 
 # --- Programs and libraries of the project with well-known names, and paths with spaces
 $mark = "$place\mark.txt"
