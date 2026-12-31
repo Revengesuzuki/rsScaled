@@ -36,3 +36,4 @@ struct Report {
 ExitCode exitCode(const Report& r);
 std::string textReport(const Report& r);
 std::string jsonReport(const Report& r);
+inline constexpr char jsonStart[] = "{\n  \"tool\": \"rsScaled\"";

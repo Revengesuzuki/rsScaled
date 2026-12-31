@@ -351,26 +351,27 @@ void moveText(DrawnText& d, LONG x, LONG y)
         OffsetRect(&box, x, y);
 }
 
-// A program that draws the items of its menu bar itself gets their places, counted from the corner of the window.
-// The answer is the same place in client coordinates.
+// A program that draws the items of its menu bar itself gets their places, counted from the corner of the window. In a
+// mirrored window that is the right one. The answer is the same place in client coordinates, counted from the left.
 bool inMenuBar(HWND window, const RECT& room, RECT& item)
 {
     const HMENU menu = GetWindowLongW(window, GWL_STYLE) & WS_CHILD ? nullptr : GetMenu(window);
     RECT frame{};
     if (!menu || !GetWindowRect(window, &frame))
         return false;
+    const bool fromRight = GetWindowLongW(window, GWL_EXSTYLE) & WS_EX_LAYOUTRTL;
+    const POINT client = cornerOf(window);
     for (int i = 0; i < GetMenuItemCount(menu); ++i) {
         MENUITEMINFOW info{};
         info.cbSize = sizeof info;
         info.fMask = MIIM_FTYPE;
         if (!GetMenuItemInfoW(menu, i, TRUE, &info) || !(info.fType & MFT_OWNERDRAW) || !GetMenuItemRect(window, menu, i, &item))
             continue;
-        OffsetRect(&item, -frame.left, -frame.top);
-        if (EqualRect(&item, &room)) {
-            OffsetRect(&item, frame.left, frame.top);
-            MapWindowPoints(nullptr, window, reinterpret_cast<POINT*>(&item), 2);
+        const RECT given{fromRight ? frame.right - item.right : item.left - frame.left, item.top - frame.top,
+            fromRight ? frame.right - item.left : item.right - frame.left, item.bottom - frame.top};
+        OffsetRect(&item, -client.x, -client.y);
+        if (EqualRect(&given, &room))
             return true;
-        }
     }
     return false;
 }

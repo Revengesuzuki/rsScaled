@@ -22,6 +22,18 @@ struct Shot {
     TopWindows windows;                         // after the pictures, when a message about an error has had its time
 };
 
+// Only a file from an earlier run may be replaced. It begins like the new one.
+bool mayReplace(const std::filesystem::path& file, const std::string& start)
+{
+    std::error_code none;
+    if (!std::filesystem::exists(file, none) && !none)
+        return true;
+    std::ifstream in(file, std::ios::binary);
+    std::string found(start.size(), '\0');
+    in.read(found.data(), static_cast<std::streamsize>(found.size()));
+    return in.is_open() && (!in.gcount() || (in && found == start));
+}
+
 bool save(const std::filesystem::path& file, const std::string& text)
 {
     std::ofstream out(file, std::ios::binary);
@@ -68,7 +80,7 @@ std::string measure(const Options& o, int scale, std::vector<Shot>& shots, std::
         shot.snapshot.display = displayScale();
         if (!o.keep.empty()) {
             const auto file = std::filesystem::path(fromUtf8(o.keep)) / (std::to_string(scale) + "-" + std::to_string(step) + ".tsv");
-            if (!save(file, program.lastFile()))
+            if (!mayReplace(file, snapshotStart) || !save(file, program.lastFile()))
                 remarks.insert("could not write to " + o.keep);
         }
         if (std::string e = checkScale(shot.snapshot); !e.empty())
@@ -355,11 +367,8 @@ Report check(const Options& o)
     return report;
 }
 
-} // namespace
-
-int wmain(int argc, wchar_t** argv)
+int run(int argc, wchar_t** argv)
 {
-    SetConsoleOutputCP(CP_UTF8);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
     std::vector<std::string> args;
@@ -375,6 +384,10 @@ int wmain(int argc, wchar_t** argv)
         return nothingFound;
     }
 
+    if (!options.json.empty() && !mayReplace(fromUtf8(options.json), jsonStart)) {
+        std::fprintf(stderr, "rsscaled: %s is not a report of rsScaled, so it stays as it is\n", options.json.c_str());
+        return couldNotCheck;
+    }
     const Report report = check(options);
     std::fputs(textReport(report).c_str(), stdout);
     std::fflush(stdout);
@@ -383,4 +396,18 @@ int wmain(int argc, wchar_t** argv)
         return couldNotCheck;
     }
     return exitCode(report);
+}
+
+} // namespace
+
+int wmain(int argc, wchar_t** argv)
+{
+    SetConsoleOutputCP(CP_UTF8);
+    // On the way here everything is put back: the program ends, and a runner gets its scale again.
+    try {
+        return run(argc, argv);
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "rsscaled: %s\n", e.what());
+        return couldNotCheck;
+    }
 }

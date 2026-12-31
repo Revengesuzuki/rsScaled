@@ -434,20 +434,19 @@ void scaleControlFont(HWND window)
 }
 
 // A main window for which the program names no size gets three quarters of the work area from Windows. Below, room is
-// left for a minimized window first. The place that the program names does not count then.
+// left for a minimized window first. When the program names a place, Windows takes the way to the right end of the size at
+// a place that it does not tell, so that is left to Windows.
 // With more than one monitor, only Windows knows on which of them it will be. A window inside the main window of a program
 // may come without WS_CHILD, and gets its size from that one.
-void defaultSize(DWORD ex, DWORD style, int& x, int& y, int& width, int& height)
+void defaultSize(DWORD ex, DWORD style, int x, int& width, int& height)
 {
     RECT work{};
     STARTUPINFOW start{};
-    if (width != CW_USEDEFAULT || style & (WS_CHILD | WS_POPUP) || ex & WS_EX_MDICHILD || !aware() || realGetSystemMetrics(SM_CMONITORS) != 1 || !workArea(primaryMonitor(), work))
+    if (width != CW_USEDEFAULT || x != CW_USEDEFAULT || style & (WS_CHILD | WS_POPUP) || ex & WS_EX_MDICHILD || !aware() || realGetSystemMetrics(SM_CMONITORS) != 1 || !workArea(primaryMonitor(), work))
         return;
     GetStartupInfoW(&start);
     if (start.dwFlags & STARTF_USESIZE)
         return;
-    if (x != CW_USEDEFAULT)
-        x = y = CW_USEDEFAULT;
     width = (work.right - work.left) * 3 / 4;
     height = (work.bottom - work.top - realGetSystemMetricsForDpi(SM_CYMINIMIZED, g_realDpi)) * 3 / 4;
 }
@@ -512,7 +511,7 @@ LRESULT WINAPI fakeDefFrameProcA(HWND window, HWND client, UINT message, WPARAM 
 
 HWND WINAPI fakeCreateWindowExW(DWORD ex, LPCWSTR cls, LPCWSTR text, DWORD style, int x, int y, int w, int h, HWND parent, HMENU menu, HINSTANCE m, LPVOID p)
 {
-    defaultSize(ex, style, x, y, w, h);
+    defaultSize(ex, style, x, w, h);
     const HWND window = realCreateWindowExW(ex, cls, text, style, x, y, w, h, parent, menu, m, p);
     scaleControlFont(window);
     return window;
@@ -520,7 +519,7 @@ HWND WINAPI fakeCreateWindowExW(DWORD ex, LPCWSTR cls, LPCWSTR text, DWORD style
 
 HWND WINAPI fakeCreateWindowExA(DWORD ex, LPCSTR cls, LPCSTR text, DWORD style, int x, int y, int w, int h, HWND parent, HMENU menu, HINSTANCE m, LPVOID p)
 {
-    defaultSize(ex, style, x, y, w, h);
+    defaultSize(ex, style, x, w, h);
     const HWND window = realCreateWindowExA(ex, cls, text, style, x, y, w, h, parent, menu, m, p);
     scaleControlFont(window);
     return window;

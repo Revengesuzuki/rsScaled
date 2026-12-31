@@ -159,7 +159,7 @@ std::string textReport(const Report& r)
 std::string jsonReport(const Report& r)
 {
     std::ostringstream out;
-    out << "{\n  \"tool\": \"rsScaled\",\n  \"version\": " << quoted(r.version) << ",\n  \"program\": " << quoted(r.program)
+    out << jsonStart << ",\n  \"version\": " << quoted(r.version) << ",\n  \"program\": " << quoted(r.program)
         << ",\n  \"mode\": " << quoted(r.mode) << ",\n  \"screen\": [" << r.screen.width() << ", " << r.screen.height()
         << "],\n  \"strict\": " << (r.strict ? "true" : "false") << ",\n  \"result\": " << quoted(resultName(exitCode(r)))
         << ",\n  \"exitCode\": " << exitCode(r) << ",\n  \"error\": " << (r.error.empty() ? "null" : quoted(r.error)) << ",\n  \"remarks\": ";

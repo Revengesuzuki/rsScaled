@@ -117,6 +117,13 @@ std::string Program::startAlone(const std::string& program, const std::vector<st
 // Leaves the program stopped before its first instruction.
 std::string Program::create(const std::string& program, const std::vector<std::string>& arguments, unsigned long& threadId)
 {
+    // Windows would hand these to cmd.exe, which reads the arguments by rules of its own.
+    std::wstring name = fromUtf8(program);
+    while (!name.empty() && (name.back() == L'.' || name.back() == L' '))
+        name.pop_back();
+    CharLowerW(name.data());
+    if (name.ends_with(L".bat") || name.ends_with(L".cmd"))
+        return "a batch file cannot be checked, name the program that it starts";
     std::wstring command = quote(fromUtf8(program));
     for (const std::string& a : arguments)
         command += L' ' + quote(fromUtf8(a));

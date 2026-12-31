@@ -13,7 +13,7 @@ bool hookAt(void* target, F* replacement, F*& original)
 
 inline void* exported(const wchar_t* module, const char* name)
 {
-    const HMODULE m = LoadLibraryW(module);
+    const HMODULE m = LoadLibraryExW(module, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);   // never one beside the program
     return m ? reinterpret_cast<void*>(GetProcAddress(m, name)) : nullptr;
 }
 
