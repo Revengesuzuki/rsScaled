@@ -38,7 +38,7 @@ constexpr Kind kinds[] = {
     {50036, "Table", true, false, true},
     {50037, "TitleBar", false, false, true},
 };
-constexpr int text = 50020, titleBar = 50037, pane = 50033;
+constexpr int text = 50020, tabItem = 50019, titleBar = 50037, pane = 50033;
 
 Kind kindOf(int type)
 {
@@ -57,7 +57,7 @@ public:
             children_[static_cast<std::size_t>(elements[i].parent + 1)].push_back(i);
     }
 
-    void run() { add(0, top_, nullptr, false, 0); }
+    void run() { add(0, top_, top_, nullptr, false, 0); }
 
 private:
     struct Holder {
@@ -72,7 +72,7 @@ private:
     }
 
     // The list of windows begins with the topmost one, and an element lies on those before it.
-    void add(std::size_t list, std::uint64_t parent, const Holder* holder, bool scrolled, int depth)
+    void add(std::size_t list, std::uint64_t above, std::uint64_t outer, const Holder* holding, bool scrolled, int depth)
     {
         if (depth > 100)
             return;
@@ -81,6 +81,10 @@ private:
             const Element& e = elements_[i];
             if (e.type == titleBar || e.where.empty() || (scrolled && e.offscreen))
                 continue;
+            // A tab is only as large as its caption, but its page is in it too.
+            const bool page = list && elements_[list - 1].type == tabItem && intersect(e.where, elements_[list - 1].where).empty();
+            const std::uint64_t parent = page ? outer : above;
+            const Holder* const holder = page ? nullptr : holding;
             const Kind kind = kindOf(e.type);
             const bool letters = e.type == text && std::none_of(children_[i + 1].begin(), children_[i + 1].end(), [&](std::size_t c) { return elements_[c].type == text; });
             if (letters && holder) {
@@ -108,7 +112,7 @@ private:
             if (kind.closed)
                 continue;
             const Holder own{s_.windows.size() - 1, e.where};
-            add(i + 1, handle, kind.holdsText ? &own : nullptr, scrolled || scrolls(i), depth + 1);
+            add(i + 1, handle, parent, kind.holdsText ? &own : nullptr, scrolled || scrolls(i), depth + 1);
         }
     }
 
