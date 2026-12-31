@@ -1414,6 +1414,9 @@ What it showed on 31 December 2026, on Windows Server 2025 with the package of v
 - Stopped with Ctrl+Break the scale, the size, the console and the folder for temporary files are as before. Ended by force, the program
   under test is gone too, but the scale stays, and so can a file in the folder for temporary files. Nothing can prevent that from inside.
 
+The test looks at the time of a start too, because Windows gives the number of a program that has ended to another one, which can then seem to have been started by
+rsScaled. Run 116 of `ci` is green in all jobs with that.
+
 Not tried: other versions of Windows, a cancelled workflow, a full disk, and the actions of GitHub that `action.yml` uses.
 
 ## Versions
@@ -1473,7 +1476,7 @@ Thai. For 64 and for 32 bits, with 40%: 290 texts, no false alarm (run 103). It 
 - A text that a program puts together from two was listed as not longer.
 
 MFC, 64 and 32 bits, static: `samples/mfc.cpp` has a dialog and a property sheet, with texts from `CString::LoadString`, `CString::Format` and
-`AfxFormatString1`. All got longer, the one with room had nothing, and the one without room was found. MFC as a library of its own gives the same (run 117 of `ci`).
+`AfxFormatString1`. All got longer, the one with room had nothing, and the one without room was found. MFC as a library of its own gives the same (run 119 of `ci`).
 Run 106 of `ci` was green in all jobs, `harmless` too. Another look at the code of `--longer` from start to end found nothing.
 
 **Programs of others.** On 31 December 2026, in Wine 9 on a machine that nobody else sees, so no log names them. Nine programs for 64 bits that take their
