@@ -84,6 +84,19 @@ jobs:
       - name: Samples, fake scale on a display at 150%
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: ./build/bin/at-scale.exe 150 pwsh -NoProfile -File tests/samples.ps1 -Bin build/bin -Mode fake -Out out/at-150 -Few
+      - name: Stopped in the middle
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        run: |
+          ./build/bin/stop.exe build/bin/rsscaled.exe build/bin/sample-clean.exe
+          $code = $LASTEXITCODE
+          ./build/bin/stop.exe build/bin/rsscaled.exe --mode real build/bin/sample-clean.exe
+          exit ($code + $LASTEXITCODE)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tests
+          path: |
+            build/bin/sample-*.exe
+            build/bin/rude.exe
       - name: Fake against real
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: |
@@ -131,11 +144,40 @@ jobs:
           program: build/bin/sample-planted.exe
           scales: 125,150
           report: action-planted
+      # Nothing in the inputs is code, whatever it looks like.
+      - name: The action with strange inputs
+        id: strange
+        if: inputs.action
+        continue-on-error: true
+        uses: ./
+        with:
+          program: build/bin/program-tests.exe
+          arguments: |
+            arguments
+            strange.txt
+            "$(Set-Content used.txt 1)"
+            '; Set-Content used.txt 2; '
+            `"; Set-Content used.txt 3 #
+          report: strange $(Set-Content used.txt 4) 'name'
+      - name: The action with a line break in a name
+        id: lines
+        if: inputs.action
+        continue-on-error: true
+        uses: ./
+        with:
+          program: build/bin/sample-clean.exe
+          report: |
+            two
+            ::warning::lines
       - name: Only the planted sample may fail
         if: inputs.action
         run: |
           'clean ${{ steps.clean.outputs.exit-code }}, planted ${{ steps.planted.outputs.exit-code }}'
           if ('${{ steps.clean.outputs.exit-code }}' -ne '0' -or '${{ steps.planted.outputs.exit-code }}' -ne '1') { exit 1 }
+          'strange ${{ steps.strange.outputs.exit-code }}, line break ${{ steps.lines.outputs.exit-code }}'
+          $want = '"$(Set-Content used.txt 1)"', "'; Set-Content used.txt 2; '", '`"; Set-Content used.txt 3 #'
+          if (Compare-Object $want (Get-Content strange.txt)) { 'the arguments did not arrive as they were given'; exit 1 }
+          if ('${{ steps.lines.outputs.exit-code }}' -ne '2') { exit 1 }
           if (Test-Path used.txt) { 'the build of the action ran a file of this folder'; exit 1 }
           if (-not (Test-Path action-clean/report.json) -or -not (Test-Path action-planted/report.json)) { 'a report is not in this folder'; exit 1 }
       - uses: actions/upload-artifact@v4
@@ -187,3 +229,28 @@ jobs:
             if (Test-Path $env:PLANTED_MARK) { 'the planted library was loaded'; exit 1 }
           }
           'an ordinary program loads the planted library, rsscaled.exe does not'
+  # What the package does to a computer, with programs that behave badly too.
+  harmless:
+    if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.windows
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tests
+            docs
+      - uses: actions/download-artifact@v4
+        with:
+          name: rsscaled-windows-x64
+          path: package
+      - uses: actions/download-artifact@v4
+        with:
+          name: tests
+          path: build/bin
+      - run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake -S tests/planted -B planted | Out-Null
+          cmake --build planted --config Release -- /verbosity:minimal /nologo
+          ./tests/harmless.ps1 -Tool package -Bin build/bin -Planted planted/dwmapi.dll

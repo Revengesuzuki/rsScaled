@@ -54,6 +54,8 @@ runs:
         STRICT: ${{ inputs.strict }}
         REPORT: ${{ inputs.report }}
       run: |
+        # Line breaks in this name would come back in error messages, where a runner looks for commands.
+        if ($env:REPORT -match '[\x00-\x1F]') { 'the name of the report has a line break or another control character'; 'exit-code=2' >> $env:GITHUB_OUTPUT; exit 2 }
         $lines = { param($s) $s -split '\r?\n' | ForEach-Object Trim | Where-Object { $_ } }
         New-Item -ItemType Directory -Force $env:REPORT | Out-Null
         $options = @('--mode', $env:MODE, '--scales', $env:SCALES, '--screen', $env:SCREEN, '--json', "$env:REPORT/report.json", '--pictures', $env:REPORT)

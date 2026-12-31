@@ -66,14 +66,34 @@ template <class F> void eachVisibleWindow(F f)
 
 } // namespace
 
+// The program that runs now, for stopNow(). Whoever holds the lock may change what it needs.
+std::mutex Program::lock_;
+Program* Program::running_ = nullptr;
+
 Program::Program() : job_(own(CreateJobObjectW(nullptr, nullptr)))
 {
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     SetInformationJobObject(job_.get(), JobObjectExtendedLimitInformation, &limits, sizeof limits);
+    const std::lock_guard hold(lock_);
+    running_ = this;
 }
 
 Program::~Program()
+{
+    const std::lock_guard hold(lock_);
+    end();
+    running_ = nullptr;
+}
+
+void Program::stopNow()
+{
+    lock_.lock();       // for good, so that nothing starts any more
+    if (running_)
+        running_->end();
+}
+
+void Program::end()
 {
     TerminateJobObject(job_.get(), 0);
     if (process_)
@@ -88,7 +108,11 @@ std::string Program::start(const std::string& program, const std::vector<std::st
 {
     std::wstring folder(MAX_PATH + 1, L'\0');
     folder.resize(GetTempPathW(static_cast<DWORD>(folder.size()), folder.data()));
-    file_ = folder + L"rsscaled-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64()) + L".tsv";
+    const std::wstring file = folder + L"rsscaled-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64()) + L".tsv";
+    {
+        const std::lock_guard hold(lock_);
+        file_ = file;
+    }
 
     // The probe reads these and removes them again.
     SetEnvironmentVariableW(outVariable, file_.c_str());
@@ -130,6 +154,7 @@ std::string Program::create(const std::string& program, const std::vector<std::s
     STARTUPINFOW startup{};
     startup.cb = sizeof startup;
     PROCESS_INFORMATION info{};
+    const std::lock_guard hold(lock_);      // until the job has it
     const BOOL created = CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, CREATE_SUSPENDED, nullptr, nullptr, &startup, &info);
     if (!created) {
         const DWORD error = GetLastError();
@@ -239,7 +264,7 @@ void Program::photographAll(TopWindows& list, bool fake) const
         Picture calm;       // what steady() makes of all so far
     };
     std::vector<Taken> taken(list.size());
-    std::size_t room = mostPixels;
+    Camera camera;
     for (std::size_t i = 0; i < list.size(); ++i) {
         const HWND w = reinterpret_cast<HWND>(static_cast<ULONG_PTR>(list[i].handle));
         // Windows stretches a program that is not DPI aware, and rsScaled does not look into such a window.
@@ -251,8 +276,7 @@ void Program::photographAll(TopWindows& list, bool fake) const
         MapWindowPoints(w, nullptr, reinterpret_cast<POINT*>(&client), 2);
         list[i].frame = {frame.left, frame.top, frame.right, frame.bottom};
         list[i].inside = Rect{client.left, client.top, client.right, client.bottom}.moved(-frame.left, -frame.top);
-        taken[i].last = taken[i].calm = photograph(w, room);
-        room -= taken[i].last.pixels.size();
+        taken[i].last = taken[i].calm = camera.take(w);
     }
     if (std::all_of(taken.begin(), taken.end(), [](const Taken& t) { return t.calm.empty(); }))
         return;
@@ -264,12 +288,14 @@ void Program::photographAll(TopWindows& list, bool fake) const
     for (const DWORD pause : pauses) {
         bool more = ++n < enough;
         Sleep(pause);
+        camera.again();
         for (std::size_t i = 0; i < list.size(); ++i) {
             Taken& t = taken[i];
             if (t.calm.empty())
                 continue;
             std::vector<Picture> both(2);
-            both[1] = photograph(reinterpret_cast<HWND>(static_cast<ULONG_PTR>(list[i].handle)));
+            // One that has grown cannot be compared, so it needs no more room than before.
+            both[1] = camera.take(reinterpret_cast<HWND>(static_cast<ULONG_PTR>(list[i].handle)), t.last.pixels.size());
             if (both[1].empty()) {      // gone, or the program hangs
                 t = {};
                 continue;
@@ -363,6 +389,10 @@ std::string Program::capture(Snapshot& out)
         return ended();
     if (result != WAIT_OBJECT_0)
         return "the program did not answer within 60 seconds";
+    // Another part of the program could have written something else there.
+    std::error_code none;
+    if (const auto size = std::filesystem::file_size(file_, none); !none && size > 100'000'000)
+        return "the snapshot is too large";
     std::ifstream in(std::filesystem::path(file_), std::ios::binary);
     text_.assign(std::istreambuf_iterator<char>(in), {});
     std::istringstream text(text_);

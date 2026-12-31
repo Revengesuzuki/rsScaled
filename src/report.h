@@ -34,6 +34,8 @@ struct Report {
 };
 
 ExitCode exitCode(const Report& r);
+// A text from somewhere else as a part of one line, without anything that a console or a runner would obey.
+std::string plain(const std::string& s);
 std::string textReport(const Report& r);
 std::string jsonReport(const Report& r);
 inline constexpr char jsonStart[] = "{\n  \"tool\": \"rsScaled\"";

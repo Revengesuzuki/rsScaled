@@ -190,7 +190,7 @@ Known gaps:
 | 20 January | 12 more programs, corrections to the report about programs that end | Done on 31 December, only in Wine |
 | 7 January | The test on Windows for version 0.9.8, the first round of the last review | Done on 31 December |
 | 7 January | The second round of the last review, the package on another machine | Done on 31 December, with findings |
-| 7 January | The rest of what is missing for version 3.0.0 | |
+| 7 January | What is ready by then, see Versions | |
 
 ## What the field test showed
 
@@ -1356,17 +1356,64 @@ On 31 December 2026: [rsScaled-example](https://github.com/Revengesuzuki/rsScale
 label that does not grow. The action ran there with version 0.9.9 at the real scale, at 125% and 150%. It gave 0 for the good
 program and 1 for the other, with the label at both scales. The same with version 0.9.11.
 
-## What is missing for version 3.0.0
+## Fifth round of the last review
 
-Two rounds of the review in a row without a finding. The first four had findings, so the count is 0. Version
-0.9.12 has the corrections of the fourth. Main has to be green after
-that, with no open pull request and no draft of a release.
+On 31 December 2026: all of `src`, the action, both workflows and the README, with a closer look at what versions 0.9.11 and 0.9.12 had
+changed. It had findings, so it does not count. They are in the CHANGELOG for version 0.9.13. How each one was shown, first with the old
+program and then with the new one:
+
+- Stopped in the middle: `tests/stop.cpp` sends Ctrl+Break. On Windows the display stayed at 144 DPI and one file was left. In Wine the
+  handler of a program is not called, so this is tested on Windows only.
+- Memory: 4,000 buttons on one place, `tests/rude.cpp stack`. On Windows the old program took 9.5 GB, in Wine it was ended by the system.
+- Pictures that grow while they are taken: `program_tests.cpp`, 995 MB in Wine before and 439 MB after.
+- `--pictures` over notes with the name of a picture, line breaks in options: by hand in Wine, and in `tests/harmless.ps1` now.
+- The probe asked for the class of a window for every pair of windows, with a regular expression each time. 9,900 buttons took minutes.
+
+## What rsScaled does to a computer
+
+`tests/harmless.ps1` runs in the job `harmless` of the workflow `ci`, on a machine that did not build the package. It compares the files,
+their contents and their rights in the project, its `.git` folder, the home folder and the folder for temporary files, and the settings
+of the user, before and after. It looks at the programs that rsScaled starts and at its network connections, puts programs and libraries
+with well-known names into the current folder, tries folders that are read only, links, files that exist, texts with commands for a
+runner, and 14 programs that behave badly.
+
+What it showed on 31 December 2026, on Windows Server 2025 with the package of version 0.9.13:
+
+- Project, `.git` folder and home folder as before, no file and no key with the name of rsScaled, no network connection while it ran.
+  It started the program under test and `rsscaled-load32.exe`, nothing else. No planted program or library ran.
+- Where rsScaled does not take the machine for a runner, as at a desk, the settings of the display, the desktop and the console are as
+  before. On a runner it changes the screen. The size and the scale are the first ones again afterwards, but Windows keeps entries about
+  the display under `GraphicsDrivers\ScaleFactors` and `Control Panel\Desktop\PerMonitorSettings`. rsScaled leaves them alone.
+- All 14 programs that behave badly came to an end, in 59 seconds at most, with less than 1 GB and with no program left.
+- Stopped with Ctrl+Break the scale, the size, the console and the folder for temporary files are as before. Ended by force, the program
+  under test is gone too, but the scale stays, and so can a file in the folder for temporary files. Nothing can prevent that from inside.
+
+Not tried: other versions of Windows, a cancelled workflow, a full disk, and the actions of GitHub that `action.yml` uses.
+
+## Versions
+
+Decided by the owner on 31 December 2026: no jump from 0.x to 3.0.0. Each of 1.0.0, 2.0.0 and 3.0.0 comes with one large new thing that
+people who use rsScaled notice. Corrections get a small number. Each needs the tests, a review without a finding, and `harmless` with the
+new code. When the time is not enough, the rest stays undone.
+
+**1.0.0: the scale changes while the program runs.** Until now rsScaled only starts programs at a scale. People also move a window from the
+laptop to a monitor, or dock the laptop, and Windows then tells the running program its new scale with `WM_DPICHANGED`. Programs forget
+parts of that: a font grows and its button does not, a dialog that opens later takes the scale from the start of the program. A start at
+150% shows none of this. With `--change` rsScaled starts the program at 100%, changes the display, looks, presses the names, changes the
+display back and looks again. Only what a start at the same scale does not show counts. It needs a real display that changes, so it
+works on a runner and not at a desk.
+
+2.0.0 and 3.0.0 are open. Candidates, none of them tried:
+
+- Longer texts, as after a translation. The rules would be the same, and the texts would grow instead of the scale.
+- Looking at every page of a window with tabs without naming them. Pressing other things by itself is out of the question, because
+  nobody knows what a button does.
+- DirectWrite, the largest gap in the list of limits.
 
 ## Next
 
-1. The fifth round of the review, and a sixth one when it has no finding.
-2. Decision 34 gave no report in four samples. The one problem of its kind in them needed decision 42. Another list is not
-   worth the runs for this. The list of the ninth sample has 72 repositories that were not asked for.
+1. Version 0.9.13, then a review of its code.
+2. `--change`, see above.
 3. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does
    not have. Nothing in the program can change that, see below. A table with the real sizes would have to be kept for every
    version of Windows.

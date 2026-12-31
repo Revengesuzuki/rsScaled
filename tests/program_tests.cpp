@@ -1,5 +1,6 @@
 // Starts this program itself, and breaks what Windows seldom breaks, to see what the user is told then.
 #include "hook.h"
+#include "picture.h"
 #include "press.h"
 #include "program.h"
 #include "utf8.h"
@@ -31,7 +32,9 @@ void check(bool good, const char* what, int line)
 decltype(&AssignProcessToJobObject) realAssign;
 decltype(&TerminateProcess) realTerminate;
 decltype(&CoCreateInstance) realCreate;
+decltype(&GlobalMemoryStatusEx) realMemory;
 bool g_refuse = false, g_slow = false;
+DWORDLONG g_memory = 0;     // what the computer is said to have left
 
 BOOL WINAPI refuseJob(HANDLE job, HANDLE process)
 {
@@ -55,6 +58,14 @@ HRESULT WINAPI createSlowly(REFCLSID cls, IUnknown* outer, DWORD context, REFIID
     if (g_slow)
         Sleep(12000);
     return realCreate(cls, outer, context, id, out);
+}
+
+BOOL WINAPI memoryLeft(MEMORYSTATUSEX* m)
+{
+    const BOOL done = realMemory(m);
+    if (g_memory)
+        m->ullAvailPhys = g_memory;
+    return done;
 }
 
 std::wstring ownPath()
@@ -101,9 +112,27 @@ int wmain(int argc, wchar_t** argv)
             DispatchMessageW(&m);
         return 0;
     }
+    // Windows that take their time for a picture, but never as long as one that hangs
+    if (argc > 2 && !wcscmp(argv[1], L"slow")) {
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
+        WNDCLASSW c{};
+        c.lpszClassName = L"Slow";
+        c.lpfnWndProc = [](HWND w, UINT message, WPARAM a, LPARAM b) -> LRESULT {
+            if (message == WM_PRINT || message == WM_PRINTCLIENT)
+                Sleep(3000);
+            return DefWindowProcW(w, message, a, b);
+        };
+        RegisterClassW(&c);
+        for (int i = 0; i < _wtoi(argv[2]); ++i)
+            CreateWindowExW(0, L"Slow", L"One of many", WS_POPUP | WS_VISIBLE, i, i, 100, 100, nullptr, nullptr, nullptr, nullptr);
+        for (MSG m; GetMessageW(&m, nullptr, 0, 0) > 0;)
+            DispatchMessageW(&m);
+        return 0;
+    }
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     CHECK(MH_Initialize() == MH_OK && hook(L"kernel32", "AssignProcessToJobObject", &refuseJob, realAssign)
-        && hook(L"kernel32", "TerminateProcess", &terminate, realTerminate) && hook(L"ole32", "CoCreateInstance", &createSlowly, realCreate));
+        && hook(L"kernel32", "TerminateProcess", &terminate, realTerminate) && hook(L"ole32", "CoCreateInstance", &createSlowly, realCreate)
+        && hook(L"kernel32", "GlobalMemoryStatusEx", &memoryLeft, realMemory));
     const std::string self = toUtf8(ownPath());
 
     // Every argument arrives as it was given.
@@ -197,6 +226,48 @@ int wmain(int argc, wchar_t** argv)
         std::printf("%s windows of %sx%s: %d MB at most\n", arguments[1].c_str(), arguments[2].c_str(), arguments[3].c_str(), static_cast<int>(peak()));
         CHECK(peak() < 700);
         CHECK(list.empty() || !list.front().picture.empty() == (list.size() > 1));
+    }
+
+    // The same when they become large only after the first picture. Those cannot be compared any more.
+    {
+        Program p;
+        CHECK(p.startAlone(self, {"windows", "60", "100", "80"}).empty() && p.waitForWindows(20000, 1500).empty());
+        TopWindows list = p.topWindows();
+        std::vector<HWND> windows = p.windows();
+        CHECK(list.size() == 60);
+        const Handle thread = own(CreateThread(nullptr, 0, [](void* all) -> DWORD {
+            Sleep(200);
+            for (const HWND w : *static_cast<std::vector<HWND>*>(all))
+                SetWindowPos(w, nullptr, 0, 0, 2400, 1600, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+            return 0; }, &windows, 0, nullptr));
+        PROCESS_MEMORY_COUNTERS m{};
+        EmptyWorkingSet(GetCurrentProcess());
+        GetProcessMemoryInfo(GetCurrentProcess(), &m, sizeof m);
+        p.photographAll(list, false);
+        WaitForSingleObject(thread.get(), INFINITE);
+        GetProcessMemoryInfo(GetCurrentProcess(), &m, sizeof m);
+        std::printf("60 windows that grow: %d MB at most\n", static_cast<int>(m.PeakWorkingSetSize / 1'000'000));
+        CHECK(m.PeakWorkingSetSize < 700'000'000);
+    }
+
+    // When little memory is free, it is not taken for pictures.
+    {
+        Program p;
+        CHECK(p.startAlone(self, {"windows", "1", "300", "200"}).empty() && p.waitForWindows(20000, 1500).empty());
+        CHECK(p.windows().size() == 1 && !photograph(p.windows().front()).empty());
+        g_memory = 1'000'000;
+        CHECK(p.windows().size() == 1 && photograph(p.windows().front()).empty());
+        g_memory = 0;
+    }
+
+    {
+        Program p;
+        CHECK(p.startAlone(self, {"slow", "40"}).empty() && p.waitForWindows(20000, 1500).empty());
+        TopWindows list = p.topWindows();
+        const ULONGLONG begin = GetTickCount64();
+        p.photographAll(list, false);
+        std::printf("%d slow windows took %llu ms\n", static_cast<int>(list.size()), GetTickCount64() - begin);
+        CHECK(GetTickCount64() - begin < 60000);
     }
 
     // Nobody knows yet whether there is such a button.

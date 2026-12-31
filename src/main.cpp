@@ -22,10 +22,14 @@ struct Shot {
     TopWindows windows;                         // after the pictures, when a message about an error has had its time
 };
 
-// Only a file from an earlier run may be replaced. It begins like the new one.
+constexpr char pngStart[] = "\x89PNG\r\n\x1A\n";
+
+// Only a file from an earlier run may be replaced. It begins like the new one. A link could lead to any file, so it stays too.
 bool mayReplace(const std::filesystem::path& file, const std::string& start)
 {
     std::error_code none;
+    if (std::filesystem::is_symlink(std::filesystem::symlink_status(file, none)))
+        return false;
     if (!std::filesystem::exists(file, none) && !none)
         return true;
     std::ifstream in(file, std::ios::binary);
@@ -39,6 +43,20 @@ bool save(const std::filesystem::path& file, const std::string& text)
     std::ofstream out(file, std::ios::binary);
     out << text;
     return static_cast<bool>(out.flush());
+}
+
+bool savePicture(const Picture& p, const std::filesystem::path& file) { return mayReplace(file, pngStart) && savePng(p, file.wstring()); }
+
+// The code page belongs to the console, so it is only changed while something is written.
+void print(FILE* to, const std::string& text)
+{
+    const UINT before = GetConsoleOutputCP();
+    if (before)
+        SetConsoleOutputCP(CP_UTF8);
+    std::fputs(text.c_str(), to);
+    std::fflush(to);
+    if (before)
+        SetConsoleOutputCP(before);
 }
 
 // Of the main display, as programs see it that start now
@@ -86,12 +104,9 @@ std::string measure(const Options& o, int scale, std::vector<Shot>& shots, std::
         if (std::string e = checkScale(shot.snapshot); !e.empty())
             return e;
         if (!o.pictures.empty()) {
-            std::size_t room = mostPixels;
-            for (const HWND w : program.windows()) {
-                Picture& p = shot.pictures[reinterpret_cast<ULONG_PTR>(w)];
-                p = photograph(w, room);
-                room -= p.pixels.size();
-            }
+            Camera camera;
+            for (const HWND w : program.windows())
+                shot.pictures[reinterpret_cast<ULONG_PTR>(w)] = camera.take(w);
         }
         shot.windows = program.topWindows();
         if (scale == scaleToCompare(o))
@@ -231,7 +246,7 @@ void compareAlone(const Options& o, const std::vector<Shot>& shots, Report& repo
                 continue;
             if (!o.pictures.empty()) {
                 const std::string name = "disturbed-" + std::to_string(++number) + ".png";
-                if (savePng(bothWays(look), (std::filesystem::path(fromUtf8(o.pictures)) / name).wstring()))
+                if (savePicture(bothWays(look), std::filesystem::path(fromUtf8(o.pictures)) / name))
                     difference += ", see " + name;
                 else
                     remarks.insert("could not write to " + o.pictures);
@@ -275,10 +290,16 @@ const Window* findPlace(const Snapshot& s, const std::string& place)
     return nullptr;
 }
 
+constexpr int mostFiles = 500;     // pictures for one scale
+
 // One picture per problem that counts, with the same control at 100% next to it.
 void savePictures(const Options& o, const Shot& base, const Shot& scaled, std::vector<Finding>& list, int& number, std::set<std::string>& remarks)
 {
     for (Finding& f : list) {
+        if (number == mostFiles) {
+            remarks.insert("only the first " + std::to_string(mostFiles) + " problems at each scale have a picture");
+            return;
+        }
         const Window* now = findPlace(scaled.snapshot, f.place);
         const Window* before = findPlace(base.snapshot, f.place);
         if (!now)
@@ -290,7 +311,7 @@ void savePictures(const Options& o, const Shot& base, const Shot& scaled, std::v
         const auto file = std::filesystem::path(fromUtf8(o.pictures)) / name;
         if (right.empty())
             continue;
-        if (savePng(sideBySide(left, L"100%", right, scale + L"%"), file.wstring()))
+        if (savePicture(sideBySide(left, L"100%", right, scale + L"%"), file))
             f.picture = toUtf8(name);
         else
             remarks.insert("could not write to " + o.pictures);
@@ -381,39 +402,47 @@ int run(int argc, wchar_t** argv)
         args.push_back(toUtf8(argv[i]));
     Options options;
     if (const std::string problem = parseOptions(args, options); !problem.empty()) {
-        std::fprintf(stderr, "rsscaled: %s\n\n%s", problem.c_str(), usage);
+        print(stderr, "rsscaled: " + plain(problem) + "\n\n" + usage);
         return couldNotCheck;
     }
     if (options.help || options.version) {
-        std::fputs(options.help ? usage : "rsScaled " RSSCALED_VERSION "\nCopyright (C) 2026 Revengesuzuki, GPL-3.0-or-later\n", stdout);
+        print(stdout, options.help ? usage : "rsScaled " RSSCALED_VERSION "\nCopyright (C) 2026 Revengesuzuki, GPL-3.0-or-later\n");
         return nothingFound;
     }
 
     if (!options.json.empty() && !mayReplace(fromUtf8(options.json), jsonStart)) {
-        std::fprintf(stderr, "rsscaled: %s is not a report of rsScaled, so it stays as it is\n", options.json.c_str());
+        print(stderr, "rsscaled: " + plain(options.json) + " is not a report of rsScaled, so it stays as it is\n");
         return couldNotCheck;
     }
     const Report report = check(options);
-    std::fputs(textReport(report).c_str(), stdout);
-    std::fflush(stdout);
+    print(stdout, textReport(report));
     // The program had time to write a file of that name itself.
     if (!options.json.empty() && (!mayReplace(fromUtf8(options.json), jsonStart) || !save(fromUtf8(options.json), jsonReport(report)))) {
-        std::fprintf(stderr, "rsscaled: could not write %s\n", options.json.c_str());
+        print(stderr, "rsscaled: could not write " + plain(options.json) + '\n');
         return couldNotCheck;
     }
     return exitCode(report);
+}
+
+// Ctrl+C, a closed console, or a workflow that is cancelled: puts back what the end of the program would have put back.
+BOOL WINAPI stopped(DWORD)
+{
+    Display::stopNow();
+    Program::stopNow();
+    TerminateProcess(GetCurrentProcess(), couldNotCheck);
+    return TRUE;
 }
 
 } // namespace
 
 int wmain(int argc, wchar_t** argv)
 {
-    SetConsoleOutputCP(CP_UTF8);
+    SetConsoleCtrlHandler(stopped, TRUE);
     // On the way here everything is put back: the program ends, and a runner gets its scale again.
     try {
         return run(argc, argv);
     } catch (const std::exception& e) {
-        std::fprintf(stderr, "rsscaled: %s\n", e.what());
+        print(stderr, "rsscaled: " + plain(e.what()) + '\n');
         return couldNotCheck;
     }
 }

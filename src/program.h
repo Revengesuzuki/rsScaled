@@ -5,6 +5,7 @@
 #include "handle.h"
 #include "snapshot.h"
 
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -14,6 +15,8 @@ public:
     ~Program();     // ends the program and everything it started
     Program(const Program&) = delete;
     Program& operator=(const Program&) = delete;
+    // The same from another thread, when rsScaled itself is about to be stopped. After this no program can be started.
+    static void stopNow();
 
     // These return an empty string, or what went wrong. A dpi of 0 leaves the scale alone.
     std::string start(const std::string& program, const std::vector<std::string>& arguments, int dpi);
@@ -34,6 +37,7 @@ public:
     int windowsOfOthers() const;
 
 private:
+    void end();
     std::string create(const std::string& program, const std::vector<std::string>& arguments, unsigned long& threadId);
     std::string inject(unsigned long threadId);
     std::string ended() const;
@@ -42,4 +46,7 @@ private:
     unsigned long id_ = 0;
     std::wstring file_;
     std::string text_;
+
+    static std::mutex lock_;
+    static Program* running_;
 };

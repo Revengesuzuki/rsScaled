@@ -147,15 +147,21 @@ std::string format(const char* f, ...)
 
 class Finder {
 public:
-    Finder(const Snapshot& s, const Snapshot* base) : s_(s), keys_(stableKeys(s))
+    Finder(const Snapshot& s, const Snapshot* base) : s_(s), base_(base), keys_(stableKeys(s))
     {
         for (const Drawn& d : s.drawn)
             drew_.insert(d.handle);
         if (base) {
             const auto keys = stableKeys(*base);
-            for (const Window& w : base->windows)
+            std::unordered_map<std::string, const Window*> before;
+            for (const Window& w : base->windows) {
+                before[keys.at(w.handle)] = &w;
                 if (!scrolls(w))
                     stoodStill_.insert(keys.at(w.handle));
+            }
+            for (const Window& w : s.windows)
+                if (const auto it = before.find(keys_.at(w.handle)); it != before.end())
+                    before_[w.handle] = it->second;
             for (const Drawn& d : base->drawn)
                 if (const Window* w = base->find(d.handle); w && base->shown(*w) && !visiblePart(*base, *w).empty()) {
                     seenBefore_.insert(keys.at(d.handle));
@@ -442,16 +448,37 @@ private:
     {
         if (!s_.parentOf(w)->followed)
             return;
-        const int touching = 5 * s_.scale / 200;    // two pixels at 100%, and what rounding makes of them
+        // Two pixels at 100%, and what rounding makes of them, are only touching.
+        const auto common = [](const Window& a, const Window& b, int scale) {
+            const Rect both = intersect(a.frame, b.frame);
+            const int touching = 5 * scale / 200;
+            return both.width() > touching && both.height() > touching ? both : Rect{};
+        };
+        const auto before = [this](const Window& x) {
+            const auto it = before_.find(x.handle);
+            return it == before_.end() ? nullptr : it->second;
+        };
+        // Thousands of controls can lie on one place. All pairs of them would fill the memory.
+        constexpr int most = 20;
+        const Window* const was = before(w);
+        int fresh = 0, old = 0;
         for (const Window& other : s_.windows) {
             if (other.handle == w.handle)
                 return;
             if (other.parent != w.parent || !s_.shown(other) || !takesInput(other))
                 continue;
-            const Rect both = intersect(w.frame, other.frame);
-            if (both.width() > touching && both.height() > touching)
-                add(Rule::overlap, w, keys_.at(w.handle) + " with " + keys_.at(other.handle), w.text, both,
-                    format("overlaps %s by %dx%d", describe(other).c_str(), both.width(), both.height()));
+            const Rect both = common(w, other, s_.scale);
+            if (both.empty())
+                continue;
+            const Window* const otherWas = was ? before(other) : nullptr;
+            const bool known = otherWas && base_->shown(*was) && base_->shown(*otherWas) && !common(*was, *otherWas, base_->scale).empty();
+            if (++(known ? old : fresh) > most)
+                continue;
+            const std::size_t count = found_.size();
+            add(Rule::overlap, w, keys_.at(w.handle) + " with " + keys_.at(other.handle), w.text, both,
+                format("overlaps %s by %dx%d", describe(other).c_str(), both.width(), both.height()));
+            if (found_.size() > count)
+                found_.back().known = known;
         }
     }
 
@@ -544,7 +571,9 @@ private:
     }
 
     const Snapshot& s_;
+    const Snapshot* base_;
     std::unordered_map<std::uint64_t, std::string> keys_;
+    std::unordered_map<std::uint64_t, const Window*> before_;   // the same window at 100%
     std::set<std::string> seen_;
     std::set<std::uint64_t> drew_;
     std::set<std::string> seenBefore_;      // controls whose text was in sight at 100%
@@ -635,7 +664,7 @@ Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled)
                 && 1LL * f.lost * same->second->size > 2LL * same->second->lost * f.size ? same->second : nullptr;
         if (less)
             f.message += format(", at 100%% only %d of %d px", less->lost, less->size);
-        if (same == old.end() || less)
+        if ((same == old.end() && !f.known) || less)
             (isNote(f.rule) ? v.notes : v.problems).push_back(std::move(f));
         else if (f.rule == Rule::cutText || f.rule == Rule::tooBig)
             v.before.push_back(std::move(f));   // the other rules see intended layouts at 100% too

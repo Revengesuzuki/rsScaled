@@ -5,7 +5,6 @@
 #include <istream>
 #include <map>
 #include <regex>
-#include <unordered_set>
 
 Rect intersect(const Rect& a, const Rect& b)
 {
@@ -142,7 +141,10 @@ bool readSnapshot(std::istream& in, Snapshot& out, std::string& error)
         error = "not a snapshot of this version";
         return false;
     }
-    std::unordered_set<std::uint64_t> known;
+    // Windows allows 10,000 windows for a program, 50 of them in each other, and the probe writes down 20,000 texts.
+    constexpr std::size_t most = 20000;
+    constexpr int deepest = 200;
+    std::unordered_map<std::uint64_t, int> known;   // how deep in others each window is
     bool ended = false;
     for (int number = 2; std::getline(in, line); ++number) {
         Fields f(line);
@@ -170,8 +172,13 @@ bool readSnapshot(std::istream& in, Snapshot& out, std::string& error)
                 error = "line " + std::to_string(number) + " of the snapshot has a window without its parent";
                 return false;
             }
+            const int depth = w.parent && f.ok() ? known[w.parent] + 1 : 0;
+            if (depth > deepest) {
+                error = "line " + std::to_string(number) + " of the snapshot has a window that is too deep in others";
+                return false;
+            }
             // One that got another parent in this moment is there twice.
-            if (known.insert(w.handle).second)
+            if (known.emplace(w.handle, depth).second)
                 out.windows.push_back(std::move(w));
         } else if (kind == "drawn") {
             Drawn d;
@@ -188,6 +195,10 @@ bool readSnapshot(std::istream& in, Snapshot& out, std::string& error)
             ended = true;
             break;
         }
+        if (out.windows.size() > most || out.drawn.size() > most) {
+            error = "the snapshot has more windows or texts than rsScaled can look at";
+            return false;
+        }
         if (!f.ok()) {
             error = "line " + std::to_string(number) + " of the snapshot is damaged";
             return false;
@@ -201,7 +212,9 @@ bool readSnapshot(std::istream& in, Snapshot& out, std::string& error)
     return true;
 }
 
-std::string plainClass(const std::string& className)
+namespace {
+
+std::string withoutMadeUpPart(const std::string& className)
 {
     std::string s = className;
     std::transform(s.begin(), s.end(), s.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
@@ -216,6 +229,19 @@ std::string plainClass(const std::string& className)
     // Others put an identifier or an address into the name: "avalonia-359e0588-3b05-4f9a-8738-05bf3be1e0ab"
     static const std::regex madeUp("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{16}");
     return std::regex_replace(s, madeUp, "*");
+}
+
+} // namespace
+
+// The rules ask for the same few names again for every pair of windows.
+std::string plainClass(const std::string& className)
+{
+    static std::unordered_map<std::string, std::string> known;
+    if (const auto it = known.find(className); it != known.end())
+        return it->second;
+    if (known.size() == 1000)
+        known.clear();
+    return known[className] = withoutMadeUpPart(className);
 }
 
 std::unordered_map<std::uint64_t, std::string> stableKeys(const Snapshot& s)

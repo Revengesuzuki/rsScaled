@@ -76,7 +76,7 @@ I compared fake and real scales in 18 programs at 150%. All but one of the texts
 One finding came up only at the fake scale. In nine 32-bit programs all of the texts that grew had the same size, and one
 finding came up only at the real scale. When the two disagree, believe the real one, which you get in a workflow.
 
-The program and everything it started are closed at the end, so do not run rsScaled on something with unsaved work. It runs
+The program and everything it started are closed at the end, also when you stop rsScaled with Ctrl+C, so do not run rsScaled on something with unsaved work. It runs
 as it does when you start it yourself, with your files and your settings.
 It loads a DLL into the program and changes how a few Windows functions behave there. Virus scanners may dislike that.
 
@@ -107,7 +107,7 @@ not set to 100%, the program starts once more for this. A control that only look
 ```
 
 The job has to run on `windows-latest`. The action builds rsScaled, sets the screen to 1920x1080, changes the real
-display scale, and puts everything back at the end. At that size the runner offers 100% to 175%. I have not tried more.
+display scale, and puts everything back at the end, also when it is stopped with Ctrl+C. At that size the runner offers 100% to 175%. I have not tried more.
 
 `press` names buttons, tabs or menu items to press one after the other, and the windows are checked again after each
 one. The step fails when something is found or could not be
@@ -125,7 +125,8 @@ described in [action.yml](action.yml). It also runs in a repository of its own,
 
 `--json FILE` writes the report for other tools. A file of that name is replaced only when it is empty or an earlier report of
 rsScaled, otherwise nothing is started and the result is 2. The same goes for the files of `--keep`, with a note in the
-report. `--pictures` replaces pictures with the same names, like `150-1-cut-text.png`, so give it a folder of its own.
+report. `--pictures` replaces PNG pictures with the same names, like `150-1-cut-text.png`, so give it a folder of its own. Other files
+and symbolic links stay as they are. It saves at most 500 pictures for each scale.
 
 ## What it cannot see
 
@@ -158,7 +159,10 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
 - The line under a letter that marks a shortcut key. It may be cut off while the letter is whole.
 - Windows that need more than pressing a named element to open.
 - Windows that have more than 50 million pixels together, about six screens of 3840x2160. The rules look at all of them, but the
-  windows at the back get no picture and are not compared with a start without rsScaled.
+  windows at the back get no picture and are not compared with a start without rsScaled. The same goes for windows that are left
+  after 30 seconds of taking pictures.
+- More than 20 controls that lie on the same one. The report lists the first 20. A program with more than 20,000 windows or texts is
+  not checked.
 - A control that breaks because of rsScaled without a message, if it is smaller than about 16 pixels, if it moves all the
   time, or if the window has another size on every start. Only the picture shows that.
 
