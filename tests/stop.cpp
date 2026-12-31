@@ -58,6 +58,7 @@ int wmain(int argc, wchar_t** argv)
     }
     const std::wstring sample = std::filesystem::path(argv[argc - 1]).filename().wstring();
     const UINT scale = scaleNow(), page = GetConsoleOutputCP();
+    const int width = GetSystemMetrics(SM_CXSCREEN), height = GetSystemMetrics(SM_CYSCREEN);
     const auto files = filesOfOurs();
     const int before = programs(sample);
 
@@ -89,7 +90,7 @@ int wmain(int argc, wchar_t** argv)
     GetExitCodeProcess(process.get(), &code);
     Sleep(2000);
     const int left = programs(sample) - before, more = static_cast<int>(filesOfOurs().size() - files.size());
-    std::printf("stopped with %lu after %llu ms: %d programs and %d files left, scale %u, before %u, code page %u, before %u\n", code, took, left, more,
-        scaleNow(), scale, GetConsoleOutputCP(), page);
-    return code != 2 || left || more || scaleNow() != scale || GetConsoleOutputCP() != page;
+    std::printf("stopped with %lu after %llu ms: %d programs and %d files left, scale %u, before %u, code page %u, before %u, screen %dx%d, before %dx%d\n", code, took, left, more,
+        scaleNow(), scale, GetConsoleOutputCP(), page, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), width, height);
+    return code != 2 || left || more || GetSystemMetrics(SM_CXSCREEN) != width || GetSystemMetrics(SM_CYSCREEN) != height || scaleNow() != scale || GetConsoleOutputCP() != page;
 }

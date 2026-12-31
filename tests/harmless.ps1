@@ -35,6 +35,12 @@ function Differences($a, $b) {
     @($b.Keys | Where-Object { -not $a.ContainsKey($_) } | ForEach-Object { "new      $_" }) + @($a.Keys | Where-Object { -not $b.ContainsKey($_) } | ForEach-Object { "gone     $_" }) +
         @($a.Keys | Where-Object { $b.ContainsKey($_) -and $a[$_] -cne $b[$_] } | ForEach-Object { "changed  $_" })
 }
+# What is different in a key
+function Values($a, $b, $change) {
+    $key = $change.Substring(9)
+    if ($key.StartsWith('[')) { Compare-Object @("$($a[$key])" -split "`n") @("$($b[$key])" -split "`n") | ForEach-Object { "          $($_.SideIndicator) $("$($_.InputObject)".Substring(0, [Math]::Min(150, "$($_.InputObject)".Length)))" } }
+}
+function Screen { $v = @(Get-CimInstance Win32_VideoController)[0]; "$($v.CurrentHorizontalResolution)x$($v.CurrentVerticalResolution)" }
 
 function Run([string[]]$arguments, [string]$folder = $project, [int]$seconds = 300) {
     $info = [Diagnostics.ProcessStartInfo]::new("$Tool\rsscaled.exe")
@@ -79,9 +85,14 @@ $before = Look $folders
 $always = Differences $first $before        # what changes on this machine by itself, and because of the sample
 "$($first.Count) files, folders and keys. Without rsScaled $($always.Count) of them changed in this time."
 $ids = @()
-foreach ($mode in 'fake', 'real') {
+$screen = Screen
+# "desk" is what somebody gets at home: without this variable rsScaled does not take the machine for a runner of GitHub, and may
+# not touch the display. On a runner Windows writes down which screens and scales there were, and nobody can take that back.
+$runner = $env:RUNNER_ENVIRONMENT
+foreach ($mode in 'desk', 'fake', 'real') {
+    $env:RUNNER_ENVIRONMENT = $mode -eq 'desk' ? 'self-hosted' : $runner
     foreach ($sample in 'sample-clean', 'sample-clean32') {
-        $r = Run @('--mode', $mode, "$Bin\$sample.exe")
+        $r = Run @('--mode', ($mode -eq 'real' ? 'real' : 'fake'), "$Bin\$sample.exe")
         $ids += $r.id
         Say ($r.code -eq 0) "$mode $sample ended with $($r.code) after $($r.seconds) s, $($r.memory) MB"
         Say ($r.connections -eq 0) "$mode $sample, $($r.connections) network connections"
@@ -90,9 +101,10 @@ foreach ($mode in 'fake', 'real') {
     $changes = @(Differences $before $after | Where-Object { $_ -notin $always })
     Say (-not ($changes | Where-Object { $_.Contains($project) })) "$mode, the project with its .git folder is as before"
     Say (-not ($changes | Where-Object { $_ -match 'rsscaled' })) "$mode, no file or key with the name of rsScaled"
-    Say (-not ($changes | Where-Object { $_ -match 'Control Panel|GraphicsDrivers|\\Console' })) "$mode, the settings of the display and the desktop are as before"
+    if ($mode -eq 'desk') { Say (-not ($changes | Where-Object { $_ -match 'Control Panel|GraphicsDrivers|\\Console' })) 'desk, the settings of the display, the desktop and the console are as before' }
+    Say ((Screen) -eq $screen) "$mode, the screen has $(Screen) again"
     "$($changes.Count) other changes:"
-    $changes | ForEach-Object { "      $_" } | Select-Object -First 40
+    $changes | Select-Object -First 40 | ForEach-Object { "      $_"; Values $before $after $_ }
     $before = $after
 }
 Start-Sleep 3
@@ -149,10 +161,11 @@ Remove-Item "$work\pictures\$($names[0])"
 New-Item -ItemType SymbolicLink "$work\pictures\$($names[0])" -Target "$place\mine.png" | Out-Null
 $r = Run @('--json', 'report.json', "$Bin\sample-planted.exe") $work
 Say ($r.code -eq 2 -and (Get-FileHash "$place\other.json").Hash -eq $old.Hash) 'a report behind a link stays'
-$r = Run @('--pictures', 'pictures', '--keep', 'pictures\' + $names[1], "$Bin\sample-planted.exe") $work
+$r = Run @('--pictures', 'pictures', '--keep', "pictures\$($names[1])", "$Bin\sample-planted.exe") $work
+Say ($r.code -eq 1) "over files that exist, ended with $($r.code)"
 Say (-not ($names | Select-Object -Skip 1 | Where-Object { (Get-Content -Raw "$work\pictures\$_") -ne 'my own notes' })) 'files that are no pictures stay'
 Say ((Get-FileHash "$place\mine.png").Hash -eq $mine.Hash) 'a picture behind a link stays'
-Say ($r.text.Contains('could not write to')) 'the report says so'
+Say ($r.text.Contains('could not write to pictures') -and $r.text.Contains("could not write to pictures\$($names[1])")) 'the report says so'
 
 # --- Texts with line breaks and commands
 foreach ($arguments in @('--scales', "1`n::error::a", 'x.exe'), @("--x`n##[error]b", 'x.exe'), @('--json', "no`n::error::c/d.json", "$Bin\sample-clean.exe"), @("no`n::error::d.exe"), @('--press', "no`n::error::e", "$Bin\sample-clean.exe")) {
