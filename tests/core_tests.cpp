@@ -1734,6 +1734,60 @@ void commandLine()
     CHECK(parseOptions({"--help"}, o).empty() && o.help);
 }
 
+// Thousands of controls on one place, and files that no probe writes
+void crowds()
+{
+    Scene before;
+    for (int i = 0; i < 3000; ++i)
+        before.s.windows.push_back([&] {
+            Window w = before.s.windows[0];
+            w.handle = i + 2;
+            w.parent = 1;
+            w.id = i + 2;
+            w.style = child;
+            w.className = "Button";
+            w.text = "same place";
+            w.frame = w.client = {120, 140, 180, 160};
+            return w;
+        }());
+    before.s.windows.back().frame = {200, 140, 260, 160};
+    before.s.index();
+    const auto found = findProblems(before.s);
+    CHECK(!found.empty() && found.size() <= 3000 * 20);
+    // One that comes to them is still new, and the others are not.
+    Snapshot after = before.s;
+    after.windows.back().frame = {150, 140, 210, 160};
+    const Verdict v = compare(found, findProblems(after, &before.s));
+    CHECK(v.problems.size() == 20 && v.before.empty());
+    CHECK(std::all_of(v.problems.begin(), v.problems.end(), [](const Finding& f) { return f.id == 3001; }));
+
+    const auto read = [](std::ostringstream& text) {
+        std::istringstream in(text.str());
+        Snapshot s;
+        std::string error;
+        return readSnapshot(in, s, error) ? "good" : error;
+    };
+    const auto window = [](std::ostream& out, int handle, int parent) {
+        out << "window\t" << handle << '\t' << parent << "\t0\t0\t0\t1\t0\t0\t9\t9\t0\t0\t9\t9\t2\t96\tA\t\n";
+    };
+    std::ostringstream deep, wide, texts;
+    deep << snapshotStart;
+    for (int i = 1; i < 1000; ++i)
+        window(deep, i, i - 1);
+    deep << "end\n";
+    CHECK(read(deep) == "line 203 of the snapshot has a window that is too deep in others");
+    wide << snapshotStart;
+    for (int i = 1; i < 30000; ++i)
+        window(wide, i, 0);
+    wide << "end\n";
+    CHECK(read(wide) == "the snapshot has more windows or texts than rsScaled can look at");
+    texts << snapshotStart;
+    for (int i = 1; i < 30000; ++i)
+        texts << "drawn\t1\t0\t0\t1\t1\t0\t0\t1\t1\t32\t1\ta\n";
+    texts << "end\n";
+    CHECK(read(texts) == "the snapshot has more windows or texts than rsScaled can look at");
+}
+
 } // namespace
 
 int main()
@@ -1774,6 +1828,7 @@ int main()
     steps();
     barOnTheLeft();
     foreignTexts();
+    crowds();
     std::puts(failures ? "failed" : "all good");
     return failures ? 1 : 0;
 }
