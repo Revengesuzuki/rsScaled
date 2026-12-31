@@ -120,6 +120,7 @@ jobs:
             build/bin/sample-*.exe
             build/bin/changing-clean*.exe
             build/bin/translated-clean*.exe
+            build/bin/wpf-clean.exe
             build/bin/rude.exe
       - name: Fake against real
         if: (success() || failure()) && steps.build.outcome == 'success'
@@ -269,12 +270,6 @@ jobs:
           cmake -S . -B build | Out-Null
           cmake --build build --config Release -j 4 -- /verbosity:minimal /nologo
       - run: ctest --test-dir build -C Release --output-on-failure
-      - name: What a property sheet asks for
-        if: success() || failure()
-        run: |
-          'OLD CONTROLS'; ./build/bin/sheet-calls.exe
-          'NEW CONTROLS'; ./build/bin/sheet-calls.exe 6
-          exit 0
   # A machine that did not build the package, with a library beside rsscaled.exe that must not be loaded.
   package:
     if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.windows
