@@ -11,6 +11,10 @@ on:
         description: Also try the action on the samples
         type: boolean
         default: false
+      elements:
+        description: Also show what UI Automation tells about WPF and Qt
+        type: boolean
+        default: false
       following:
         description: Also count the false alarms of a change of the scale
         type: boolean
@@ -198,6 +202,27 @@ jobs:
         with:
           name: samples
           path: out
+  elements:
+    if: github.event_name == 'workflow_dispatch' && inputs.elements
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake -S . -B build | Out-Null
+          cmake --build build --config Release -j 4 --target elements at-scale -- /verbosity:minimal /nologo
+          $wpf = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/WPF"
+          & "$wpf/../csc.exe" /nologo /target:winexe /platform:x64 /out:wpf.exe "/r:$wpf/PresentationFramework.dll" "/r:$wpf/PresentationCore.dll" "/r:$wpf/WindowsBase.dll" /r:System.Xaml.dll samples/wpf.cs
+          pip install --quiet PySide6-Essentials
+      - run: |
+          foreach ($scale in 100, 150) {
+            "--- WPF at $scale%"
+            ./build/bin/at-scale.exe $scale build/bin/elements.exe ./wpf.exe
+            "--- Qt at $scale%"
+            ./build/bin/at-scale.exe $scale build/bin/elements.exe (Get-Command python).Source tests/qt_trial.py
+          }
+          exit 0
   following:
     if: github.event_name == 'workflow_dispatch' && inputs.following
     runs-on: windows-latest
