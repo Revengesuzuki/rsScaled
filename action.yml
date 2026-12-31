@@ -35,6 +35,7 @@ runs:
     - name: Build rsScaled
       shell: pwsh
       run: |
+        Set-Location $env:RUNNER_TEMP # away from the files of the repository that uses this
         $build = "$env:RUNNER_TEMP/rsscaled"
         if (Test-Path "$build/bin/rsscaled.exe") { exit 0 }
         $PSNativeCommandUseErrorActionPreference = $true

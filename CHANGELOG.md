@@ -1,5 +1,11 @@
 # Changes
 
+## 0.9.11, 31 December 2026
+
+- The action builds rsScaled from the runner's folder for temporary files, and no longer from the folder of the repository that uses
+  it. The files of that repository have no effect on the build any more. The path of the program and the name of the report still count
+  from the folder of the repository.
+
 ## 0.9.10, 31 December 2026
 
 Corrections from the third review of the whole code:
