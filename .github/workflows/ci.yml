@@ -67,6 +67,9 @@ jobs:
             & $tool --json new.json "$pwd/build/bin/sample-clean.exe"
             if ($LASTEXITCODE -or (Get-Content new.json -Raw | ConvertFrom-Json).exitCode -ne 0) { 'no report'; exit 1 }
           }
+          # The program under test writes a file with the name of the report.
+          & $tool --json late.json "$pwd/build/bin/program-tests.exe" arguments "$pwd/late.json" 'its own notes'
+          if ($LASTEXITCODE -ne 2 -or (Get-Content late.json -Raw).Trim() -ne 'its own notes') { 'late.json was replaced'; exit 1 }
           exit 0
       - name: Sizes of controls
         if: (success() || failure()) && steps.build.outcome == 'success'
@@ -120,3 +123,47 @@ jobs:
         with:
           name: samples
           path: out
+  # A machine that did not build the package, with a library beside rsscaled.exe that must not be loaded.
+  package:
+    if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.windows
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests/planted
+      - uses: actions/download-artifact@v4
+        with:
+          name: rsscaled-windows-x64
+          path: package
+      - name: What is in it
+        run: |
+          (Get-ComputerInfo OsName, OsVersion | Out-String).Trim()
+          Get-FileHash package/* | ForEach-Object { "$($_.Hash.ToLower()) $(Split-Path $_.Path -Leaf)" }
+          $want = 'CHANGELOG.md', 'LICENSE', 'MinHook.txt', 'NOTICE', 'README.md', 'rsscaled-load32.exe', 'rsscaled-probe.dll', 'rsscaled-probe32.dll', 'rsscaled.exe'
+          if (Compare-Object $want (Get-ChildItem package -Recurse).Name) { 'other files than expected'; exit 1 }
+          # This machine has the runtime of Visual C++, others may not.
+          foreach ($file in Get-ChildItem package/*.exe, package/*.dll) {
+            if ([Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($file)) -match 'VCRUNTIME\d+|MSVCP\d+|ucrtbase') { "$($file.Name) needs $($Matches[0])"; exit 1 }
+          }
+      - name: Run it beside the planted library
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake -S tests/planted -B planted | Out-Null
+          cmake --build planted --config Release -- /verbosity:minimal /nologo
+          $PSNativeCommandUseErrorActionPreference = $false
+          $folder = "$env:RUNNER_TEMP/some folder"
+          Copy-Item package $folder -Recurse
+          Copy-Item planted/dwmapi.dll, planted/loads.exe $folder
+          $env:PLANTED_MARK = "$env:RUNNER_TEMP/loaded.txt"
+          Set-Location $folder
+          & ./loads.exe
+          if (-not (Test-Path $env:PLANTED_MARK)) { 'an ordinary program did not load the planted library, so this test tells nothing'; exit 1 }
+          Remove-Item $env:PLANTED_MARK
+          foreach ($windows in 'System32', 'SysWOW64') {
+            & ./rsscaled.exe --pictures out --json report.json "C:\Windows\$windows\charmap.exe"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            if (Test-Path $env:PLANTED_MARK) { 'the planted library was loaded'; exit 1 }
+          }
+          'an ordinary program loads the planted library, rsscaled.exe does not'
