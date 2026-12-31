@@ -37,6 +37,22 @@ foreach(kind planted clean system)
     endif()
 endforeach()
 
+# One that takes its texts from its resources, for longer texts
+foreach(kind planted clean)
+    add_executable(translated-${kind} WIN32 translated.cpp translated.rc)
+    set_target_properties(translated-${kind} PROPERTIES OUTPUT_NAME "translated-${kind}${RSSCALED_32}")
+    target_include_directories(translated-${kind} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(translated-${kind} PRIVATE warnings windows_version gdi32 user32)
+    if(kind STREQUAL "planted")
+        target_compile_definitions(translated-${kind} PRIVATE PLANTED)
+    endif()
+    if(MSVC)
+        target_link_options(translated-${kind} PRIVATE /MANIFEST:NO)
+    elseif(MINGW)
+        target_link_options(translated-${kind} PRIVATE -static -municode)
+    endif()
+endforeach()
+
 # Programs that follow such a change without a mistake, each in another way
 add_executable(following WIN32 following.cpp following.rc)
 set_target_properties(following PROPERTIES OUTPUT_NAME "following${RSSCALED_32}")
