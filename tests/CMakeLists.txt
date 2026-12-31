@@ -50,7 +50,7 @@ if(WIN32)
     endforeach()
     # What starts the program under test. It takes 13 seconds, because one search has to be too slow.
     add_executable(program-tests program_tests.cpp ../src/program.cpp ../src/press.cpp ../src/picture.cpp)
-    target_link_libraries(program-tests PRIVATE minhook windows_version gdi32 user32 ole32 oleaut32 uuid dwmapi windowscodecs)
+    target_link_libraries(program-tests PRIVATE minhook windows_version psapi gdi32 user32 ole32 oleaut32 uuid dwmapi windowscodecs)
     if(MINGW)
         target_link_options(program-tests PRIVATE -municode)
     endif()

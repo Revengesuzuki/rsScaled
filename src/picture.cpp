@@ -81,10 +81,10 @@ void whiteOutside(Picture& p, HWND window, const RECT& frame)
                 p.pixels[static_cast<std::size_t>(y) * p.width + x] = 0xFFFFFF;
 }
 
-Picture photographHere(HWND window)
+Picture photographHere(HWND window, std::size_t room)
 {
     RECT r{};
-    if (!GetWindowRect(window, &r) || r.right <= r.left || r.bottom <= r.top)
+    if (!GetWindowRect(window, &r) || r.right <= r.left || r.bottom <= r.top || (1ULL * r.right - r.left) * (1ULL * r.bottom - r.top) > room)
         return {};
     const Canvas canvas(r.right - r.left, r.bottom - r.top);
     constexpr UINT fullContent = 2;     // PW_RENDERFULLCONTENT
@@ -106,19 +106,20 @@ Picture photographHere(HWND window)
 
 struct Job {
     HWND window;
+    std::size_t room;
     Picture picture;
     std::exception_ptr problem;     // no memory
 };
 
 } // namespace
 
-Picture photograph(HWND window)
+Picture photograph(HWND window, std::size_t room)
 {
     // The program draws the picture itself, and one that hangs never does. So this happens on a thread nobody has to wait
     // for. It ends together with the program.
     if (IsHungAppWindow(window))
         return {};
-    const auto job = std::make_shared<Job>(Job{window, {}, {}});
+    const auto job = std::make_shared<Job>(Job{window, room, {}, {}});
     auto argument = std::make_unique<std::shared_ptr<Job>>(job);
     const Handle thread = own(CreateThread(
         nullptr, 0,
@@ -128,7 +129,7 @@ Picture photograph(HWND window)
             // A window that Windows stretches draws itself in its own, smaller size.
             SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(j.window));
             try {
-                j.picture = photographHere(j.window);
+                j.picture = photographHere(j.window, j.room);
             } catch (...) {
                 j.problem = std::current_exception();
             }

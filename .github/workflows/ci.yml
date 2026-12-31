@@ -108,6 +108,9 @@ jobs:
             if (-not (Test-Path used.txt)) { "$file leaves no mark, so this test tells nothing"; exit 1 }
             Remove-Item used.txt
           }
+          cmake --version | Out-Null
+          "By name PowerShell starts $((Get-Command cmake).Source) here. A file of this folder ran: $(Test-Path used.txt)"
+          Remove-Item used.txt -ErrorAction Ignore
           exit 0
       - name: The action on the clean sample
         id: clean

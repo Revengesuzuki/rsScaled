@@ -85,9 +85,14 @@ std::string measure(const Options& o, int scale, std::vector<Shot>& shots, std::
         }
         if (std::string e = checkScale(shot.snapshot); !e.empty())
             return e;
-        if (!o.pictures.empty())
-            for (const HWND w : program.windows())
-                shot.pictures[reinterpret_cast<ULONG_PTR>(w)] = photograph(w);
+        if (!o.pictures.empty()) {
+            std::size_t room = mostPixels;
+            for (const HWND w : program.windows()) {
+                Picture& p = shot.pictures[reinterpret_cast<ULONG_PTR>(w)];
+                p = photograph(w, room);
+                room -= p.pixels.size();
+            }
+        }
         shot.windows = program.topWindows();
         if (scale == scaleToCompare(o))
             program.photographAll(shot.windows, shot.snapshot.fake);
