@@ -1385,6 +1385,16 @@ a mistake in the sample.
 
 These are 14 small programs that I wrote myself, so this says little about large ones. Programs of others are still not tried.
 
+Two more corrections on the same day, both for false alarms that the samples for 2.0.0 brought up:
+
+- **A button in a mirrored window.** The places of its text were 55 px too far to the right. Windows draws all buttons of a thread into one bitmap, which is
+  as wide as the widest of them, and a mirrored one counts from its own right edge. The probe took that edge for the one of the button. A test in
+  `draw_tests.cpp` has a bitmap that is 55 px wider than its window and gave the same 55 px before the correction.
+- **A property sheet at a fake scale.** The newer controls make the font of the pages for the scale of the window, which they learn inside Windows, so the
+  pages stayed as large as at 100% and their texts did not. A list of the calls on Windows Server 2025 showed that. The older controls ask `GetDeviceCaps` and were right.
+  The probe replaces `PropertySheet` now to know when this font is made, also when a program loads the controls later, as MFC does.
+  `fake_tests.cpp` has two sheets for both versions of the controls at 120, 144 and 168 DPI.
+
 ## What rsScaled does to a computer
 
 `tests/harmless.ps1` runs in the job `harmless` of the workflow `ci`, on a machine that did not build the package. It compares the files,
