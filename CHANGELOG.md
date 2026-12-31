@@ -1,5 +1,23 @@
 # Changes
 
+## 0.9.13, 31 December 2026
+
+Corrections from the fifth review of the whole code, and from a test of what rsScaled does to a computer:
+
+- When rsScaled was stopped with Ctrl+C or Ctrl+Break, a runner kept the scale it had at that moment, and a file stayed in
+  the folder for temporary files. It puts everything back now and ends the program under test. If it is ended by force, it cannot do
+  that.
+- A program with thousands of controls on one place made it take up to 9.5 GB of memory. For each control the report lists 20 others at
+  most that it overlaps, and judging a window with 10,000 controls takes seconds.
+- `--pictures` replaced any file with the name of one of its pictures. It replaces only PNG pictures now. It does not write through a
+  symbolic link any more, and neither does `--json`.
+- An option or a file name with a line break could give commands to a runner in an error message. The action refuses a name for
+  the report with a line break.
+- Two buttons that overlap at 100% too are not reported as new when others lie on the same place.
+- There are limits now for programs that make rsScaled wait or fill the disk: 30 seconds for the pictures of all windows, 500
+  pictures for each scale, 20,000 windows or texts, and no picture when it needs a large part of the memory that is free.
+- The code page of the console is the same as before when rsScaled ends.
+
 ## 0.9.12, 31 December 2026
 
 A correction from the fourth review of the whole code:
