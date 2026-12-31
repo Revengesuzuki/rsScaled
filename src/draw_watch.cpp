@@ -761,7 +761,7 @@ void notePlus(void* graphics, const wchar_t* s, int n, const void* font, const R
 {
     constexpr int rightToLeft = 0x1, vertical = 0x2, noWrap = 0x1000, lineLimit = 0x2000, noClip = 0x4000;
     // GDI+ does not tell which window it draws to, so this only works while a window is being painted.
-    if (t_inside || !s || !layout || t_painting.empty() || n > static_cast<int>(longestText))
+    if (t_inside || !s || !layout || t_painting.empty() || n < -1 || n > static_cast<int>(longestText))
         return;
     for (const float side : {layout->x, layout->y, layout->width, layout->height})
         if (!std::isfinite(side))
@@ -853,13 +853,13 @@ int WINAPI watchGdipDrawString(void* graphics, const wchar_t* s, int n, const vo
     return realGdipDrawString(graphics, s, n, font, layout, format, brush);
 }
 
-// A length that is larger than the text is an error of the program, and Windows may refuse it without reading. So it is not
-// read here either. Nothing that long is looked at anyway.
-bool tooLong(int n) { return n > static_cast<int>(longestText); }
+// With -1 the text ends with a zero. Windows refuses other numbers below 0, and some that are too large, without reading the
+// text. So it is not read here either. Nothing that long is looked at anyway.
+bool wrongLength(int n) { return n < -1 || n > static_cast<int>(longestText); }
 
 std::wstring wide(const char* s, int n)
 {
-    if (!s || n == 0 || tooLong(n))
+    if (!s || n == 0 || wrongLength(n))
         return {};
     const int size = MultiByteToWideChar(CP_ACP, 0, s, n, nullptr, 0);
     std::wstring w(std::max(size, 0), L'\0');
@@ -869,7 +869,7 @@ std::wstring wide(const char* s, int n)
     return w;
 }
 
-std::wstring wide(const wchar_t* s, int n) { return !s || tooLong(n) ? std::wstring() : n < 0 ? std::wstring(s) : std::wstring(s, n); }
+std::wstring wide(const wchar_t* s, int n) { return !s || wrongLength(n) ? std::wstring() : n < 0 ? std::wstring(s) : std::wstring(s, n); }
 
 HDC WINAPI watchBeginPaint(HWND window, PAINTSTRUCT* p)
 {
@@ -1071,7 +1071,7 @@ void watchGdiPlus()
 {
     const HMODULE m = GetModuleHandleW(L"gdiplus.dll");
     if (m && !realGdipDrawString && g_plus.load(m))
-        hookAt(reinterpret_cast<void*>(GetProcAddress(m, "GdipDrawString")), &watchGdipDrawString, realGdipDrawString);
+        hook(L"gdiplus.dll", "GdipDrawString", &watchGdipDrawString, realGdipDrawString);
 }
 
 void measureField(HWND field)
