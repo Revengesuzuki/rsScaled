@@ -4,9 +4,11 @@
 
 #include "MinHook.h"
 
+// When MinHook cannot replace a function, "original" is that function itself, because others may call it all the same.
 template <class F>
 bool hookAt(void* target, F* replacement, F*& original)
 {
+    original = reinterpret_cast<F*>(target);
     return target && MH_CreateHook(target, reinterpret_cast<void*>(replacement), reinterpret_cast<void**>(&original)) == MH_OK
         && MH_EnableHook(target) == MH_OK;
 }

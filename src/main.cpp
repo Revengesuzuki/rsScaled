@@ -391,7 +391,8 @@ int run(int argc, wchar_t** argv)
     const Report report = check(options);
     std::fputs(textReport(report).c_str(), stdout);
     std::fflush(stdout);
-    if (!options.json.empty() && !save(fromUtf8(options.json), jsonReport(report))) {
+    // The program had time to write a file of that name itself.
+    if (!options.json.empty() && (!mayReplace(fromUtf8(options.json), jsonStart) || !save(fromUtf8(options.json), jsonReport(report)))) {
         std::fprintf(stderr, "rsscaled: could not write %s\n", options.json.c_str());
         return couldNotCheck;
     }

@@ -43,6 +43,7 @@ struct DrawingState {
     POINT origin;   // client coordinates of the place that is 0,0 for the callback
 };
 thread_local DrawingState t_state{};
+constexpr UINT longestText = 4000;          // longer ones are not looked at
 thread_local int t_inside = 0;              // DrawText calls itself through other exports
 
 decltype(&BeginPaint) realBeginPaint;
@@ -561,7 +562,7 @@ void forgetBelow(const Painting& p)
 
 void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const DRAWTEXTPARAMS* params)
 {
-    if (t_inside || !room || (flags & DT_CALCRECT) || text.empty() || text.size() > 4000)
+    if (t_inside || !room || (flags & DT_CALCRECT) || text.empty() || text.size() > longestText)
         return;
     const HWND window = windowOf(dc);
     if (!window && GetObjectType(dc) != OBJ_MEMDC)
@@ -583,7 +584,9 @@ void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const 
         return;
 
     TEXTMETRICW metrics{};
-    GetTextMetricsW(dc, &metrics);
+    // The height can be 0, when the program counts in units larger than a letter. Then nothing can be told about lines.
+    if (!GetTextMetricsW(dc, &metrics) || metrics.tmHeight <= 0)
+        return;
     const LONG high = std::abs(size.bottom - size.top);
     DrawnText d{window, asked, inkOf(asked, {size.right - size.left, high}, flags), flags, false, text};
     const Margins margins = marginsOf(dc, p);
@@ -617,7 +620,7 @@ void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const 
 // The caption is the text as the program gave it, when that has marks for a shortcut letter.
 void noteLine(HDC dc, int x, int y, UINT options, const RECT* clip, const std::wstring& text, const INT* advance, const std::wstring& caption = {})
 {
-    if (t_inside || (options & (ETO_GLYPH_INDEX | ETO_PDY)) || text.size() > 4000
+    if (t_inside || (options & (ETO_GLYPH_INDEX | ETO_PDY)) || text.size() > longestText
         || std::all_of(text.begin(), text.end(), [](wchar_t c) { return c == L' '; }))
         return;
     const HWND window = windowOf(dc);
@@ -758,10 +761,13 @@ void notePlus(void* graphics, const wchar_t* s, int n, const void* font, const R
 {
     constexpr int rightToLeft = 0x1, vertical = 0x2, noWrap = 0x1000, lineLimit = 0x2000, noClip = 0x4000;
     // GDI+ does not tell which window it draws to, so this only works while a window is being painted.
-    if (t_inside || !s || !layout || t_painting.empty())
+    if (t_inside || !s || !layout || t_painting.empty() || n > static_cast<int>(longestText))
         return;
+    for (const float side : {layout->x, layout->y, layout->width, layout->height})
+        if (!std::isfinite(side))
+            return;
     const std::wstring text = n < 0 ? std::wstring(s) : std::wstring(s, n);
-    if (text.empty() || text.size() > 4000)
+    if (text.empty() || text.size() > longestText)
         return;
     const Inside inside;
     void* plain = nullptr;
@@ -847,9 +853,13 @@ int WINAPI watchGdipDrawString(void* graphics, const wchar_t* s, int n, const vo
     return realGdipDrawString(graphics, s, n, font, layout, format, brush);
 }
 
+// A length that is larger than the text is an error of the program, and Windows may refuse it without reading. So it is not
+// read here either. Nothing that long is looked at anyway.
+bool tooLong(int n) { return n > static_cast<int>(longestText); }
+
 std::wstring wide(const char* s, int n)
 {
-    if (!s || n == 0)
+    if (!s || n == 0 || tooLong(n))
         return {};
     const int size = MultiByteToWideChar(CP_ACP, 0, s, n, nullptr, 0);
     std::wstring w(std::max(size, 0), L'\0');
@@ -859,7 +869,7 @@ std::wstring wide(const char* s, int n)
     return w;
 }
 
-std::wstring wide(const wchar_t* s, int n) { return !s ? std::wstring() : n < 0 ? std::wstring(s) : std::wstring(s, n); }
+std::wstring wide(const wchar_t* s, int n) { return !s || tooLong(n) ? std::wstring() : n < 0 ? std::wstring(s) : std::wstring(s, n); }
 
 HDC WINAPI watchBeginPaint(HWND window, PAINTSTRUCT* p)
 {
@@ -871,7 +881,13 @@ HDC WINAPI watchBeginPaint(HWND window, PAINTSTRUCT* p)
     now.since = g_order;
     ReleaseSRWLockShared(&g_lock);
     t_painting.push_back(now);
-    return realBeginPaint(window, p);
+    const HDC dc = realBeginPaint(window, p);
+    if (!dc) {      // no such window, so there is nothing to end later
+        t_painting.pop_back();
+        if (now.region)
+            DeleteObject(now.region);
+    }
+    return dc;
 }
 
 BOOL WINAPI watchEndPaint(HWND window, const PAINTSTRUCT* p)
@@ -928,7 +944,7 @@ int WINAPI watchDrawTextExA(HDC dc, LPSTR s, int n, LPRECT r, UINT f, LPDRAWTEXT
 
 BOOL WINAPI watchExtTextOutW(HDC dc, int x, int y, UINT options, const RECT* r, LPCWSTR s, UINT n, const INT* dx)
 {
-    if (!(options & ETO_GLYPH_INDEX) && n)
+    if (!(options & ETO_GLYPH_INDEX) && n && n <= longestText)
         noteLine(dc, x, y, options, r, wide(s, static_cast<int>(n)), dx);
     const Inside inside;
     return realExtTextOutW(dc, x, y, options, r, s, n, dx);
@@ -937,7 +953,7 @@ BOOL WINAPI watchExtTextOutW(HDC dc, int x, int y, UINT options, const RECT* r, 
 BOOL WINAPI watchExtTextOutA(HDC dc, int x, int y, UINT options, const RECT* r, LPCSTR s, UINT n, const INT* dx)
 {
     // The advances belong to bytes, so they are left out when some letters have more than one.
-    if (!(options & ETO_GLYPH_INDEX) && n) {
+    if (!(options & ETO_GLYPH_INDEX) && n && n <= longestText) {
         const std::wstring text = wide(s, static_cast<int>(n));
         noteLine(dc, x, y, options, r, text, text.size() == n ? dx : nullptr);
     }
@@ -1055,7 +1071,7 @@ void watchGdiPlus()
 {
     const HMODULE m = GetModuleHandleW(L"gdiplus.dll");
     if (m && !realGdipDrawString && g_plus.load(m))
-        hook(L"gdiplus.dll", "GdipDrawString", &watchGdipDrawString, realGdipDrawString);
+        hookAt(reinterpret_cast<void*>(GetProcAddress(m, "GdipDrawString")), &watchGdipDrawString, realGdipDrawString);
 }
 
 void measureField(HWND field)

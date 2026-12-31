@@ -246,7 +246,8 @@ void Program::photographAll(TopWindows& list, bool fake) const
         MapWindowPoints(w, nullptr, reinterpret_cast<POINT*>(&client), 2);
         list[i].frame = {frame.left, frame.top, frame.right, frame.bottom};
         list[i].inside = Rect{client.left, client.top, client.right, client.bottom}.moved(-frame.left, -frame.top);
-        taken[i].push_back(photograph(w));
+        if (Picture p = photograph(w); !p.empty())
+            taken[i].push_back(std::move(p));
     }
     if (std::all_of(taken.begin(), taken.end(), [](const auto& pictures) { return pictures.empty(); }))
         return;
@@ -262,6 +263,10 @@ void Program::photographAll(TopWindows& list, bool fake) const
             if (all.empty())
                 continue;
             all.push_back(photograph(reinterpret_cast<HWND>(static_cast<ULONG_PTR>(list[i].handle))));
+            if (all.back().empty()) {       // gone, or the program hangs
+                all.clear();
+                continue;
+            }
             const std::size_t n = all.size();
             more |= n < enough || all[n - 1].pixels != all[n - 2].pixels;
         }

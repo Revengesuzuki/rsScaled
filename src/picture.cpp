@@ -1,9 +1,12 @@
 #include "picture.h"
 
+#include "handle.h"
+
 #include <dwmapi.h>
 #include <wincodec.h>
 
 #include <algorithm>
+#include <exception>
 #include <functional>
 #include <memory>
 
@@ -101,15 +104,45 @@ Picture photographHere(HWND window)
     return canvas.picture();
 }
 
+struct Job {
+    HWND window;
+    Picture picture;
+    std::exception_ptr problem;     // no memory
+};
+
 } // namespace
 
 Picture photograph(HWND window)
 {
-    // A window that Windows stretches draws itself in its own, smaller size.
-    const auto before = SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(window));
-    Picture p = photographHere(window);
-    SetThreadDpiAwarenessContext(before);
-    return p;
+    // The program draws the picture itself, and one that hangs never does. So this happens on a thread nobody has to wait
+    // for. It ends together with the program.
+    if (IsHungAppWindow(window))
+        return {};
+    const auto job = std::make_shared<Job>(Job{window, {}, {}});
+    auto argument = std::make_unique<std::shared_ptr<Job>>(job);
+    const Handle thread = own(CreateThread(
+        nullptr, 0,
+        [](void* p) -> DWORD {
+            const std::unique_ptr<std::shared_ptr<Job>> held(static_cast<std::shared_ptr<Job>*>(p));
+            Job& j = **held;
+            // A window that Windows stretches draws itself in its own, smaller size.
+            SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(j.window));
+            try {
+                j.picture = photographHere(j.window);
+            } catch (...) {
+                j.problem = std::current_exception();
+            }
+            return 0;
+        },
+        argument.get(), 0, nullptr));
+    if (!thread)
+        return {};
+    static_cast<void>(argument.release());
+    if (WaitForSingleObject(thread.get(), 10000) != WAIT_OBJECT_0)
+        return {};
+    if (job->problem)
+        std::rethrow_exception(job->problem);
+    return std::move(job->picture);
 }
 
 Picture crop(const Picture& p, Rect r)
