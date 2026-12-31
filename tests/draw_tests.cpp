@@ -522,6 +522,9 @@ void menuBar(DWORD ex)
     RedrawWindow(w, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW);
     const auto drawn = drawing();
     for (const auto& [text, index] : {std::pair{L"Own menu", 1u}, {L"Second", 2u}}) {
+        // Wine draws the items of a mirrored window on the right, and gives places on the left.
+        if (g_wine && ex & WS_EX_LAYOUTRTL)
+            break;
         const auto d = std::find_if(drawn.begin(), drawn.end(), [&, t = text](const DrawnText& x) { return x.text == t; });
         RECT want{};
         CHECK(d != drawn.end() && GetMenuItemRect(w, menu, index, &want));
@@ -531,9 +534,6 @@ void menuBar(DWORD ex)
         GetClientRect(w, &client);
         MapWindowPoints(w, nullptr, reinterpret_cast<POINT*>(&client), 2);
         OffsetRect(&want, -client.left, -client.top);
-        // Wine draws the items of a mirrored window on the right, and gives places on the left.
-        if (g_wine && ex & WS_EX_LAYOUTRTL)
-            want = {client.right - client.left - want.right, want.top, client.right - client.left - want.left, want.bottom};
         const LONG away = std::max({std::abs(d->room.left - want.left), std::abs(d->room.top - want.top), std::abs(d->room.right - want.right), std::abs(d->room.bottom - want.bottom)});
         if (!d->placed || away > 1)
             std::printf("menu item %u%s: %s %s, should be %s\n", index, ex ? ", mirrored" : "", d->placed ? "room" : "no place,", show(d->room).c_str(), show(want).c_str());

@@ -139,7 +139,7 @@ LRESULT CALLBACK frameA(HWND w, UINT message, WPARAM a, LPARAM b) { return DefFr
 
 // What Windows makes of a window when the program names no size for it, and when it fills the screen.
 struct Sizes {
-    RECT without, named, maximized;
+    RECT without, placed, named, maximized;
 
     Sizes(bool unicode, WNDPROC proc, DWORD style = WS_OVERLAPPEDWINDOW, HWND parent = nullptr)
     {
@@ -162,17 +162,18 @@ struct Sizes {
             c.cbWndExtra = DLGWINDOWEXTRA;
             RegisterClassA(&c);
         }
-        const auto make = [&](DWORD more, int w, int h) {
+        const auto make = [&](DWORD more, int x, int w, int h) {
             RECT r{};
-            const HWND made = unicode ? CreateWindowExW(0, wide.c_str(), L"", style | more, 0, 0, w, h, parent, nullptr, module, nullptr)
-                                      : CreateWindowExA(0, narrow.c_str(), "", style | more, 0, 0, w, h, parent, nullptr, module, nullptr);
+            const HWND made = unicode ? CreateWindowExW(0, wide.c_str(), L"", style | more, x, 0, w, h, parent, nullptr, module, nullptr)
+                                      : CreateWindowExA(0, narrow.c_str(), "", style | more, x, 0, w, h, parent, nullptr, module, nullptr);
             GetWindowRect(made, &r);
             DestroyWindow(made);
             return r;
         };
-        without = make(0, CW_USEDEFAULT, 0);
-        named = make(0, 640, 480);
-        maximized = make(WS_MAXIMIZE, 640, 480);
+        without = make(0, CW_USEDEFAULT, CW_USEDEFAULT, 0);
+        placed = make(0, 0, CW_USEDEFAULT, 0);
+        named = make(0, 0, 640, 480);
+        maximized = make(WS_MAXIMIZE, 0, 640, 480);
     }
 };
 
@@ -209,14 +210,15 @@ void sizesOfWindows(const Work& before, const AllSizes& windows, HWND window)
         const Sizes& old = windows.follow[i].second;
         // The borders are drawn by Windows and stay outside.
         RECT full{old.maximized.left - b.left + work.left, old.maximized.top - b.top + work.top, old.maximized.right - b.right + work.right, old.maximized.bottom - b.bottom + work.bottom};
-        // Windows gives the size without the place that was named, and leaves room below for a minimized window. Wine does neither.
+        // Windows leaves room below for a minimized window. Wine does not.
         const auto quarters = [](LONG now, LONG before) { return now * 3 / 4 - before * 3 / 4; };
         const long high = b.bottom - b.top, less = g_wine ? (work.bottom - work.top) * 3 / 4 - (work.bottom - work.top - GetSystemMetricsForDpi(SM_CYMINIMIZED, g_real)) * 3 / 4 : 0;
         RECT part{got.without.left, got.without.top, got.without.left + old.without.right - old.without.left + quarters(work.right - work.left, b.right - b.left),
             got.without.top + old.without.bottom - old.without.top + quarters(work.bottom - work.top, high) - less};
         if (!std::strcmp(name, "popup with a caption"))     // Windows chooses no size for one
             part = old.without;
-        CHECK(g_wine || (got.without.left > 0) == (old.without.left > 0));
+        // With a place but no size the place stays. The size goes to a right end that is further away for each window.
+        CHECK(got.placed.left == old.placed.left && got.placed.top == old.placed.top);
         // Windows does not take a size that covers the work area.
         if (!g_wine && full.right - full.left >= b.right - b.left && full.bottom - full.top >= high)
             full = old.maximized;
@@ -235,7 +237,7 @@ void sizesOfWindows(const Work& before, const AllSizes& windows, HWND window)
         if (!EqualRect(&got.maximized, &old.maximized))
             print(name, "maximized", got.maximized, old.maximized);
         CHECK(EqualRect(&got.maximized, &old.maximized) && EqualRect(&got.named, &old.named));
-        CHECK(!sized || EqualRect(&got.without, &old.without));
+        CHECK(!sized || (EqualRect(&got.without, &old.without) && EqualRect(&got.placed, &old.placed)));
     }
 }
 
@@ -756,8 +758,11 @@ int main(int argc, char** argv)
     const AllSizes windows(window);
     const auto unawareSizes = [&] {
         const auto context = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
-        const Sizes sizes(true, DefWindowProcW);
+        Sizes sizes(true, DefWindowProcW);
         SetThreadDpiAwarenessContext(context);
+        // Windows puts each of these a little further to the right and down.
+        OffsetRect(&sizes.without, -sizes.without.left, -sizes.without.top);
+        sizes.placed = {};
         return sizes;
     };
     const Sizes unawareWindow = unawareSizes();

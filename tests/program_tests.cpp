@@ -121,6 +121,11 @@ int wmain(int argc, wchar_t** argv)
         CHECK(e == std::string("the program ended by itself with ") + said);
     }
 
+    for (const char* batch : {"C:\\a folder\\start.bat", "start.CMD", "start.bat. ."}) {
+        Program p;
+        CHECK(p.startAlone(batch, {"&", "ver"}) == "a batch file cannot be checked, name the program that it starts");
+    }
+
     // A program that cannot be watched is ended, and the report has the reason why it cannot.
     g_refuse = true;
     {
@@ -129,6 +134,8 @@ int wmain(int argc, wchar_t** argv)
         const bool good = e.starts_with("the program could not be put into a job: ") && e.ends_with("not supported");
         if (!good)
             std::printf("%s\n", e.c_str());
+        for (int i = 0; i < 50 && !p.over(); ++i)       // Windows ends it a moment later
+            Sleep(100);
         CHECK(good && p.over());
     }
     g_refuse = false;

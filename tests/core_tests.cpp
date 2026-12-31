@@ -1114,6 +1114,13 @@ void damagedFiles()
     CHECK(read("rsscaled 1\nwork\t0\t0\t9\t\nend\n") == "line 2 of the snapshot is damaged");
     CHECK(read(head + "drawn\t7\t0\t0\t1\t1\t0\t0\t1\t1\t32\t1\ta\t1\t2\t3\nend\n") == "line 4 of the snapshot is damaged");
     CHECK(read(head + "later\tsomething\nend\n") == "good, 0 0");
+    // A window in itself, two in each other, and one in a window that is not there
+    const auto inside = [](const char* handle, const char* parent) {
+        return "window\t" + std::string(handle) + '\t' + parent + "\t5\t1\t2\t1\t0\t0\t9\t9\t1\t1\t8\t8\t2\t144\tMain\t\n";
+    };
+    CHECK(read(head + inside("7", "7") + "end\n") == "line 4 of the snapshot has a window without its parent");
+    CHECK(read(head + inside("7", "8") + inside("8", "7") + "end\n") == "line 4 of the snapshot has a window without its parent");
+    CHECK(read(head + inside("7", "0") + inside("8", "7") + inside("7", "8") + "end\n") == "good, 2 0");
 
     std::istringstream in(head + window + "a\\tb\\n\\r\\\\c\\\nend\n");
     Snapshot s;
