@@ -1818,6 +1818,25 @@ void changing()
     CHECK(keptSizes(small, large, stretched).empty());
     CHECK((coverage(stretched).notChecked == std::vector<std::string>{"Main window: the program takes the scale only when it starts, Windows stretches it as a picture"}));
 
+    // Cut a little after every start, and much more after the change. The same way back, and with a text that is not worse.
+    const auto cut = [](int scale, int room) {
+        Scene s;
+        s.s.scale = scale;
+        s.label(2, "Heading", {10, 10, 10 + room, 40}, 100, 16);
+        return findProblems(s.s);
+    };
+    const auto base = cut(100, 96), start = cut(150, 95);
+    CHECK(base.size() == 1 && start.size() == 1);
+    Verdict v = compareChange(base, start, cut(150, 50), 150);
+    CHECK(v.problems.size() == 1 && v.problems[0].message.find(", at 150% only 5 of 100 px") != std::string::npos);
+    v = compareChange(base, base, cut(100, 50), 100);
+    CHECK(v.problems.size() == 1 && v.problems[0].message.find(", at 100% only 4 of 100 px") != std::string::npos);
+    CHECK(compareChange(base, start, cut(150, 94), 150).problems.empty());
+    // What a start at the same scale shows as well, and what only a start at 100% shows
+    CHECK(compareChange({}, cut(150, 50), cut(150, 50), 150).problems.empty());
+    CHECK(compareChange(cut(100, 50), {}, cut(150, 50), 150).problems.empty());
+    CHECK(compareChange({}, {}, cut(150, 50), 150).problems.size() == 1);
+
     Options o;
     CHECK(parseOptions({"--mode", "real", "--change", "a.exe"}, o).empty() && o.change);
     CHECK(parseOptions({"--change", "a.exe"}, o) == "--change needs --mode real, because Windows itself has to tell the program");
