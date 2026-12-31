@@ -94,6 +94,21 @@ jobs:
             }
           }
           exit 0
+      # The action builds rsScaled with its own files, whatever the repository that uses it has in its folder.
+      - name: Files with the name of a build tool
+        if: inputs.action
+        run: |
+          Set-Content mark.cs 'class Mark { static void Main() { System.IO.File.WriteAllText(System.Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") + "/used.txt", "exe"); } }'
+          & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /out:cmake.exe mark.cs
+          Set-Content cmake.cmd '@echo cmd > "%GITHUB_WORKSPACE%\used.txt"'
+          Set-Content cmake.ps1 'Set-Content "$env:GITHUB_WORKSPACE/used.txt" ps1'
+          Set-Content cmake "#!/bin/sh`necho sh > used.txt"
+          foreach ($file in './cmake.exe', './cmake.cmd', './cmake.ps1') {
+            & $file
+            if (-not (Test-Path used.txt)) { "$file leaves no mark, so this test tells nothing"; exit 1 }
+            Remove-Item used.txt
+          }
+          exit 0
       - name: The action on the clean sample
         id: clean
         if: inputs.action
@@ -118,6 +133,8 @@ jobs:
         run: |
           'clean ${{ steps.clean.outputs.exit-code }}, planted ${{ steps.planted.outputs.exit-code }}'
           if ('${{ steps.clean.outputs.exit-code }}' -ne '0' -or '${{ steps.planted.outputs.exit-code }}' -ne '1') { exit 1 }
+          if (Test-Path used.txt) { 'the build of the action ran a file of this folder'; exit 1 }
+          if (-not (Test-Path action-clean/report.json) -or -not (Test-Path action-planted/report.json)) { 'a report is not in this folder'; exit 1 }
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:
