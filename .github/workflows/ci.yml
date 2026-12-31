@@ -23,6 +23,10 @@ on:
         description: Only the WPF samples
         type: boolean
         default: false
+      tests:
+        description: Only the tests on Windows, without the samples
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -254,6 +258,23 @@ jobs:
         with:
           name: wpf
           path: out
+  tests:
+    if: github.event_name == 'workflow_dispatch' && inputs.tests
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake -S . -B build | Out-Null
+          cmake --build build --config Release -j 4 -- /verbosity:minimal /nologo
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - name: What a property sheet asks for
+        if: success() || failure()
+        run: |
+          'OLD CONTROLS'; ./build/bin/sheet-calls.exe
+          'NEW CONTROLS'; ./build/bin/sheet-calls.exe 6
+          exit 0
   # A machine that did not build the package, with a library beside rsscaled.exe that must not be loaded.
   package:
     if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.windows
