@@ -37,6 +37,17 @@ foreach(kind planted clean system)
     endif()
 endforeach()
 
+# Programs that follow such a change without a mistake, each in another way
+add_executable(following WIN32 following.cpp following.rc)
+set_target_properties(following PROPERTIES OUTPUT_NAME "following${RSSCALED_32}")
+target_include_directories(following PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(following PRIVATE warnings windows_version gdi32 gdiplus user32 comctl32)
+if(MSVC)
+    target_link_options(following PRIVATE /MANIFEST:NO)
+elseif(MINGW)
+    target_link_options(following PRIVATE -static -municode)
+endif()
+
 # Every Windows has this compiler, so the Windows Forms samples need no extra SDK.
 find_program(CSC csc.exe PATHS "$ENV{WINDIR}/Microsoft.NET/Framework64/v4.0.30319" NO_DEFAULT_PATH)
 if(CSC)

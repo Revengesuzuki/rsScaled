@@ -1,0 +1,28 @@
+#include <windows.h>
+#include <commctrl.h>
+
+1 24 "sample.manifest"
+
+100 DIALOGEX 60, 40, 260, 190
+STYLE DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Printer"
+FONT 9, "Segoe UI", 400, 0, 0
+BEGIN
+    LTEXT           "Name of the printer:", 101, 8, 10, 80, 9
+    EDITTEXT        102, 92, 8, 100, 13
+    GROUPBOX        "Paper", 103, 8, 28, 116, 62
+    AUTORADIOBUTTON "Plain", 104, 16, 42, 100, 10, WS_GROUP
+    AUTORADIOBUTTON "Thick", 105, 16, 56, 100, 10
+    AUTORADIOBUTTON "Take what is in the tray", 106, 16, 70, 100, 10
+    GROUPBOX        "Colour", 107, 132, 28, 120, 62
+    AUTOCHECKBOX    "Print in colour", 108, 140, 42, 100, 10
+    AUTO3STATE      "Save ink", 109, 140, 56, 100, 10
+    CTEXT           "In the middle", 110, 140, 72, 100, 9
+    RTEXT           "Copies:", 111, 8, 100, 80, 9
+    COMBOBOX        112, 92, 98, 60, 60, CBS_DROPDOWNLIST | WS_VSCROLL
+    CONTROL         "", 113, TRACKBAR_CLASS, 0, 160, 96, 92, 18
+    LTEXT           "This text is long enough to need more than one line of the window, and it has room for that.", 114, 8, 120, 244, 28
+    CONTROL         "", 115, PROGRESS_CLASS, 0, 8, 152, 244, 8
+    DEFPUSHBUTTON   "Print", 116, 146, 170, 50, 14
+    PUSHBUTTON      "Close", 117, 202, 170, 50, 14
+END
