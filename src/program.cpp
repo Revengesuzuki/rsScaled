@@ -189,7 +189,7 @@ std::string Program::ended() const
     GetExitCodeProcess(process_.get(), &code);
     std::ostringstream s;
     s << "the program ended by itself with code " << static_cast<long>(code);
-    if (code >= 0xC0000000) {
+    if (code >= 0xC0000000 && code < 0xF0000000) {      // above that are small negative numbers that a program returns
         s << " (0x" << std::hex << std::uppercase << code << ", a crash";
         std::ifstream place(std::filesystem::path(file_ + L".crash"), std::ios::binary);
         std::string where;

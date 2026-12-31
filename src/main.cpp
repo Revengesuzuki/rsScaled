@@ -223,14 +223,14 @@ void compareAlone(const Options& o, const std::vector<Shot>& shots, Report& repo
         }
 }
 
-// Says whether a program that ended or opened no window does the same on its own.
-std::string sameAlone(const Options& o)
+// Says whether a program that ended or opened no window does the same on its own, after as many pressed elements.
+std::string sameAlone(const Options& o, std::size_t pressed)
 {
     Options start = o;
-    start.press.clear();
+    start.press.resize(std::min(pressed, o.press.size()));
     std::vector<TopWindows> alone;
     const std::string e = lookAlone(start, alone);
-    return e.empty() ? ". Without rsScaled it opens a window" : ". Without rsScaled, " + e;
+    return e.empty() ? pressed ? ". Without rsScaled it still has a window" : ". Without rsScaled it opens a window" : ". Without rsScaled, " + e;
 }
 
 // The control and what is around it, cut out of the picture of its window.
@@ -330,7 +330,7 @@ Report check(const Options& o)
     bool gone = false;
     if (report.error.empty())
         if (report.error = measure(o, 100, base, remarks, gone); !report.error.empty())
-            report.error = "at 100%, " + report.error + (gone ? sameAlone(o) : "");
+            report.error = "at 100%, " + report.error + (gone ? sameAlone(o, base.size()) : "");
     if (!base.empty()) {
         report.screen = base.front().snapshot.screen;
         for (const int scale : o.scales) {
@@ -340,7 +340,7 @@ Report check(const Options& o)
                 bool goneHere = false;
                 error = measure(o, scale, shots, remarks, goneHere);
                 if (goneHere && !gone)
-                    error += sameAlone(o);
+                    error += sameAlone(o, shots.size());
                 gone |= goneHere;
             }
             if (o.mode == Mode::real && scale == scaleToCompare(o) && !gone && !shots.empty())
