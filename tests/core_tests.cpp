@@ -1869,8 +1869,12 @@ void longer()
     CHECK(made(L"One\nTwo words") == L"OneOn\nTwo words Two");
     CHECK(made(L"Save\tCtrl+S") == L"SaveSa\tCtrl+S");
     CHECK(made(L"Name", 300) == L"NameNameNameName");
+    CHECK(made(L"\x524D\x306E\x30DA\x30FC\x30B8") == L"\x524D\x306E\x30DA\x30FC\x30B8\x524D\x306E");
+    CHECK(made(L"2\x968E\x306E\x68DA\x3002") == L"2\x968E\x306E\x68DA\x968E\x306E\x3002");     // no spaces, and a digit
+    CHECK(made(L"\x201COpen\x201D it") == L"\x201COpen\x201D it Ope");
     for (const wchar_t* same : {L"", L"%s", L"%d/%d", L"14:32", L"&", L"config.ini", L"MyWindowClass", L"IDS_NAME", L"a,b,c", L"Text (*.txt)|*.txt||", L"https://example.com/a b",
-             L"C:\\Program Files", L"See <a>this page</a>", L"dddd, d MMMM yyyy", L"HH:mm", L"X", L"100%"})
+             L"C:\\Program Files", L"See <a>this page</a>", L"dddd, d MMMM yyyy", L"HH:mm", L"X", L"100%",
+             L"\x25B6\x25B6", L"\x2190 \x2192", L"file2", L"\x8A2D\x5B9A.ini"})
         CHECK(made(same) == same);
     LongerText place;
     place.before = L"%d files are waiting.";
@@ -1952,6 +1956,7 @@ void longer()
         "drawn\t1\t0\t60\t90\t80\t0\t60\t80\t75\t32\t1\tTwo words Two\n"
         "drawn\t1\t0\t90\t90\t99\t0\t90\t80\t99\t32\t1\tNot from there\n"
         "drawn\t1\t0\t90\t90\t99\t0\t90\t80\t99\t32\t1\t14:32\n"
+        "drawn\t1\t0\t90\t90\t99\t0\t90\t80\t99\t32\t1\tBackupBac: Save &changes Save (3)\n"
         "longer\tBackup\tBackupBac\t\t\nlonger\tSave &changes\tSave &changes Save\t\t\n"
         "longer\t%d files.\t%d files files.\t.\t files.\nlonger\tOne\\nTwo words\tOneOn\\nTwo words Two\t\t\nend\n");
     Snapshot s;
@@ -1959,6 +1964,7 @@ void longer()
     CHECK(readSnapshot(text, s, error) && s.windows[0].text == "Backup" && s.windows[0].longer);
     CHECK(s.drawn[0].text == "Save &changes" && s.drawn[0].longer && s.drawn[1].text == "14 files." && s.drawn[2].text == "Two words");
     CHECK(s.drawn[3].text == "Not from there" && !s.drawn[3].longer);
+    CHECK(s.drawn[5].text == "Backup: Save &changes (3)" && s.drawn[5].longer);      // put together by the program
     CHECK(longerName(s, "save CHANGES") == "Save changes Save" && longerName(s, "Other").empty());
     Coverage c;
     addSameTexts(s, c);
