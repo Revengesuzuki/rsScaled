@@ -117,6 +117,13 @@ std::string Program::startAlone(const std::string& program, const std::vector<st
 // Leaves the program stopped before its first instruction.
 std::string Program::create(const std::string& program, const std::vector<std::string>& arguments, unsigned long& threadId)
 {
+    // Windows would hand these to cmd.exe, which reads the arguments by rules of its own.
+    std::wstring name = fromUtf8(program);
+    while (!name.empty() && (name.back() == L'.' || name.back() == L' '))
+        name.pop_back();
+    CharLowerW(name.data());
+    if (name.ends_with(L".bat") || name.ends_with(L".cmd"))
+        return "a batch file cannot be checked, name the program that it starts";
     std::wstring command = quote(fromUtf8(program));
     for (const std::string& a : arguments)
         command += L' ' + quote(fromUtf8(a));
@@ -134,8 +141,9 @@ std::string Program::create(const std::string& program, const std::vector<std::s
     thread_ = own(info.hThread);
     id_ = info.dwProcessId;
     if (!AssignProcessToJobObject(job_.get(), process_.get())) {
+        const DWORD error = GetLastError();
         TerminateProcess(process_.get(), 0);
-        return "the program could not be put into a job: " + systemError(GetLastError());
+        return "the program could not be put into a job: " + systemError(error);
     }
     threadId = info.dwThreadId;
     return {};
@@ -188,7 +196,7 @@ std::string Program::ended() const
     GetExitCodeProcess(process_.get(), &code);
     std::ostringstream s;
     s << "the program ended by itself with code " << static_cast<long>(code);
-    if (code >= 0xC0000000) {
+    if (code >= 0xC0000000 && code < 0xF0000000) {      // above that are small negative numbers that a program returns
         s << " (0x" << std::hex << std::uppercase << code << ", a crash";
         std::ifstream place(std::filesystem::path(file_ + L".crash"), std::ios::binary);
         std::string where;

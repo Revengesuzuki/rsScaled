@@ -14,6 +14,7 @@
 #include <initializer_list>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -62,7 +63,9 @@ public:
         GetClientRect(w, &client);
         BITMAPINFO info{};
         info.bmiHeader = {sizeof info.bmiHeader, width, -height, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
-        const HDC dc = GetDC(w), memory = CreateCompatibleDC(dc);
+        const HDC dc = GetDC(w);
+        SetLayout(dc, 0);
+        const HDC memory = CreateCompatibleDC(dc);
         const HBITMAP bitmap = CreateDIBSection(memory, &info, DIB_RGB_COLORS, reinterpret_cast<void**>(&bits_), nullptr, 0);
         const HGDIOBJ before = SelectObject(memory, bitmap);
         PatBlt(memory, 0, 0, width, height, WHITENESS);
@@ -195,6 +198,11 @@ void drawText()
     // The places of these letters are not known.
     ONE("DrawTextW, Hebrew", {L"\u05E9\u05DC\u05D5\u05DD", room, 3, 1}, [&](HDC dc) { DrawTextW(dc, L"\u05E9\u05DC\u05D5\u05DD", -1, &r, DT_SINGLELINE); });
     CHECK(drawing()[0].boxes.empty());
+    // The width of the tabs is in the flags, where other calls have flags of their own.
+    for (const UINT tab : {4u, 8u, 12u}) {
+        ONE("DrawTextW, tab with a width", {L"Page\t14", room, 1, 0}, [&](HDC dc) { DrawTextW(dc, L"Page\t14", -1, &r, DT_SINGLELINE | DT_EXPANDTABS | DT_TABSTOP | tab << 8); });
+        ONE("DrawTextA, tab with a width", {L"Page\t14", room, 1, 0}, [&](HDC dc) { DrawTextA(dc, "Page\t14", -1, &r, DT_SINGLELINE | DT_EXPANDTABS | DT_TABSTOP | tab << 8); });
+    }
     ONE("DrawTextW, tab and spaces", {L"o\tn   ", room, 1, 0}, [&](HDC dc) { DrawTextW(dc, L"o\tn   ", -1, &r, DT_SINGLELINE | DT_EXPANDTABS); });
     // A half pixel goes up or down.
     const HFONT usual = g_font;
@@ -230,6 +238,7 @@ void textOut()
     ONE("TextOutA", {L"Paper", anywhere, 1, 0, 5}, [](HDC dc) { TextOutA(dc, 40, 30, "Paper size", 5); });
     ONE("ExtTextOutW", {L"Paper", anywhere, 1, 0, 5}, [&](HDC dc) { ExtTextOutW(dc, 40, 30, 0, nullptr, L"Paper size", 5, advance); });
     ONE("ExtTextOutA", {L"Paper", clip, 1, 0, 5}, [&](HDC dc) { ExtTextOutA(dc, 12, 30, ETO_CLIPPED, &clip, "Paper size", 5, nullptr); });
+    ONE("ExtTextOutA, wide", {L"Paper", anywhere, 1, 0, 5}, [&](HDC dc) { ExtTextOutA(dc, 40, 30, 0, nullptr, "Paper size", 5, advance); });
     ONE("TextOutW, spaces", {L" Paper  ", anywhere, 1, 0, 5}, [](HDC dc) { TextOutW(dc, 40, 30, L" Paper  ", 8); });
     for (const UINT align : {TA_RIGHT, TA_CENTER, TA_BOTTOM, TA_BASELINE | TA_CENTER, TA_UPDATECP})
         ONE("TextOutW, aligned", {L"Paper", anywhere, 1, 0, 5}, [&](HDC dc) {
@@ -254,6 +263,132 @@ void textOut()
         TextOutW(dc, 0, 0, L"", 0);
         TextOutA(dc, 0, 0, "", 0);
     }).empty());
+}
+
+// The window of a program for Arabic or Hebrew counts from the right, and a program can count from the bottom.
+void otherDirections()
+{
+    const RECT room{300, 40, 500, 80};
+    const auto mirrored = [&](const std::function<void(HDC, RECT)>& paint) {
+        return [&, paint](HDC dc) {
+            SetLayout(dc, LAYOUT_RTL);
+            paint(dc, {width - room.right, room.top, width - room.left, room.bottom});
+        };
+    };
+    ONE("mirrored, DrawTextW", {L"Paper", room, 1, 0, 5}, mirrored([](HDC dc, RECT r) { DrawTextW(dc, L"Paper", -1, &r, DT_SINGLELINE); }));
+    ONE("mirrored, TextOutW", {L"Paper", anywhere, 1, 0, 5}, mirrored([](HDC dc, RECT r) { TextOutW(dc, r.left, r.top, L"Paper", 5); }));
+    // Wine keeps the blank at the end of one line, which is on the right here.
+    ONE("mirrored, several lines", {L"How many more copies at the end", {500, 40, 590, 140}, g_wine ? 4 : 1, 0, 25}, [&](HDC dc) {
+        SetLayout(dc, LAYOUT_RTL);
+        RECT r{10, 40, 100, 140};
+        DrawTextW(dc, L"How many more copies at the end", -1, &r, DT_WORDBREAK);
+    });
+    ONE("mirrored, wide and narrow letters", {L"Will", anywhere, 1, 0, 4}, mirrored([](HDC dc, RECT r) { TextOutW(dc, r.left, r.top, L"Will", 4); }));
+    ONE("mirrored, a sign at the end", {L"Paper.", anywhere, 8, 0}, mirrored([](HDC dc, RECT r) { TextOutW(dc, r.left, r.top, L"Paper.", 6); }));
+    CHECK(drawing()[0].boxes.empty());
+    // The space beside the first letter is not the one beside the last. In large letters that shows.
+    const HFONT large = font(L"Tahoma", 180);
+    ONE("mirrored, large", {L"1L", anywhere, 2, 1}, mirrored([&](HDC dc, RECT r) {
+        SelectObject(dc, large);
+        TextOutW(dc, r.left, r.top, L"1L", 2);
+        SelectObject(dc, g_font);
+    }));
+    ONE("Hebrew, large", {L"\u05D3\u05DC", anywhere, 3, 2}, [&](HDC dc) {
+        SelectObject(dc, large);
+        TextOutW(dc, 40, 30, L"\u05D3\u05DC", 2);
+        SelectObject(dc, g_font);
+    });
+    DeleteObject(large);
+    ONE("mirrored, a number first", {L"14 pages", anywhere, 1, 0}, mirrored([](HDC dc, RECT r) { TextOutW(dc, r.left, r.top, L"14 pages", 8); }));
+    CHECK(drawing()[0].boxes.empty());
+    // A whole window that counts from the right, painted twice, so that the first text has to be found again.
+    const HWND normal = std::exchange(g_window, CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYOUTRTL, L"DrawTest", L"", WS_POPUP | WS_VISIBLE,
+        40, 30, width, height, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr));
+    for (const wchar_t* text : {L"Paper", L"Toner"})
+        ONE("a mirrored window", {text, room, 1, 0, 5}, [&](HDC dc) {
+            RECT r{width - room.right, room.top, width - room.left, room.bottom};
+            DrawTextW(dc, text, -1, &r, DT_SINGLELINE);
+        });
+    for (const UINT how : {DSS_NORMAL, DSS_DISABLED})
+        ONE("DrawStateW in a mirrored window", {L"Apply", anywhere, 1 + (how ? 1 : 0), how ? 1 : 0, 5}, [&](HDC dc) {
+            DrawStateW(dc, nullptr, [](HDC to, LPARAM, WPARAM, int, int) -> BOOL { return TextOutW(to, 3, 2, L"Apply", 5); }, 0, 0, 40, 30, 200, 40, DST_COMPLEX | how);
+        });
+    repaint([&](HDC dc) {
+        RECT r{width - room.right, room.top, width - room.left, room.bottom};
+        DrawTextW(dc, L"Toner", -1, &r, DT_SINGLELINE);
+    });
+    // Without forgetting everything first, only what is painted again goes.
+    g_paint = [&](HDC dc) { TextOutW(dc, 20, 45, L"Ink", 3); };
+    const RECT left{width - 200, 0, width, height}, right{0, 0, 320, height};
+    InvalidateRect(g_window, &left, TRUE);
+    UpdateWindow(g_window);
+    CHECK(drawing().size() == 2);
+    InvalidateRect(g_window, &right, TRUE);
+    UpdateWindow(g_window);
+    CHECK(drawing().size() == 1 && drawing()[0].text == L"Ink");
+    // A picture that is copied to it
+    for (const bool both : {true, false}) {
+        repaint(nullptr);
+        const HDC dc = GetDC(g_window), memory = CreateCompatibleDC(dc);
+        const HBITMAP bitmap = CreateCompatibleBitmap(dc, 200, 60);
+        SetLayout(dc, both ? LAYOUT_RTL : LAYOUT_RTL | LAYOUT_BITMAPORIENTATIONPRESERVED);     // otherwise the letters are turned around
+        const HGDIOBJ before = SelectObject(memory, bitmap);
+        SetLayout(memory, both ? LAYOUT_RTL : 0);
+        SelectObject(memory, g_font);
+        PatBlt(memory, 0, 0, 200, 60, WHITENESS);
+        TextOutW(memory, 26, 9, L"Paper", 5);
+        BitBlt(dc, 60, 40, 150, 40, memory, 10, 5, SRCCOPY);
+        SelectObject(memory, before);
+        DeleteObject(bitmap);
+        DeleteDC(memory);
+        ReleaseDC(g_window, dc);
+        const RECT ink = Pixels(g_window).ink();
+        const auto copied = drawing();
+        CHECK(copied.size() == 1 && copied[0].placed && std::abs(copied[0].ink.left - ink.left) <= 2 && std::abs(copied[0].ink.right - ink.right) <= 2
+            && std::abs(copied[0].ink.top - ink.top) <= 1);
+    }
+    DestroyWindow(std::exchange(g_window, normal));
+    // A buffer as large as the window, whose origin the program moved
+    ONE("a buffer with a moved origin", {L"Paper", anywhere, 1, 0, 5}, [](HDC dc) {
+        const HDC memory = CreateCompatibleDC(dc);
+        const HBITMAP bitmap = CreateCompatibleBitmap(dc, width, height);
+        const HGDIOBJ before = SelectObject(memory, bitmap);
+        SelectObject(memory, g_font);
+        PatBlt(memory, 0, 0, width, height, WHITENESS);
+        SetViewportOrgEx(memory, 0, 50, nullptr);
+        TextOutW(memory, 26, 9, L"Paper", 5);
+        SetViewportOrgEx(memory, 0, 0, nullptr);
+        BitBlt(dc, 0, 0, width, height, memory, 0, 0, SRCCOPY);
+        SelectObject(memory, before);
+        DeleteObject(bitmap);
+        DeleteDC(memory);
+    });
+    const auto upwards = [](HDC dc) {
+        SetMapMode(dc, MM_ANISOTROPIC);
+        SetWindowExtEx(dc, 1, 1, nullptr);
+        SetViewportExtEx(dc, 1, -1, nullptr);
+    };
+    ONE("upwards, DrawTextW", {L"Paper", room, 1, 0, 5}, [&](HDC dc) {
+        upwards(dc);
+        RECT r{300, -40, 500, -80};
+        DrawTextW(dc, L"Paper", -1, &r, DT_SINGLELINE);
+    });
+    ONE("upwards, TextOutW", {L"Paper", anywhere, 1, 0, 5}, [&](HDC dc) {
+        upwards(dc);
+        TextOutW(dc, 40, -30, L"Paper", 5);
+    });
+    ONE("upwards, several lines", {L"How many more copies at the end", {40, 30, 130, 130}, 2, 0, 25}, [&](HDC dc) {
+        upwards(dc);
+        RECT r{40, -30, 130, -130};
+        DrawTextW(dc, L"How many more copies at the end", -1, &r, DT_WORDBREAK);
+    });
+    const RECT clip{10, 20, 90, 60};
+    ONE("upwards, clipped", {L"Paper", clip, 1, 0, 5}, [&](HDC dc) {
+        upwards(dc);
+        const RECT turned{10, -20, 90, -60};
+        SetTextAlign(dc, TA_BASELINE);
+        ExtTextOutW(dc, 12, -45, ETO_CLIPPED, &turned, L"Paper", 5, nullptr);
+    });
 }
 
 void drawState()
@@ -327,6 +462,87 @@ void bitmaps()
 }
 
 // What is painted again takes the place of what was there, and the rest stays.
+LRESULT CALLBACK withMenu(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    if (message == WM_MEASUREITEM) {
+        auto& m = *reinterpret_cast<MEASUREITEMSTRUCT*>(lParam);
+        m.itemWidth = 80;
+        m.itemHeight = 20;
+        return TRUE;
+    }
+    if (message == WM_DRAWITEM) {
+        // Draws in memory first, with the same coordinates
+        const auto& d = *reinterpret_cast<DRAWITEMSTRUCT*>(lParam);
+        const LONG wide = d.rcItem.right - d.rcItem.left, high = d.rcItem.bottom - d.rcItem.top;
+        const HDC memory = CreateCompatibleDC(d.hDC);
+        const HBITMAP bitmap = CreateCompatibleBitmap(d.hDC, wide, high);
+        const HGDIOBJ before = SelectObject(memory, bitmap), font = SelectObject(memory, g_font);
+        SetViewportOrgEx(memory, -d.rcItem.left, -d.rcItem.top, nullptr);
+        RECT room = d.rcItem;
+        FillRect(memory, &room, GetSysColorBrush(COLOR_MENU));
+        DrawTextW(memory, d.itemID == 7 ? L"Own menu" : L"Second", -1, &room, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+        BitBlt(d.hDC, d.rcItem.left, d.rcItem.top, wide, high, memory, d.rcItem.left, d.rcItem.top, SRCCOPY);
+        SelectObject(memory, font);
+        SelectObject(memory, before);
+        DeleteObject(bitmap);
+        DeleteDC(memory);
+        return TRUE;
+    }
+    return windowProc(w, message, wParam, lParam);
+}
+
+// The letters in a menu bar that the program draws itself lie above the inside of the window.
+void menuBar(DWORD ex)
+{
+    WNDCLASSW c{};
+    c.lpfnWndProc = withMenu;
+    c.hInstance = GetModuleHandleW(nullptr);
+    c.hbrBackground = static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH));
+    c.lpszClassName = L"MenuTest";
+    RegisterClassW(&c);
+    const HMENU menu = CreateMenu();
+    AppendMenuW(menu, MF_STRING, 6, L"Plain");
+    AppendMenuW(menu, MF_OWNERDRAW, 7, nullptr);
+    AppendMenuW(menu, MF_OWNERDRAW, 8, nullptr);
+    g_paint = nullptr;
+    const HWND w = CreateWindowExW(WS_EX_TOPMOST | ex, L"MenuTest", L"Title", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 60, 50, 500, 200, nullptr, menu, c.hInstance, nullptr);
+    UpdateWindow(w);
+    forgetDrawing();
+    g_paint = [&](HDC dc) {
+        SendMessageW(w, WM_NCPAINT, 1, 0);
+        const HDC memory = CreateCompatibleDC(dc);      // of the same size, but it belongs somewhere inside
+        const HBITMAP bitmap = CreateCompatibleBitmap(dc, 90, 24);
+        const HGDIOBJ before = SelectObject(memory, bitmap);
+        RECT room{5, 2, 85, 22};
+        DrawTextW(memory, L"Inside", -1, &room, DT_SINGLELINE);
+        SelectObject(memory, before);
+        DeleteObject(bitmap);
+        DeleteDC(memory);
+    };
+    RedrawWindow(w, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW);
+    const auto drawn = drawing();
+    for (const auto& [text, index] : {std::pair{L"Own menu", 1u}, {L"Second", 2u}}) {
+        // Wine draws the items of a mirrored window on the right, and gives places on the left.
+        if (g_wine && ex & WS_EX_LAYOUTRTL)
+            break;
+        const auto d = std::find_if(drawn.begin(), drawn.end(), [&, t = text](const DrawnText& x) { return x.text == t; });
+        RECT want{};
+        CHECK(d != drawn.end() && GetMenuItemRect(w, menu, index, &want));
+        if (d == drawn.end())
+            continue;
+        RECT client{};
+        GetClientRect(w, &client);
+        MapWindowPoints(w, nullptr, reinterpret_cast<POINT*>(&client), 2);
+        OffsetRect(&want, -client.left, -client.top);
+        const LONG away = std::max({std::abs(d->room.left - want.left), std::abs(d->room.top - want.top), std::abs(d->room.right - want.right), std::abs(d->room.bottom - want.bottom)});
+        if (!d->placed || away > 1)
+            std::printf("menu item %u%s: %s %s, should be %s\n", index, ex ? ", mirrored" : "", d->placed ? "room" : "no place,", show(d->room).c_str(), show(want).c_str());
+        CHECK(d->window == w && d->placed && away <= 1 && d->room.bottom <= 0 && d->ink.top >= d->room.top - 1);
+    }
+    CHECK(std::any_of(drawn.begin(), drawn.end(), [](const DrawnText& x) { return x.text == L"Inside" && !x.placed && x.room.top == 2; }));
+    DestroyWindow(w);
+}
+
 void paintedAgain()
 {
     repaint([](HDC dc) { TextOutW(dc, 10, 10, L"above", 5); TextOutW(dc, 10, 100, L"below", 5); });
@@ -714,8 +930,11 @@ int main()
 
     drawText();
     textOut();
+    otherDirections();
     drawState();
     bitmaps();
+    menuBar(0);
+    menuBar(WS_EX_LAYOUTRTL);
     paintedAgain();
     partsPaintedAgain();
     plus();

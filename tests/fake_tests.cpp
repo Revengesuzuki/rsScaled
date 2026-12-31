@@ -19,6 +19,7 @@
 namespace {
 
 int g_failed = 0;
+const bool g_wine = GetProcAddress(GetModuleHandleW(L"ntdll"), "wine_get_version") != nullptr;
 
 void check(bool good, const char* what, int line)
 {
@@ -103,6 +104,142 @@ struct Work {
         }
     }
 };
+
+LRESULT CALLBACK leastSize(HWND w, UINT message, WPARAM a, LPARAM b)
+{
+    if (message != WM_GETMINMAXINFO)
+        return DefWindowProcW(w, message, a, b);
+    reinterpret_cast<MINMAXINFO*>(b)->ptMinTrackSize = {200, 100};
+    return 0;
+}
+
+LRESULT CALLBACK ownSize(HWND w, UINT message, WPARAM a, LPARAM b)
+{
+    if (message != WM_GETMINMAXINFO)
+        return DefWindowProcW(w, message, a, b);
+    auto& m = *reinterpret_cast<MINMAXINFO*>(b);
+    m.ptMaxSize = {500, 400};
+    m.ptMaxPosition = {30, 50};
+    return DefWindowProcW(w, message, a, b);
+}
+
+// A window that covers the taskbar on purpose, and then asks for the rest.
+LRESULT CALLBACK wholeScreen(HWND w, UINT message, WPARAM a, LPARAM b)
+{
+    if (message == WM_GETMINMAXINFO) {
+        auto& m = *reinterpret_cast<MINMAXINFO*>(b);
+        m.ptMaxSize = {GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)};
+        m.ptMaxPosition = {0, 0};
+    }
+    return DefWindowProcW(w, message, a, b);
+}
+
+LRESULT CALLBACK frameW(HWND w, UINT message, WPARAM a, LPARAM b) { return DefFrameProcW(w, nullptr, message, a, b); }
+LRESULT CALLBACK frameA(HWND w, UINT message, WPARAM a, LPARAM b) { return DefFrameProcA(w, nullptr, message, a, b); }
+
+// What Windows makes of a window when the program names no size for it, and when it fills the screen.
+struct Sizes {
+    RECT without, placed, named, maximized;
+
+    Sizes(bool unicode, WNDPROC proc, DWORD style = WS_OVERLAPPEDWINDOW, HWND parent = nullptr)
+    {
+        static int count;
+        const HINSTANCE module = GetModuleHandleW(nullptr);
+        const std::wstring wide = L"sizes" + std::to_wstring(count++);
+        const std::string narrow(wide.begin(), wide.end());
+        if (unicode) {
+            WNDCLASSW c{};
+            c.lpfnWndProc = proc;
+            c.hInstance = module;
+            c.lpszClassName = wide.c_str();
+            c.cbWndExtra = DLGWINDOWEXTRA;
+            RegisterClassW(&c);
+        } else {
+            WNDCLASSA c{};
+            c.lpfnWndProc = proc;
+            c.hInstance = module;
+            c.lpszClassName = narrow.c_str();
+            c.cbWndExtra = DLGWINDOWEXTRA;
+            RegisterClassA(&c);
+        }
+        const auto make = [&](DWORD more, int x, int w, int h) {
+            RECT r{};
+            const HWND made = unicode ? CreateWindowExW(0, wide.c_str(), L"", style | more, x, 0, w, h, parent, nullptr, module, nullptr)
+                                      : CreateWindowExA(0, narrow.c_str(), "", style | more, x, 0, w, h, parent, nullptr, module, nullptr);
+            GetWindowRect(made, &r);
+            DestroyWindow(made);
+            return r;
+        };
+        without = make(0, CW_USEDEFAULT, CW_USEDEFAULT, 0);
+        placed = make(0, 0, CW_USEDEFAULT, 0);
+        named = make(0, 0, 640, 480);
+        maximized = make(WS_MAXIMIZE, 0, 640, 480);
+    }
+};
+
+struct AllSizes {
+    std::vector<std::pair<const char*, Sizes>> follow, stay;
+
+    explicit AllSizes(HWND window)
+    {
+        follow = {{"window", {true, DefWindowProcW}}, {"window for ANSI text", {false, DefWindowProcA}}, {"dialog", {true, DefDlgProcW}},
+            {"dialog for ANSI text", {false, DefDlgProcA}}, {"frame", {true, frameW}}, {"frame for ANSI text", {false, frameA}},
+            {"window without a frame to pull", {true, DefWindowProcW, WS_OVERLAPPED | WS_CAPTION | WS_MAXIMIZEBOX}},
+            {"popup with a caption", {true, DefWindowProcW, WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_MAXIMIZEBOX}}};
+        // The last one answers by itself, so the call that would have the other work area never comes.
+        stay = {{"window with its own size", {true, ownSize}}, {"window over the taskbar", {true, wholeScreen}},
+            {"window without a caption", {true, DefWindowProcW, WS_POPUP | WS_THICKFRAME | WS_MAXIMIZEBOX}},
+            {"window without the button", {true, DefWindowProcW, WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX}},
+            {"window inside", {true, DefWindowProcW, WS_CHILD | WS_CAPTION | WS_MAXIMIZEBOX, window}},
+            {"window with a least size", {true, leastSize}}};
+    }
+};
+
+void print(const char* what, const char* when, const RECT& r, const RECT& want)
+{
+    std::printf("%s, %s: %ld %ld %ld %ld, should be %ld %ld %ld %ld\n", what, when, r.left, r.top, r.right, r.bottom, want.left, want.top, want.right, want.bottom);
+}
+
+void sizesOfWindows(const Work& before, const AllSizes& windows, HWND window)
+{
+    const RECT &s = before.screen, &b = before.room[0];
+    const RECT work{s.left + grown(b.left - s.left), s.top + grown(b.top - s.top), s.right - grown(s.right - b.right), s.bottom - grown(s.bottom - b.bottom)};
+    const AllSizes now(window);
+    for (std::size_t i = 0; i < now.follow.size(); ++i) {
+        const auto& [name, got] = now.follow[i];
+        const Sizes& old = windows.follow[i].second;
+        // The borders are drawn by Windows and stay outside.
+        RECT full{old.maximized.left - b.left + work.left, old.maximized.top - b.top + work.top, old.maximized.right - b.right + work.right, old.maximized.bottom - b.bottom + work.bottom};
+        // Windows leaves room below for a minimized window. Wine does not.
+        const auto quarters = [](LONG now, LONG before) { return now * 3 / 4 - before * 3 / 4; };
+        const long high = b.bottom - b.top, less = g_wine ? (work.bottom - work.top) * 3 / 4 - (work.bottom - work.top - GetSystemMetricsForDpi(SM_CYMINIMIZED, g_real)) * 3 / 4 : 0;
+        RECT part{got.without.left, got.without.top, got.without.left + old.without.right - old.without.left + quarters(work.right - work.left, b.right - b.left),
+            got.without.top + old.without.bottom - old.without.top + quarters(work.bottom - work.top, high) - less};
+        if (!std::strcmp(name, "popup with a caption"))     // Windows chooses no size for one
+            part = old.without;
+        // With a place but no size the place stays. The size goes to a right end that is further away for each window.
+        CHECK(got.placed.left == old.placed.left && got.placed.top == old.placed.top);
+        // Windows does not take a size that covers the work area.
+        if (!g_wine && full.right - full.left >= b.right - b.left && full.bottom - full.top >= high)
+            full = old.maximized;
+        const RECT *const pairs[][2] = {{&got.without, &part}, {&got.named, &old.named}, {&got.maximized, &full}};
+        for (int k = 0; k < 3; ++k) {
+            const bool good = EqualRect(pairs[k][0], pairs[k][1]);
+            if (!good)
+                print(name, k ? k == 1 ? "size named" : "maximized" : "no size named", *pairs[k][0], *pairs[k][1]);
+            CHECK(good);
+        }
+    }
+    for (std::size_t i = 0; i < now.stay.size(); ++i) {
+        const auto& [name, got] = now.stay[i];
+        const Sizes& old = windows.stay[i].second;
+        const bool sized = !std::strcmp(name, "window without a caption") || !std::strcmp(name, "window inside");
+        if (!EqualRect(&got.maximized, &old.maximized))
+            print(name, "maximized", got.maximized, old.maximized);
+        CHECK(EqualRect(&got.maximized, &old.maximized) && EqualRect(&got.named, &old.named));
+        CHECK(!sized || (EqualRect(&got.without, &old.without) && EqualRect(&got.placed, &old.placed)));
+    }
+}
 
 void workArea(const Work& before)
 {
@@ -249,7 +386,7 @@ void dialogs()
     const auto expect = [](int points, int line, const char* what) {
         check(g_font == -MulDiv(points, static_cast<int>(g_fake), 72), what, line);
         // Wine asks for the scale when it makes the font of a dialog, Windows does not.
-        if (!GetProcAddress(GetModuleHandleW(L"ntdll"), "wine_get_version"))
+        if (!g_wine)
             check(g_next == -MulDiv(points, static_cast<int>(g_real), 72), "a font of the program was changed", line);
         g_font = g_next = 0;
     };
@@ -528,6 +665,69 @@ void olderControls(HWND window, LOGFONTW face)
     CHECK(!none.font && !none.asked && none.height == 20);
 }
 
+HWND g_client;
+
+LRESULT CALLBACK frameProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam) { return DefFrameProcW(w, g_client, message, wParam, lParam); }
+
+// What the pixels of the monitor measure. The scale has no part in it.
+struct Densities {
+    UINT value[4]{}, desktop;
+    Densities()
+    {
+        desktop = GetDpiForWindow(GetDesktopWindow());
+        const HMONITOR monitor = MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
+        GetDpiForMonitor(monitor, MDT_ANGULAR_DPI, &value[0], &value[1]);
+        GetDpiForMonitor(monitor, MDT_RAW_DPI, &value[2], &value[3]);
+    }
+};
+
+void otherQuestions(const Densities& before)
+{
+    const Densities now;
+    CHECK(!std::memcmp(now.value, before.value, sizeof now.value));
+    // This window belongs to Windows, and programs ask it before they have one of their own.
+    CHECK(now.desktop == (before.desktop ? g_fake : 0));
+
+    // The answer belongs to the window, whoever asks. No window has none.
+    const HINSTANCE m = GetModuleHandleW(nullptr);
+    const auto context = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
+    const HWND stretched = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 100, 100, nullptr, nullptr, m, nullptr);
+    SetThreadDpiAwarenessContext(context);
+    CHECK(GetDpiForWindow(stretched) == 96);
+    CHECK(GetDpiForWindow(nullptr) == 0 && GetDpiForWindow(reinterpret_cast<HWND>(static_cast<INT_PTR>(0x7FFF1234))) == 0);
+    const HWND sharp = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 100, 100, nullptr, nullptr, m, nullptr);
+    SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
+    CHECK(GetDpiForWindow(sharp) == g_fake && GetDpiForWindow(stretched) == 96);
+    SetThreadDpiAwarenessContext(context);
+    DestroyWindow(sharp);
+    DestroyWindow(stretched);
+
+    // A window inside another one gets its size from that one. With this style Windows adds WS_CHILD itself.
+    WNDCLASSW c{};
+    c.lpfnWndProc = frameProc;
+    c.hInstance = m;
+    c.lpszClassName = L"FakeTestsFrame";
+    RegisterClassW(&c);
+    c.lpfnWndProc = DefMDIChildProcW;
+    c.lpszClassName = L"FakeTestsInside";
+    RegisterClassW(&c);
+    const HWND frame = CreateWindowExW(0, L"FakeTestsFrame", L"", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, 0, 0, 500, 400, nullptr, nullptr, m, nullptr);
+    CLIENTCREATESTRUCT create{nullptr, 100};
+    g_client = CreateWindowExW(0, L"MDICLIENT", nullptr, WS_CHILD | WS_CLIPCHILDREN, 0, 0, 480, 360, frame, nullptr, m, &create);
+    const auto inside = [&](DWORD style) {
+        const HWND w = CreateWindowExW(WS_EX_MDICHILD, L"FakeTestsInside", L"", style, CW_USEDEFAULT, 0, CW_USEDEFAULT, 0, g_client, nullptr, m, nullptr);
+        RECT r{};
+        GetWindowRect(w, &r);
+        DestroyWindow(w);
+        return std::pair(r.right - r.left, r.bottom - r.top);
+    };
+    const auto named = inside(WS_CHILD | WS_OVERLAPPEDWINDOW), bare = inside(WS_OVERLAPPEDWINDOW);
+    if (named != bare)
+        std::printf("inside another window: %ldx%ld instead of %ldx%ld\n", bare.first, bare.second, named.first, named.second);
+    CHECK(named.first > 0 && named == bare);
+    DestroyWindow(frame);
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -551,9 +751,21 @@ int main(int argc, char** argv)
         SetThreadDpiAwarenessContext(context);
         return w;
     };
+    const Densities density;
     const Work room, unawareRoom = unawareWork();
     if (EqualRect(&room.screen, &room.room[0]))
         std::puts("this display has no taskbar");
+    const AllSizes windows(window);
+    const auto unawareSizes = [&] {
+        const auto context = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
+        Sizes sizes(true, DefWindowProcW);
+        SetThreadDpiAwarenessContext(context);
+        // Windows puts each of these a little further to the right and down.
+        OffsetRect(&sizes.without, -sizes.without.left, -sizes.without.top);
+        sizes.placed = {};
+        return sizes;
+    };
+    const Sizes unawareWindow = unawareSizes();
     const auto plain = controls(window);
     const auto unawareBox = [&] {
         const auto context = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
@@ -579,6 +791,7 @@ int main(int argc, char** argv)
     const Answers after(window);
     CHECK(AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), own));
     CHECK(after.system == g_fake && after.window == g_fake && after.x == g_fake && after.y == g_fake);
+    otherQuestions(density);
     CHECK(after.caps[0] == static_cast<int>(g_fake) && after.caps[1] == static_cast<int>(g_fake));
     CHECK(after.paper[0] == before.paper[0] && after.paper[1] == before.paper[1]);
     CHECK(after.pixels == before.pixels && after.screen[0] == before.screen[0] && after.screen[1] == before.screen[1]);
@@ -607,10 +820,15 @@ int main(int argc, char** argv)
     RECT area{-1, -1, -1, -1};
     CHECK(SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0) && area.right > 0);
 
-    const Answers other = unaware();
+    Answers other = unaware();
+    CHECK(other.window == g_fake);
+    other.window = stretched.window;    // the answer belongs to the window, not to the thread
     CHECK(!std::memcmp(&other, &stretched, sizeof other));
 
     workArea(room);
+    sizesOfWindows(room, windows, window);
+    const Sizes unawareWindowNow = unawareSizes();
+    CHECK(!std::memcmp(&unawareWindowNow, &unawareWindow, sizeof unawareWindow));
     const Work unawareNow = unawareWork();
     CHECK(!std::memcmp(&unawareNow, &unawareRoom, sizeof unawareNow));
     shortStructure();
@@ -630,7 +848,7 @@ int main(int argc, char** argv)
         const int now = statusBar(window, styles);
         bool good = g_fake < g_real || now > bars[styles];
         // The real height at these scales, with the font that Windows has after the setup
-        if (g_fake > g_real && before.status == -MulDiv(12, static_cast<int>(g_real), 96) && !GetProcAddress(GetModuleHandleW(L"ntdll"), "wine_get_version"))
+        if (g_fake > g_real && before.status == -MulDiv(12, static_cast<int>(g_real), 96) && !g_wine)
             for (const auto& [dpi, high] : {std::pair{120u, 29}, {144u, 36}, {168u, 43}})
                 good = good && (dpi != g_fake || now == high);
         if (!good)

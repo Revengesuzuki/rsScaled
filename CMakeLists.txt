@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(rsScaled VERSION 0.9.7 LANGUAGES C CXX)
+project(rsScaled VERSION 0.9.8 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -67,6 +67,9 @@ if(WIN32)
     target_compile_definitions(rsscaled PRIVATE RSSCALED_VERSION="${PROJECT_VERSION}")
     target_link_libraries(rsscaled PRIVATE core warnings windows_version gdi32 user32 ole32 oleaut32 uuid dwmapi windowscodecs)
     add_dependencies(rsscaled rsscaled-probe)
+    if(MSVC)
+        target_link_options(rsscaled PRIVATE /DEPENDENTLOADFLAG:0x800)      # its libraries come from Windows, not from its own folder
+    endif()
 
     if(MINGW)
         target_link_options(rsscaled PRIVATE -static -municode)

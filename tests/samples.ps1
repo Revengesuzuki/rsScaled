@@ -51,15 +51,18 @@ if ($Mode -eq 'fake') {
         @('sample-clean32', 'error', 2, 'the window "Printer error" is there only while rsScaled looks at the program'),
         @('sample-clean32', 'cross', 2, $cross),
         @('sample-clean', 'late', 0, ''),
+        @('sample-planted', 'mirrored', 1, 'covered-text "Printing region"'),
         @('sample-clean', 'less', 2, 'the window "More settings" is there only without rsScaled'),
         @('forms-unaware', '', 2, 'Backup settings: the program is not DPI aware'),
-        @('sample-clean', 'end', 2, 'the program ended by itself with code 7. Without rsScaled it opens a window'))
+        @('sample-clean', 'end', 2, 'the program ended by itself with code 7. Without rsScaled it opens a window'),
+        @('sample-clean', 'quit', 2, 'the program ended by itself with code 3. Without rsScaled, the program ended by itself with code 3', 'Apply'))
 }
 foreach ($case in $cases) {
-    $name, $argument, $code, $text = $case
+    $name, $argument, $code, $text, $button = $case
     if ($Few -and "$name $argument" -notin 'sample-clean cross', 'forms-unaware ') { continue }
+    $pressed = @(if ($button) { '--press', $button })
     $runs += @{ label = "$name $($argument -replace '=.*')".Trim(); code = $code; text = $text
-        command = @($tool, '--mode', $Mode, '--scales', $Scale, '--settle', 700, "$Bin/$name.exe") + @($argument | Where-Object { $_ }) }
+        command = @($tool, '--mode', $Mode, '--scales', $Scale, '--settle', 700) + $pressed + "$Bin/$name.exe" + @($argument | Where-Object { $_ }) }
 }
 
 # A real scale is the same for all, so nothing runs beside it. In a fake run each has a desktop of its own, see aside.cpp.

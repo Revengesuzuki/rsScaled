@@ -120,6 +120,7 @@ std::string press(unsigned long process, const std::string& name)
     }
     WaitForSingleObject(thread.get(), 10000);
     switch (job->stage) {
+    case 0: return "looking for \"" + name + "\" took more than 10 seconds";
     case 1:
     case 2: return {};
     case 4: return "\"" + name + "\" cannot be pressed";

@@ -70,6 +70,7 @@ private:
 
 // The text format the probe writes: one record per line, fields separated by tabs, UTF-8.
 bool readSnapshot(std::istream& in, Snapshot& out, std::string& error);
+inline constexpr char snapshotStart[] = "rsscaled 1\n";
 std::string escapeField(const std::string& s);
 
 // A name for each window that stays the same between two runs of the same program.

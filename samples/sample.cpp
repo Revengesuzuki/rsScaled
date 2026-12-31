@@ -203,6 +203,7 @@ LRESULT CALLBACK linesProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
 bool watched() { return GetModuleHandleW(L"rsscaled-probe.dll") || GetModuleHandleW(L"rsscaled-probe32.dll"); }
 
 bool g_crossed = false;     // the argument "cross"
+bool g_quits = false;
 
 // Draws like a control of Windows Forms after an exception: a red cross in a red frame, and nothing says why.
 void drawCross(HDC dc, const RECT& r)
@@ -485,6 +486,8 @@ LRESULT CALLBACK windowProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
         openWide(w);
     if (message == WM_COMMAND && LOWORD(wParam) == idExport)
         ShowWindow(CreateDialogParamW(g_instance, MAKEINTRESOURCEW(100), w, exportDialog, 0), SW_SHOW);
+    if (message == WM_COMMAND && LOWORD(wParam) == idApply && g_quits)
+        PostQuitMessage(3);
     if (message == WM_DESTROY && !GetWindow(w, GW_OWNER))
         PostQuitMessage(0);
     return DefWindowProcW(w, message, wParam, lParam);
@@ -494,13 +497,16 @@ LRESULT CALLBACK windowProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
 
 // Arguments, one at a time. While rsScaled looks, "error" shows a message, "end" ends, "cross" draws one control wrong,
 // and "late" takes longer to start. "less" opens a second window only when nobody looks, and "once=FILE" opens one only as
-// long as FILE is not there, like a greeting on the first start.
+// long as FILE is not there, like a greeting on the first start. With "quit" the button "Apply" ends the program for everybody.
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR line, int)
 {
     const std::wstring_view argument = line;
     if (argument == L"end" && watched())
         return 7;
     g_crossed = argument == L"cross" && watched();
+    g_quits = argument == L"quit";
+    if (argument == L"mirrored")
+        SetProcessDefaultLayout(LAYOUT_RTL);
     g_instance = instance;
     InitCommonControls();
     const Gdiplus::GdiplusStartupInput input;
@@ -576,5 +582,5 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR line, int)
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
-    return 0;
+    return static_cast<int>(message.wParam);
 }

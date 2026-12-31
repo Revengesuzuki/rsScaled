@@ -5,12 +5,12 @@
 
 namespace {
 
-// Long captions and line breaks would make the text report hard to read.
+// Long captions and line breaks would make the text report hard to read, and a console obeys some of the other characters.
 std::string brief(const std::string& s, std::size_t limit = 60)
 {
     std::string out;
     for (const char c : s)
-        out += c == '\n' || c == '\r' || c == '\t' ? ' ' : c;
+        out += static_cast<unsigned char>(c) < ' ' || c == 0x7F ? ' ' : c;
     if (out.size() > limit) {
         out = firstLetters(out, limit) + "...";
     }
@@ -54,7 +54,7 @@ void writeFindings(std::ostream& out, const char* title, const std::vector<Findi
         out << "      " << ruleName(f.rule);
         if (!f.text.empty())
             out << " \"" << brief(f.text) << '"';
-        out << ": " << f.message << '\n';
+        out << ": " << brief(f.message, 400) << '\n';
         if (!f.control.empty()) {
             out << "        " << f.control;
             if (f.id)
@@ -159,7 +159,7 @@ std::string textReport(const Report& r)
 std::string jsonReport(const Report& r)
 {
     std::ostringstream out;
-    out << "{\n  \"tool\": \"rsScaled\",\n  \"version\": " << quoted(r.version) << ",\n  \"program\": " << quoted(r.program)
+    out << jsonStart << ",\n  \"version\": " << quoted(r.version) << ",\n  \"program\": " << quoted(r.program)
         << ",\n  \"mode\": " << quoted(r.mode) << ",\n  \"screen\": [" << r.screen.width() << ", " << r.screen.height()
         << "],\n  \"strict\": " << (r.strict ? "true" : "false") << ",\n  \"result\": " << quoted(resultName(exitCode(r)))
         << ",\n  \"exitCode\": " << exitCode(r) << ",\n  \"error\": " << (r.error.empty() ? "null" : quoted(r.error)) << ",\n  \"remarks\": ";

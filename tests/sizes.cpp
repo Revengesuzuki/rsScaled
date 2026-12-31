@@ -228,6 +228,20 @@ int main(int argc, char** argv)
     print("screen", monitor.rcMonitor.right - monitor.rcMonitor.left, monitor.rcMonitor.bottom - monitor.rcMonitor.top);
     print("inside of a maximized window", GetSystemMetrics(SM_CXFULLSCREEN), GetSystemMetrics(SM_CYFULLSCREEN));
     print("maximized window", GetSystemMetrics(SM_CXMAXIMIZED), GetSystemMetrics(SM_CYMAXIMIZED));
+    WNDCLASSW plain{};
+    plain.lpfnWndProc = DefWindowProcW;
+    plain.lpszClassName = L"plain";
+    RegisterClassW(&plain);
+    for (const DWORD style : {0ul, static_cast<DWORD>(WS_MAXIMIZE)}) {
+        const HWND w = CreateWindowExW(0, L"plain", L"", WS_OVERLAPPEDWINDOW | style, CW_USEDEFAULT, 0, CW_USEDEFAULT, 0, nullptr, nullptr, nullptr, nullptr);
+        RECT r{};
+        GetWindowRect(w, &r);
+        if (style)      // the borders are as wide on both sides, and Windows draws them at the scale of the display
+            print("where a maximized window ends", r.right + r.left, r.bottom + r.top);
+        else
+            print("window without a size", r.right - r.left, r.bottom - r.top);
+        DestroyWindow(w);
+    }
     SetThreadDpiAwarenessContext(own);
     g_window = CreateWindowExW(0, L"STATIC", L"", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 0, 0, 800, 600, nullptr, nullptr, nullptr, nullptr);
     NONCLIENTMETRICSW metrics{};

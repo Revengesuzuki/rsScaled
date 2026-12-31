@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cmake -S . -B build && cmake --build build -j 4 && ctest --test-dir build --output-on-failure
-  # Started by hand, because Windows minutes are scarce while the repository is private.
+  # Started by hand, because it takes about half an hour.
   windows:
     if: github.event_name == 'workflow_dispatch' && inputs.windows
     runs-on: windows-latest
@@ -28,12 +28,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build
+        id: build
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           cmake -S . -B build
           cmake --build build --config Release -j 4
-          ctest --test-dir build -C Release --output-on-failure
+      # When one of these fails, the others still run. They tell more together.
+      - name: Tests
+        run: ctest --test-dir build -C Release --output-on-failure
       - name: Package
+        if: (success() || failure()) && steps.build.outcome == 'success'
         run: |
           New-Item -ItemType Directory package | Out-Null
           Copy-Item build/bin/rsscaled.exe, build/bin/rsscaled-probe.dll, build/bin/rsscaled-probe32.dll, build/bin/rsscaled-load32.exe, README.md, CHANGELOG.md, LICENSE, NOTICE, licenses/MinHook.txt package
@@ -43,25 +47,42 @@ jobs:
           path: package
       # The same files as in a release, away from the build folder.
       - name: Try the package
+        if: (success() || failure()) && steps.build.outcome == 'success'
         run: |
           Copy-Item package "$env:RUNNER_TEMP/some folder" -Recurse
           foreach ($folder in 'System32', 'SysWOW64') {
             & "$env:RUNNER_TEMP/some folder/rsscaled.exe" "C:\Windows\$folder\charmap.exe"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
+          # A file that is not from rsScaled stays as it is, and a batch file does not run.
+          $tool = "$env:RUNNER_TEMP/some folder/rsscaled.exe"
+          Set-Content mine.txt 'my own notes' -NoNewline
+          & $tool --json mine.txt "$pwd/build/bin/sample-clean.exe"
+          if ($LASTEXITCODE -ne 2 -or (Get-Content mine.txt -Raw) -ne 'my own notes') { 'mine.txt was replaced'; exit 1 }
+          Set-Content start.bat 'echo ran > ran.txt'
+          & $tool "$pwd/start.bat" '&' ver
+          if ($LASTEXITCODE -ne 2 -or (Test-Path ran.txt)) { 'the batch file ran'; exit 1 }
+          # Two reports in a row into the same file
+          foreach ($time in 1, 2) {
+            & $tool --json new.json "$pwd/build/bin/sample-clean.exe"
+            if ($LASTEXITCODE -or (Get-Content new.json -Raw | ConvertFrom-Json).exitCode -ne 0) { 'no report'; exit 1 }
+          }
+          exit 0
       - name: Sizes of controls
+        if: (success() || failure()) && steps.build.outcome == 'success'
         run: ./tests/sizes.ps1 -Bin build/bin
       - name: Samples, real scale
+        if: (success() || failure()) && steps.build.outcome == 'success'
         run: ./tests/samples.ps1 -Bin build/bin -Mode real -Out out
       - name: Samples, fake scale
-        if: success() || failure()
+        if: (success() || failure()) && steps.build.outcome == 'success'
         run: ./build/bin/at-scale.exe 100 pwsh -NoProfile -File tests/samples.ps1 -Bin build/bin -Mode fake -Out out
       # Many people do not have their display at 100%.
       - name: Samples, fake scale on a display at 150%
-        if: success() || failure()
+        if: (success() || failure()) && steps.build.outcome == 'success'
         run: ./build/bin/at-scale.exe 150 pwsh -NoProfile -File tests/samples.ps1 -Bin build/bin -Mode fake -Out out/at-150 -Few
       - name: Fake against real
-        if: success() || failure()
+        if: (success() || failure()) && steps.build.outcome == 'success'
         run: |
           foreach ($name in 'sample-clean', 'forms-clean') {
             foreach ($f in Get-ChildItem "out/real/$name" -Filter 150-*.tsv) {

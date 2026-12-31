@@ -51,15 +51,22 @@ and 32-bit programs.
 rsscaled --scales 125,150 --pictures out settings.exe
 ```
 
+Give the program with its path. With a name alone Windows looks beside `rsscaled.exe` first, then in the current folder, in
+its own folders and in `PATH`, and starts the first program of that name. Batch files are refused.
+
 Your display settings stay as they are. Only the program under test is told that the scale is different, which the
 report calls a fake scale. This does not reach everything:
 
 - The frames, menus and scroll bars of windows keep the size they have on your display. On a display at 100% the inside of a
   window can be up to 27 px higher than it would really be at 150%, and a scroll bar leaves 9 px more beside it. So something
   that just reaches the edge may be missed. On a display at 150% one of my sample windows was 38 px too wide.
-- The text of menus is not checked for that reason. One of 114 programs draws its menu bar in memory first, and there the
-  report wrongly says that a text is cut off.
-- In a program without visual styles the boxes of check boxes keep their size too.
+- The text of menus is not checked for that reason.
+- A maximized window at a fake 125% is 12 px higher than it would really be. In a program that sets a least size for its window
+  it can be too high at every fake scale, by 24 px at 150%.
+- A window for which the program names a place but no size can be up to 18 px too high at a fake 150%.
+- In a program without visual styles the boxes of check boxes keep their size too. With visual styles they can have another
+  size than at the real scale, because Windows has not loaded its pictures for a scale that the display does not have. At a
+  fake 125% a box had 13 px instead of 16.
 - The old default font of Windows, `DEFAULT_GUI_FONT`, grows at every fake scale. In a program that is per-monitor aware
   Windows leaves it as it is for 100% when the scale of the display changes, as in a workflow.
 - Other texts that did not grow are listed as not checked.
@@ -68,7 +75,8 @@ I compared fake and real scales in 18 programs at 150%. All but one of the texts
 One finding came up only at the fake scale. In nine 32-bit programs all of the texts that grew had the same size, and one
 finding came up only at the real scale. When the two disagree, believe the real one, which you get in a workflow.
 
-The program and everything it started are closed at the end, so do not run rsScaled on something with unsaved work.
+The program and everything it started are closed at the end, so do not run rsScaled on something with unsaved work. It runs
+as it does when you start it yourself, with your files and your settings.
 It loads a DLL into the program and changes how a few Windows functions behave there. Virus scanners may dislike that.
 
 A program can also break because of the DLL. So rsScaled starts it once more without it, presses the same names, and
@@ -113,7 +121,9 @@ described in [action.yml](action.yml). So far the action has only run inside thi
 | 1 | At least one problem |
 | 2 | Could not check: the program did not start or ended early, a window has no text that rsScaled can see, there is no element with a name given to `press`, the program opens other windows or looks different without rsScaled, or an option is wrong |
 
-`--json FILE` writes the report for other tools.
+`--json FILE` writes the report for other tools. A file of that name is replaced only when it is empty or an earlier report of
+rsScaled, otherwise nothing is started and the result is 2. The same goes for the files of `--keep`, with a note in the
+report. `--pictures` replaces pictures with the same names, like `150-1-cut-text.png`, so give it a folder of its own.
 
 ## What it cannot see
 
@@ -122,14 +132,17 @@ described in [action.yml](action.yml). So far the action has only run inside thi
 rsScaled sits inside the program while the program draws, and asks Windows how much room each text needs. That works
 for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs built on them. It does not work for:
 
-- Text drawn with DirectWrite: WPF, WinUI, Avalonia, Qt, browsers. Only the size of their windows is checked, and the
-  result is 2 unless that finds something.
+- Text drawn with DirectWrite: WPF, WinUI, Avalonia, Qt, browsers. Only the size of their windows is checked, and only at the
+  real scale. The result is 2 unless that finds something.
 - Programs that are not DPI aware. Windows enlarges them like a picture, so nothing inside moves. Again only the
   window size is checked.
 - Programs that ask for administrator rights.
+- The main window of a program that first shows a picture or a message for longer than 1.5 seconds. Then only that is checked. For
+  a picture that goes away by itself, give a larger `--settle`.
 - Programs that start themselves a second time and end. The report only says that they ended, with and without rsScaled.
 - Text in lists and trees, and the width of text in edit fields. They scroll, so text that is cut there is normal.
 - A picture that runs into the text of the same button.
+- Text drawn with GDI+ in a window that runs from right to left. It is checked, but I have not tested whether its place is right.
 - Text that a window or a group box writes itself, when one of its own controls lies on it at 100% too, or when the
   window scrolls at 100% too. Many programs do that on purpose.
 - Text that is scrolled out of a panel. The report lists it as not checked.
@@ -143,7 +156,8 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
   time, or if the window has another size on every start. Only the picture shows that.
 
 A control that lies on the blank end of a line, or beside the lower part of a "p", hides nothing and is not reported.
-Where rsScaled cannot tell the places of the letters it still is: in bitmap fonts and in scripts that join their letters.
+Where rsScaled cannot tell the places of the letters it still is: in bitmap fonts, in scripts that join their letters, and in a
+window that runs from right to left when the text begins with a number or ends with a sign.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
 
@@ -198,7 +212,7 @@ Version 0.7.4 no longer gives the wrong reports in this table, with two exceptio
 program draws below the edge of the window.
 
 These runs were at the real scale. On 27 December 2026 I ran 114 programs from the last eight rows again, at a fake 150%.
-Version 0.9.7 reported 47 problems in them. One of these is wrong, the menu bar named under "At your desk". 22 of the
+Version 0.9.7 reported 47 problems in them. One of these was wrong, and version 0.9.8 no longer reports it. 22 of the
 programs also ran at the real scale. They have 30 of the problems, and 27 came up there too. 16 others came up only there,
 so a fake scale finds less.
 

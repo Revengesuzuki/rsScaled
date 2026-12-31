@@ -5,6 +5,7 @@
 #include <istream>
 #include <map>
 #include <regex>
+#include <unordered_set>
 
 Rect intersect(const Rect& a, const Rect& b)
 {
@@ -110,13 +111,15 @@ public:
         return value;
     }
 
+    // Some programs draw into a room as large as an int can tell. A smaller number means the same and leaves room for sums.
     Rect rect()
     {
+        const auto side = [this] { return std::clamp(number<int>(), -1'000'000, 1'000'000); };
         Rect r;
-        r.left = number<int>();
-        r.top = number<int>();
-        r.right = number<int>();
-        r.bottom = number<int>();
+        r.left = side();
+        r.top = side();
+        r.right = side();
+        r.bottom = side();
         return r;
     }
 
@@ -139,6 +142,7 @@ bool readSnapshot(std::istream& in, Snapshot& out, std::string& error)
         error = "not a snapshot of this version";
         return false;
     }
+    std::unordered_set<std::uint64_t> known;
     bool ended = false;
     for (int number = 2; std::getline(in, line); ++number) {
         Fields f(line);
@@ -161,7 +165,14 @@ bool readSnapshot(std::istream& in, Snapshot& out, std::string& error)
             w.dpi = f.number<int>();
             w.className = unescapeField(f.text());
             w.text = unescapeField(f.text());
-            out.windows.push_back(std::move(w));
+            // A window comes after its parent. Otherwise the way up from it could lead nowhere, or round in a circle.
+            if (f.ok() && w.parent && !known.contains(w.parent)) {
+                error = "line " + std::to_string(number) + " of the snapshot has a window without its parent";
+                return false;
+            }
+            // One that got another parent in this moment is there twice.
+            if (known.insert(w.handle).second)
+                out.windows.push_back(std::move(w));
         } else if (kind == "drawn") {
             Drawn d;
             d.handle = f.number<std::uint64_t>();

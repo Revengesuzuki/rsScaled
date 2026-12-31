@@ -22,6 +22,18 @@ struct Shot {
     TopWindows windows;                         // after the pictures, when a message about an error has had its time
 };
 
+// Only a file from an earlier run may be replaced. It begins like the new one.
+bool mayReplace(const std::filesystem::path& file, const std::string& start)
+{
+    std::error_code none;
+    if (!std::filesystem::exists(file, none) && !none)
+        return true;
+    std::ifstream in(file, std::ios::binary);
+    std::string found(start.size(), '\0');
+    in.read(found.data(), static_cast<std::streamsize>(found.size()));
+    return in.is_open() && (!in.gcount() || (in && found == start));
+}
+
 bool save(const std::filesystem::path& file, const std::string& text)
 {
     std::ofstream out(file, std::ios::binary);
@@ -68,7 +80,7 @@ std::string measure(const Options& o, int scale, std::vector<Shot>& shots, std::
         shot.snapshot.display = displayScale();
         if (!o.keep.empty()) {
             const auto file = std::filesystem::path(fromUtf8(o.keep)) / (std::to_string(scale) + "-" + std::to_string(step) + ".tsv");
-            if (!save(file, program.lastFile()))
+            if (!mayReplace(file, snapshotStart) || !save(file, program.lastFile()))
                 remarks.insert("could not write to " + o.keep);
         }
         if (std::string e = checkScale(shot.snapshot); !e.empty())
@@ -216,19 +228,21 @@ void compareAlone(const Options& o, const std::vector<Shot>& shots, Report& repo
                 const std::string name = "disturbed-" + std::to_string(++number) + ".png";
                 if (savePng(bothWays(look), (std::filesystem::path(fromUtf8(o.pictures)) / name).wstring()))
                     difference += ", see " + name;
+                else
+                    remarks.insert("could not write to " + o.pictures);
             }
             report.disturbed.push_back(difference);
         }
 }
 
-// Says whether a program that ended or opened no window does the same on its own.
-std::string sameAlone(const Options& o)
+// Says whether a program that ended or opened no window does the same on its own, after as many pressed elements.
+std::string sameAlone(const Options& o, std::size_t pressed)
 {
     Options start = o;
-    start.press.clear();
+    start.press.resize(std::min(pressed, o.press.size()));
     std::vector<TopWindows> alone;
     const std::string e = lookAlone(start, alone);
-    return e.empty() ? ". Without rsScaled it opens a window" : ". Without rsScaled, " + e;
+    return e.empty() ? pressed ? ". Without rsScaled it still has a window" : ". Without rsScaled it opens a window" : ". Without rsScaled, " + e;
 }
 
 // The control and what is around it, cut out of the picture of its window.
@@ -257,7 +271,7 @@ const Window* findPlace(const Snapshot& s, const std::string& place)
 }
 
 // One picture per problem that counts, with the same control at 100% next to it.
-void savePictures(const Options& o, const Shot& base, const Shot& scaled, std::vector<Finding>& list, int& number)
+void savePictures(const Options& o, const Shot& base, const Shot& scaled, std::vector<Finding>& list, int& number, std::set<std::string>& remarks)
 {
     for (Finding& f : list) {
         const Window* now = findPlace(scaled.snapshot, f.place);
@@ -269,20 +283,21 @@ void savePictures(const Options& o, const Shot& base, const Shot& scaled, std::v
         const std::wstring scale = std::to_wstring(scaled.snapshot.scale);
         const std::wstring name = scale + L"-" + std::to_wstring(++number) + L"-" + fromUtf8(ruleName(f.rule)) + L".png";
         const auto file = std::filesystem::path(fromUtf8(o.pictures)) / name;
-        if (!right.empty() && savePng(sideBySide(left, L"100%", right, scale + L"%"), file.wstring()))
+        if (right.empty())
+            continue;
+        if (savePng(sideBySide(left, L"100%", right, scale + L"%"), file.wstring()))
             f.picture = toUtf8(name);
+        else
+            remarks.insert("could not write to " + o.pictures);
     }
 }
 
-ScaleResult judge(const Options& o, const std::vector<Shot>& base, std::vector<Shot>& scaled, int scale)
+ScaleResult judge(const Options& o, const std::vector<Shot>& base, std::vector<Shot>& scaled, int scale, std::set<std::string>& remarks)
 {
     ScaleResult result;
     result.scale = scale;
     int number = 0;
-    std::set<std::string> reported;     // a window that stays open is not reported again after every step
-    const auto dropKnown = [&](std::vector<Finding>& list) {
-        std::erase_if(list, [&](const Finding& f) { return !reported.insert(f.key).second; });
-    };
+    Known known;
     for (std::size_t i = 0; i < scaled.size() && i < base.size(); ++i) {
         Snapshot& s = scaled[i].snapshot;
         const auto unscaled = s.fake ? dropUnscaled(base[i].snapshot, s) : std::vector<std::string>();
@@ -294,13 +309,11 @@ ScaleResult judge(const Options& o, const std::vector<Shot>& base, std::vector<S
         state.verdict = compare(findProblems(base[i].snapshot), found);
         state.coverage = coverage(s, found);
         state.coverage.unscaled = unscaled;
-        dropKnown(state.verdict.problems);
-        dropKnown(state.verdict.before);
-        dropKnown(state.verdict.notes);
+        known.drop(state.verdict);
         if (!o.pictures.empty())
             for (auto* list : {&state.verdict.problems, o.strict ? &state.verdict.before : nullptr})
                 if (list)
-                    savePictures(o, base[i], scaled[i], *list, number);
+                    savePictures(o, base[i], scaled[i], *list, number, remarks);
         result.states.push_back(std::move(state));
     }
     return result;
@@ -329,7 +342,7 @@ Report check(const Options& o)
     bool gone = false;
     if (report.error.empty())
         if (report.error = measure(o, 100, base, remarks, gone); !report.error.empty())
-            report.error = "at 100%, " + report.error + (gone ? sameAlone(o) : "");
+            report.error = "at 100%, " + report.error + (gone ? sameAlone(o, base.size()) : "");
     if (!base.empty()) {
         report.screen = base.front().snapshot.screen;
         for (const int scale : o.scales) {
@@ -339,12 +352,12 @@ Report check(const Options& o)
                 bool goneHere = false;
                 error = measure(o, scale, shots, remarks, goneHere);
                 if (goneHere && !gone)
-                    error += sameAlone(o);
+                    error += sameAlone(o, shots.size());
                 gone |= goneHere;
             }
             if (o.mode == Mode::real && scale == scaleToCompare(o) && !gone && !shots.empty())
                 compareAlone(o, shots, report, remarks);
-            report.scales.push_back(judge(o, base, shots, scale));
+            report.scales.push_back(judge(o, base, shots, scale, remarks));
             report.scales.back().error = error;
         }
         if (o.mode == Mode::fake && !gone)
@@ -354,11 +367,8 @@ Report check(const Options& o)
     return report;
 }
 
-} // namespace
-
-int wmain(int argc, wchar_t** argv)
+int run(int argc, wchar_t** argv)
 {
-    SetConsoleOutputCP(CP_UTF8);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
     std::vector<std::string> args;
@@ -374,6 +384,10 @@ int wmain(int argc, wchar_t** argv)
         return nothingFound;
     }
 
+    if (!options.json.empty() && !mayReplace(fromUtf8(options.json), jsonStart)) {
+        std::fprintf(stderr, "rsscaled: %s is not a report of rsScaled, so it stays as it is\n", options.json.c_str());
+        return couldNotCheck;
+    }
     const Report report = check(options);
     std::fputs(textReport(report).c_str(), stdout);
     std::fflush(stdout);
@@ -382,4 +396,18 @@ int wmain(int argc, wchar_t** argv)
         return couldNotCheck;
     }
     return exitCode(report);
+}
+
+} // namespace
+
+int wmain(int argc, wchar_t** argv)
+{
+    SetConsoleOutputCP(CP_UTF8);
+    // On the way here everything is put back: the program ends, and a runner gets its scale again.
+    try {
+        return run(argc, argv);
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "rsscaled: %s\n", e.what());
+        return couldNotCheck;
+    }
 }

@@ -670,7 +670,8 @@ void ownText()
     CHECK(findProblems(Group(26, 18).scene.s).empty());             // nobody knows what it was like at 100%
     CHECK(found(Group(26, 18), Group(30, 18)).empty());             // covered at 100% too, so it is on purpose
     CHECK(found(Group(14, 18, scrollBar), Group(26, 18, scrollBar)).empty());
-    CHECK(found(before, Group(26, 18, scrollBar)).size() == 1);     // it got the bar because it no longer fits the screen
+    const auto bar = found(before, Group(26, 18, scrollBar));       // it got the bar because it no longer fits the screen
+    CHECK(bar.size() == 1 && bar[0].where.left == 126 && bar[0].where.top == 141);
     CHECK(found(before, Group(18, 18, scrollBar)).empty());
 
     Group letters(26, 18);                                          // the button lies between the two letters
@@ -885,7 +886,7 @@ void wholeReports()
         "    text not checked in " + times(160, 'c') + "...\n"
         "    not checked, the fake scale did not reach them: \"one\", \"two\", \"3\", \"4\", \"5\", \"6\", \"7\", \"" + times(30, 'd') + "...\"\n"
         "    not checked, nobody saw them being drawn: \"1\", \"2\", \"3\", \"4\", \"5\", \"6\", \"7\", \"8\" and 2 more\n"
-        "    not checked, outside the visible part of their container: \"a\x01\"\n"
+        "    not checked, outside the visible part of their container: \"a \"\n"
         "  Go: 2 windows, 0 texts checked, 2 problems\n"
         "    not there at 100%:\n"
         "      cut-text \"Save   now\": 2 of 40 px are cut off at the right\n"
@@ -1113,6 +1114,13 @@ void damagedFiles()
     CHECK(read("rsscaled 1\nwork\t0\t0\t9\t\nend\n") == "line 2 of the snapshot is damaged");
     CHECK(read(head + "drawn\t7\t0\t0\t1\t1\t0\t0\t1\t1\t32\t1\ta\t1\t2\t3\nend\n") == "line 4 of the snapshot is damaged");
     CHECK(read(head + "later\tsomething\nend\n") == "good, 0 0");
+    // A window in itself, two in each other, and one in a window that is not there
+    const auto inside = [](const char* handle, const char* parent) {
+        return "window\t" + std::string(handle) + '\t' + parent + "\t5\t1\t2\t1\t0\t0\t9\t9\t1\t1\t8\t8\t2\t144\tMain\t\n";
+    };
+    CHECK(read(head + inside("7", "7") + "end\n") == "line 4 of the snapshot has a window without its parent");
+    CHECK(read(head + inside("7", "8") + inside("8", "7") + "end\n") == "line 4 of the snapshot has a window without its parent");
+    CHECK(read(head + inside("7", "0") + inside("8", "7") + inside("7", "8") + "end\n") == "good, 2 0");
 
     std::istringstream in(head + window + "a\\tb\\n\\r\\\\c\\\nend\n");
     Snapshot s;
@@ -1422,7 +1430,188 @@ void windowLimits()
     CHECK(bars.clean());
 }
 
+// What a change to the rules on purpose showed to be untested
+void notNoticed()
+{
+    // A wide blank is not the whole text.
+    Scene letter;
+    letter.label(2, "\xC2\xA0" "A", {10, 10, 20, 26}, 30);
+    CHECK(letter.only(Rule::cutText));
+
+    // The same text drawn twice in one control is one problem.
+    Scene twice;
+    twice.label(2, "Name", {10, 10, 110, 26}, 120);
+    twice.draw(2, "Name", {0, 0, 100, 16}, {0, 0, 120, 16});
+    CHECK(twice.only(Rule::cutText));
+
+    // A text of the form belongs to a control when it is the text of the control too.
+    Scene both;
+    both.draw(1, "Name", {0, 0, 400, 20}, {0, 0, 50, 16});
+    both.label(2, "Name", {10, 40, 110, 56}, 120);
+    CHECK(both.only(Rule::cutText));
+
+    // The place in the picture is that of the text, or of the control where dots stand for the rest.
+    Scene places;
+    places.label(2, "Name", {20, 10, 120, 26}, 130);
+    const auto at = [&](int left, int right) {
+        const Rect r = places.problems()[0].where;
+        return r.left == left && r.top == 140 && r.right == right && r.bottom == 156;
+    };
+    CHECK(at(128, 258));
+    places.s.drawn.back().flags |= endEllipsis;
+    CHECK(places.only(Rule::shortened) && at(128, 228));
+
+    // The panel around the label has room, but it sticks out of the page itself.
+    Scene page;
+    page.add(2, "Page", "", {10, 10, 210, 60});
+    page.add(3, "Panel", "", {10, 10, 190, 90}, 2);
+    page.label(4, "Name", {10, 30, 110, 46}, 50, 16, 3);
+    CHECK(page.only(Rule::cutText));
+    CHECK(page.problems()[0].message == "6 of 16 px are past the edge of its container");
+
+    // Letters under a field, not in order, in the upper right corner of the screen
+    Scene cover;
+    cover.s.windows[0].client = {1000, 10, 1500, 300};
+    cover.add(3, "Edit", "", {40, 0, 140, 12});
+    cover.add(2, "Static", "ab", {0, 0, 200, 20}, 1, clipSiblings);
+    cover.draw(2, "ab", {0, 0, 200, 20}, {50, 2, 120, 18});
+    cover.s.drawn.back().boxes = {{50, 2, 70, 18}, {90, 2, 120, 18}, {52, 2, 60, 18}};
+    CHECK(cover.only(Rule::coveredText));
+    CHECK(cover.problems()[0].message == "70x10 of it is under Edit");
+
+    // A text of the window under a frame that hides nothing
+    Scene free, framed;
+    free.draw(1, "Heading", {0, 0, 200, 20}, {0, 2, 80, 18});
+    framed.draw(1, "Heading", {0, 0, 200, 20}, {0, 2, 80, 18});
+    framed.add(2, "Button", "", {0, 10, 200, 100}, 1, groupBox);
+    CHECK(findProblems(framed.s, &free.s).empty());
+    framed.s.windows.back().style = child;
+    CHECK(findProblems(framed.s, &free.s).size() == 1);
+
+    // Two fields in a window that kept its size in a fake run
+    Scene pair;
+    pair.add(2, "Edit", "", {10, 10, 110, 30});
+    pair.add(3, "Edit", "", {10, 25, 110, 45});
+    CHECK(pair.only(Rule::overlap));
+    pair.s.scale = 200;
+    CHECK(pair.clean());                                // 5 px are little at 200%
+    pair.s.scale = 199;
+    CHECK(pair.only(Rule::overlap));
+    pair.s.windows[0].followed = false;
+    CHECK(pair.clean());
+
+    // Far below in a panel that scrolls
+    Scene scrolled;
+    scrolled.add(2, "Panel", "", {10, 10, 210, 60}, 1, scrollBar);
+    scrolled.add(3, "Edit", "", {10, 200, 110, 220}, 2);
+    CHECK(scrolled.clean());
+
+    // A label is lost, and a button beside it sticks out. That is two problems.
+    const auto dialog = [](int top) {
+        Scene s;
+        s.add(2, "Panel", "", {10, 10, 210, 110});
+        s.add(4, "Button", "Go", {150, 10, 150 + top, 30}, 2);
+        s.add(3, "Static", "Language", {10, top, 90, top + 16}, 2, clipSiblings);
+        return s;
+    };
+    Scene before = dialog(40);
+    before.draw(3, "Language", {0, 0, 80, 16}, {0, 0, 60, 16});
+    const auto lost = findProblems(dialog(105).s, &before.s);
+    CHECK(lost.size() == 2);
+    // The panel kept its size, so nobody knows.
+    Scene kept = dialog(105);
+    kept.s.windows[1].followed = false;
+    CHECK(findProblems(kept.s, &before.s).empty());
+
+    // Windows enlarges a program that is not DPI aware from its upper left corner.
+    Scene stretched;
+    stretched.s.scale = 150;
+    stretched.s.fake = true;
+    stretched.s.windows[0].awareness = Awareness::unaware;
+    stretched.s.windows[0].frame = {300, 30, 1300, 630};
+    CHECK(stretched.clean());                           // 1500x900 at 300,30
+    stretched.s.windows[0].frame = {30, 300, 1030, 800};
+    CHECK(stretched.only(Rule::offScreen));             // 1500x750 at 30,300
+    stretched.s.windows[0].frame = {500, 30, 1500, 630};
+    CHECK(stretched.only(Rule::offScreen));
+}
+
 // Which controls stick out of their container, and which lie under or over each other
+// The same window after several steps
+void steps()
+{
+    const auto one = [](const char* key, int list) {
+        Verdict v;
+        Finding f;
+        f.key = key;
+        (list == 0 ? v.problems : list == 1 ? v.before : v.notes).push_back(f);
+        return v;
+    };
+    const auto left = [](Known& known, Verdict v) {
+        known.drop(v);
+        return std::to_string(v.problems.size()) + std::to_string(v.before.size()) + std::to_string(v.notes.size());
+    };
+    Known known;
+    CHECK(left(known, one("a", 0)) == "100" && left(known, one("a", 0)) == "000" && left(known, one("a", 1)) == "000");
+    CHECK(left(known, one("b", 1)) == "010" && left(known, one("b", 1)) == "000");
+    CHECK(left(known, one("c", 2)) == "001" && left(known, one("c", 2)) == "000");
+    // At 100% the text was cut at first too. After the step it fits there, and only there.
+    CHECK(left(known, one("b", 0)) == "100");
+    CHECK(left(known, one("b", 0)) == "000" && left(known, one("b", 1)) == "000");
+    Known other;
+    CHECK(left(other, one("a", 0)) == "100");
+}
+
+// What a program writes on its controls goes into the messages about others.
+void foreignTexts()
+{
+    Scene s;
+    s.label(2, "Name", {10, 10, 110, 26}, 50);
+    s.add(3, "Button", "Two\nlines", {40, 10, 90, 30}, 1);
+    const auto lines = s.problems();
+    CHECK(lines.size() == 1 && lines[0].message.find("Two\nlines") != std::string::npos);
+    Report r;
+    r.scales.resize(1);
+    r.scales[0].states.resize(1);
+    r.scales[0].states[0].verdict.problems = lines;
+    CHECK(textReport(r).find("is under Button \"Two lines\"\n") != std::string::npos);
+    r.scales[0].states[0].verdict.problems[0].text = "\x1B[2Jred\x7F";
+    CHECK(textReport(r).find("covered-text \" [2Jred \": ") != std::string::npos);
+    CHECK(jsonReport(r).find("Two\\u000alines") != std::string::npos);
+
+    // The name of a class can have 256 letters of three bytes each. No message ends in the middle of one.
+    std::string name;
+    for (int i = 0; i < 256; ++i)
+        name += "\xE7\xBA\xB8";
+    Scene longName;
+    longName.label(2, "Name", {10, 10, 110, 26}, 50);
+    longName.add(3, name.c_str(), "", {40, 10, 90, 30}, 1);
+    const auto found = longName.problems();
+    CHECK(found.size() == 1);
+    int open = 0;       // bytes that are still missing
+    bool good = true;
+    for (const char c : found.empty() ? std::string() : found[0].message) {
+        const auto u = static_cast<unsigned char>(c);
+        good &= ((u & 0xC0) == 0x80) == (open > 0);
+        open = open ? open - 1 : u >= 0xE0 ? 2 : 0;
+    }
+    CHECK(good && open == 0);
+}
+
+// A program that draws its own scroll bar pushes the one of the list out of sight. In a window that runs from right to left
+// that one is on the left.
+void barOnTheLeft()
+{
+    for (const bool left : {false, true})
+        for (const int shift : {0, 12}) {
+            Scene s;
+            s.add(2, "Panel", "", {50, 50, 250, 250});
+            Window& list = s.add(3, "ListBox", "", left ? Rect{-17 - shift, 0, 200, 200} : Rect{0, 0, 217 + shift, 200}, 2, scrollBar);
+            (left ? list.client.left : list.client.right) += left ? 17 : -17;
+            CHECK(s.problems().size() == (shift ? 1u : 0u));
+        }
+}
+
 void limits()
 {
     const auto sticks = [](Rect r, int scale = 100) {
@@ -1549,7 +1738,11 @@ int main()
     leftOut();
     sayings();
     windowLimits();
+    notNoticed();
     limits();
+    steps();
+    barOnTheLeft();
+    foreignTexts();
     std::puts(failures ? "failed" : "all good");
     return failures ? 1 : 0;
 }

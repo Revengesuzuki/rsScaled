@@ -43,7 +43,14 @@ if(WIN32)
     foreach(dpi 120 168)        # without a number it is one and a half times the real one
         add_test(NAME fake-${dpi} COMMAND fake-tests ${dpi})
     endforeach()
-    list(APPEND tools plant at-scale aside caller draw-tests fake-tests sizes)
+    # What starts the program under test. It takes 13 seconds, because one search has to be too slow.
+    add_executable(program-tests program_tests.cpp ../src/program.cpp ../src/press.cpp ../src/picture.cpp)
+    target_link_libraries(program-tests PRIVATE minhook windows_version gdi32 user32 ole32 oleaut32 uuid dwmapi windowscodecs)
+    if(MINGW)
+        target_link_options(program-tests PRIVATE -municode)
+    endif()
+    add_test(NAME program COMMAND program-tests)
+    list(APPEND tools program-tests plant at-scale aside caller draw-tests fake-tests sizes)
 endif()
 
 foreach(target ${tools})
