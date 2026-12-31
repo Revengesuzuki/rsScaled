@@ -1578,6 +1578,12 @@ void foreignTexts()
     r.scales[0].states[0].verdict.problems[0].text = "\x1B[2Jred\x7F";
     CHECK(textReport(r).find("covered-text \" [2Jred \": ") != std::string::npos);
     CHECK(jsonReport(r).find("Two\\u000alines") != std::string::npos);
+    // The name of a class is up to the program too. On a runner a line that begins with "::" is a command.
+    r.scales[0].states[0].verdict.problems[0].control = "Mark\n::stop-commands::x\x1B[2J";
+    CHECK(textReport(r).find("        Mark ::stop-commands::x [2J") != std::string::npos);
+    r.error = r.scales[0].error = "a crash in \n::stop-commands::x\x1B[2J";
+    r.remarks = {"\n::stop-commands::x"};
+    CHECK(textReport(r).find("\n::") == std::string::npos && textReport(r).find('\x1B') == std::string::npos);
 
     // The name of a class can have 256 letters of three bytes each. No message ends in the middle of one.
     std::string name;

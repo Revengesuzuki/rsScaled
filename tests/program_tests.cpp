@@ -80,6 +80,16 @@ int wmain(int argc, wchar_t** argv)
         Sleep(60000);
         return 0;
     }
+    // Shows a window and then answers nobody any more
+    if (argc > 1 && !wcscmp(argv[1], L"hang")) {
+        CreateWindowExW(0, L"Static", L"Hangs", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 50, 50, 300, 200, nullptr, nullptr, nullptr, nullptr);
+        MSG m;
+        for (const ULONGLONG end = GetTickCount64() + 1000; GetTickCount64() < end; Sleep(10))
+            while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE))
+                DispatchMessageW(&m);
+        Sleep(60000);
+        return 0;
+    }
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     CHECK(MH_Initialize() == MH_OK && hook(L"kernel32", "AssignProcessToJobObject", &refuseJob, realAssign)
         && hook(L"kernel32", "TerminateProcess", &terminate, realTerminate) && hook(L"ole32", "CoCreateInstance", &createSlowly, realCreate));
@@ -139,6 +149,20 @@ int wmain(int argc, wchar_t** argv)
         CHECK(good && p.over());
     }
     g_refuse = false;
+
+    // A picture of a program that hangs is not worth waiting for ever.
+    {
+        Program p;
+        CHECK(p.startAlone(own, {"hang"}).empty() && p.waitForWindows(10000, 1500).empty());
+        TopWindows list = p.topWindows();
+        CHECK(list.size() == 1);
+        const ULONGLONG begin = GetTickCount64();
+        p.photographAll(list, false);
+        const ULONGLONG took = GetTickCount64() - begin;
+        if (took > 20000)
+            std::printf("the pictures took %llu ms\n", took);
+        CHECK(took <= 20000);
+    }
 
     // Nobody knows yet whether there is such a button.
     g_slow = true;
