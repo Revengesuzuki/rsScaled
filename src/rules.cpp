@@ -520,9 +520,9 @@ private:
 
     void outside(const Window& w)
     {
-        // Its text has already been reported.
+        // Its text has already been reported. At 100% that does not matter, see coveredToo.
         for (const Finding& f : found_)
-            if (f.rule == Rule::cutText && f.place == keys_.at(w.handle))
+            if (base_ && f.rule == Rule::cutText && f.place == keys_.at(w.handle))
                 return;
         const Window& p = *s_.parentOf(w);
         const std::string c = plainClass(p.className);
@@ -763,10 +763,7 @@ Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled, i
         old.emplace(f.key, &f);
     Verdict v;
     for (Finding& f : scaled) {
-        auto same = old.find(f.key);
-        // Where the text of a control is cut off, the control itself is not reported too.
-        if (same == old.end() && f.rule == Rule::outside)
-            same = std::find_if(old.begin(), old.end(), [&](const auto& o) { return o.second->rule == Rule::cutText && o.second->place == f.place; });
+        const auto same = old.find(f.key);
         // More than twice the share of the text, and more than rounding and a scale of 200% can explain
         const Finding* less = same != old.end() && f.rule == Rule::cutText && f.lost > 2 * same->second->lost + 2
                 && 1LL * f.lost * same->second->size > 2LL * same->second->lost * f.size ? same->second : nullptr;
