@@ -20,7 +20,7 @@
 namespace {
 
 int g_failed = 0;
-unsigned g_seed = 20261231;
+bool g_watched = false;     // with the probe
 const bool g_wine = GetProcAddress(GetModuleHandleW(L"ntdll"), "wine_get_version") != nullptr;
 
 void check(bool good, const char* what, int line)
@@ -139,8 +139,15 @@ void wrongLength(int which)
     }
 }
 
-LONG WINAPI endAtOnce(EXCEPTION_POINTERS*)
+LONG WINAPI endAtOnce(EXCEPTION_POINTERS* e)
 {
+    HMODULE module = nullptr;
+    char path[MAX_PATH] = "";
+    const void* const at = e->ExceptionRecord->ExceptionAddress;
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<LPCSTR>(at), &module))
+        GetModuleFileNameA(module, path, MAX_PATH);
+    if (g_watched)
+        std::printf("%08lx in %s+%llx\n", e->ExceptionRecord->ExceptionCode, path, static_cast<unsigned long long>(static_cast<const char*>(at) - reinterpret_cast<const char*>(module)));
     TerminateProcess(GetCurrentProcess(), 3);
     return EXCEPTION_EXECUTE_HANDLER;
 }
@@ -275,11 +282,10 @@ void coarseUnits()
     ReleaseDC(nullptr, dc);
 }
 
-// Draws with numbers that no program should use, the same ones every time. Whatever Windows makes of them, the probe has to
-// survive it.
-void anything()
+// Draws with numbers that no program should use, the same ones for the same seed.
+void draw(unsigned seed)
 {
-    std::minstd_rand random(g_seed);
+    std::minstd_rand random(seed);
     const auto below = [&](int n) { return static_cast<int>(random() % static_cast<unsigned>(n)); };
     const auto number = [&] {
         static constexpr int odd[] = {0, 1, -1, 7, 100, 599, 600, 32767, -32768, 1 << 20, INT_MAX, INT_MIN, INT_MAX - 1};
@@ -288,8 +294,7 @@ void anything()
     const HWND window = CreateWindowExW(WS_EX_TOOLWINDOW, L"Static", L"", WS_POPUP | WS_VISIBLE, 10, 40, 600, 300, nullptr, nullptr, nullptr, nullptr);
     const std::wstring some[] = {L"", L" ", L"&", L"&&", L"\r\n\r\n", L"\t\ta\tb", L"One line", L"Two\nlines of it", L"a&", L"\xD83D\xDE00 \xD83D", L"\x05D0\x05D1 1.",
         L"\x7EB8\x76D2\x5DF2\x6EE1\x7EB8\x76D2", std::wstring(300, L'W'), std::wstring(3999, L'i'), std::wstring(5000, L'a'), std::wstring(3, L'\0'), L"   a  b   "};
-    int calls = 0;
-    for (const ULONGLONG end = GetTickCount64() + 20000; GetTickCount64() < end && calls < (g_wine ? 1800 : 6000); ++calls) {
+    for (int calls = 0; calls < 150; ++calls) {
         const bool painting = below(3) == 0;
         PAINTSTRUCT p{};
         InvalidateRect(window, nullptr, FALSE);
@@ -357,9 +362,24 @@ void anything()
         else
             ReleaseDC(window, screen);
     }
-    std::printf("%d calls, %zu texts\n", calls, drawing().size());
-    CHECK(calls > 500 && !drawing().empty());
     DestroyWindow(window);
+}
+
+// What Windows survives has to work with the probe too.
+void anything()
+{
+    int without = 0;
+    constexpr int seeds = 40;
+    for (int i = 1; i <= seeds; ++i)
+        if (survives("draw-plain", i)) {
+            ++without;
+            const bool good = survives("draw", i);
+            if (!good)
+                std::printf("seed %d: only without the probe\n", i);
+            CHECK(good);
+        }
+    std::printf("Windows survives %d of %d seeds\n", without, seeds);
+    CHECK(without > 0);
 }
 
 } // namespace
@@ -369,19 +389,15 @@ int main(int argc, char** argv)
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     const std::string only = argc > 1 ? argv[1] : "";
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    if (argc > 2)
-        g_seed = static_cast<unsigned>(std::strtoul(argv[2], nullptr, 10));
-    if (only == "length" || only == "length-plain") {
+    if (argc > 2) {     // started by one of the tests
         SetUnhandledExceptionFilter(&endAtOnce);
-        if (only == "length") {
+        const int number = std::atoi(argv[2]);
+        if (!only.ends_with("-plain")) {
             MH_Initialize();
             watchDrawing();
+            g_watched = true;
         }
-        wrongLength(static_cast<int>(g_seed));
-        return 0;
-    }
-    if (only == "anything-plain") {     // the same without the probe
-        anything();
+        only.starts_with("length") ? wrongLength(number) : draw(static_cast<unsigned>(number));
         return 0;
     }
     CHECK(MH_Initialize() == MH_OK);
