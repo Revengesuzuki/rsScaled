@@ -6,7 +6,8 @@ On the left is a window as its author sees it, on a screen set to 100%. On the r
 set to 150% gets.
 
 rsScaled is a command line tool and a GitHub Action. It starts a Windows program at 100% and again at the scales you
-name, and lists what no longer fits, with a picture of the same control at both scales. For the window above, which is
+name, and lists what no longer fits, with a picture of the same control at both scales. In a workflow it can also change the scale while
+the program runs. For the window above, which is
 one of the sample programs in this repository, it says:
 
 ```
@@ -45,7 +46,8 @@ often touch on purpose.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/use-light.webp"><img align="right" width="110" src="docs/images/art/use-dark.webp" alt=""></picture>
 
-The [releases](../../releases) have a finished build for 64-bit Windows. Keep its files in one folder. It checks 64-bit
+The [releases](../../releases) have a finished build for 64-bit Windows, with the SHA-256 of each file in `SHA256SUMS.txt`. Keep its files
+in one folder. It checks 64-bit
 and 32-bit programs. It calls functions that Windows has since Windows 10 version 1703. I ran it on the Windows Server 2025
 of GitHub's runners and in Wine, and not on other versions of Windows.
 
@@ -98,7 +100,7 @@ not set to 100%, the program starts once more for this. A control that only look
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/action-light.webp"><img align="right" width="110" src="docs/images/art/action-dark.webp" alt=""></picture>
 
 ```yaml
-- uses: Revengesuzuki/rsScaled@main
+- uses: Revengesuzuki/rsScaled@v1.0.0
   with:
     program: build/Release/settings.exe
     scales: 125,150

@@ -1418,8 +1418,8 @@ often it is wrong there.
 
 ## Next
 
-1. Version 0.9.13, then a review of its code.
-2. `--change`, see above.
+1. Choose what 2.0.0 brings, see Versions.
+2. Run `--change` on programs of others, in a way that names none of them in a public log.
 3. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does
    not have. Nothing in the program can change that, see below. A table with the real sizes would have to be kept for every
    version of Windows.

@@ -1,11 +1,12 @@
 # Changes
 
-## 1.0.0, unreleased
+## 1.0.0, 31 December 2026
 
 - rsScaled can change the scale while the program runs, as when a window moves from a laptop to a monitor. `--change`, or `change: true`
   in the action, starts the program at 100%, changes the scale of the display, looks at the windows, presses the names, changes the scale
   back and looks once more. It reports what a start at that scale does not show, and with the new rule `kept-size` texts that did not
   follow. Only at the real scale, so only on a runner of GitHub.
+- The package has a file with the SHA-256 of all others.
 - The JSON report says for each scale whether it was `changed` while the program ran.
 
 ## 0.9.13, 31 December 2026
