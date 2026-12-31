@@ -416,6 +416,9 @@ void place(HDC dc, DrawnText& d, const RECT& room)
     RECT client{};
     GetClientRect(d.window, &client);
     d.placed = GetObjectW(GetCurrentObject(dc, OBJ_BITMAP), sizeof b, &b) && b.bmWidth >= client.right && b.bmHeight >= client.bottom;
+    // One that counts from the right starts at its own right edge, and is copied to the right edge of the window.
+    if (d.placed && mirrored(dc) && GetWindowLongW(d.window, GWL_EXSTYLE) & WS_EX_LAYOUTRTL)
+        moveText(d, client.right - b.bmWidth, 0);
 }
 
 HWND windowOf(HDC dc)
