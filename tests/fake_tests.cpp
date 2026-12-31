@@ -4,6 +4,7 @@
 
 #include <windows.h>
 #include <commctrl.h>
+#include <prsht.h>
 #include <shellscalingapi.h>
 #include <uxtheme.h>
 
@@ -481,6 +482,39 @@ private:
     bool on_;
 };
 
+// Whether the pages of a property sheet are as wide as their template says, for a font that every scale has a size for
+void sheet(bool styles)
+{
+    if (g_wine)     // it measures the font of the sheet instead
+        return;
+    const VisualStyles on(styles);
+    const auto open = reinterpret_cast<decltype(&PropertySheetW)>(reinterpret_cast<void*>(GetProcAddress(LoadLibraryW(L"comctl32.dll"), "PropertySheetW")));
+    PROPSHEETPAGEW pages[2] = {};
+    for (auto& p : pages) {
+        p.dwSize = sizeof p;
+        p.hInstance = GetModuleHandleW(nullptr);
+        p.pszTemplate = MAKEINTRESOURCEW(&p == pages ? 101 : 102);
+        p.pfnDlgProc = [](HWND, UINT, WPARAM, LPARAM) -> INT_PTR { return FALSE; };
+    }
+    PROPSHEETHEADERW h{};
+    h.dwSize = sizeof h;
+    h.dwFlags = PSH_PROPSHEETPAGE | PSH_MODELESS;
+    h.hInstance = GetModuleHandleW(nullptr);
+    h.pszCaption = L"Sheet";
+    h.ppsp = pages;
+    for (h.nPages = 1; h.nPages <= 2; ++h.nPages) {
+        const HWND window = reinterpret_cast<HWND>(open(&h));
+        const HWND page = reinterpret_cast<HWND>(SendMessageW(window, PSM_GETCURRENTPAGEHWND, 0, 0));
+        RECT is{}, wanted{0, 0, 260, 90};
+        GetClientRect(page, &is);
+        const bool good = page && MapDialogRect(page, &wanted) && std::abs(is.right - wanted.right) <= 1 && is.bottom >= wanted.bottom;
+        if (!good)
+            std::printf("a sheet %s visual styles, %u pages: %ldx%ld instead of %ldx%ld\n", styles ? "with" : "without", h.nPages, is.right, is.bottom, wanted.right, wanted.bottom);
+        CHECK(good);
+        DestroyWindow(window);
+    }
+}
+
 // The height of a status bar as it was just created, with the controls that have visual styles or without
 int statusBar(HWND parent, bool styles)
 {
@@ -795,6 +829,8 @@ int main(int argc, char** argv)
     };
     const int box = themedBox(window), stretchedBox = unawareBox();
     const int bars[] = {statusBar(window, false), statusBar(window, true)};
+    sheet(false);
+    sheet(true);
     const HGDIOBJ brush = GetStockObject(WHITE_BRUSH);
     g_real = before.system;
     g_fake = argc > 1 ? static_cast<UINT>(std::atoi(argv[1])) : g_real * 3 / 2;
@@ -871,6 +907,7 @@ int main(int argc, char** argv)
     CHECK(themedBox(window, g_real) == box && unawareBox() == stretchedBox);
 
     for (const bool styles : {false, true}) {
+        sheet(styles);
         const int now = statusBar(window, styles);
         bool good = g_fake < g_real || now > bars[styles];
         // The real height at these scales, with the font that Windows has after the setup
