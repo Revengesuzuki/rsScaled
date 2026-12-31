@@ -1,6 +1,7 @@
 // Programs that answer late or pass wrong numbers. The probe must not break them.
 #include "draw_watch.h"
 #include "hook.h"
+#include "utf8.h"
 
 #include <windows.h>
 
@@ -9,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <iterator>
 #include <memory>
 #include <random>
@@ -113,7 +115,7 @@ void lateAnswers()
 
 // A length that is larger than the text. For some numbers Windows gives up without reading the text, and then the probe must not
 // read it either. Each call happens in a program of its own, because Windows does not survive all of them.
-constexpr int lengthCases = 25;
+constexpr int lengthCases = 36;
 
 void wrongLength(int which)
 {
@@ -127,15 +129,16 @@ void wrongLength(int which)
     std::memcpy(text, L"text", 4 * sizeof(wchar_t));    // without an end
     const auto* const narrow = reinterpret_cast<const char*>(text);
     const HDC dc = CreateCompatibleDC(nullptr);
-    constexpr int lengths[] = {5000, 100000, INT_MAX, INT_MIN, -2};
-    const int n = lengths[which % 5];
+    constexpr int lengths[] = {5000, 100000, INT_MAX, INT_MIN, -2, -1};
+    const int n = lengths[which % 6];
     RECT r{0, 0, 100, 100};
-    switch (which / 5) {
+    switch (which / 6) {
     case 0: TextOutW(dc, 0, 0, text, n); break;
     case 1: TextOutA(dc, 0, 0, narrow, n); break;
     case 2: ExtTextOutW(dc, 0, 0, 0, nullptr, text, static_cast<UINT>(n), nullptr); break;
     case 3: ExtTextOutA(dc, 0, 0, 0, nullptr, narrow, static_cast<UINT>(n), nullptr); break;
-    default: DrawTextW(dc, text, n, &r, 0); break;
+    case 4: DrawTextW(dc, text, n, &r, 0); break;
+    default: DrawStateW(dc, nullptr, nullptr, reinterpret_cast<LPARAM>(text), static_cast<WPARAM>(n), 0, 0, 0, 0, DST_TEXT); break;
     }
 }
 
@@ -221,6 +224,92 @@ void failedPaint()
     DeleteDC(memory);
     ReleaseDC(window, dc);
     DestroyWindow(window);
+}
+
+// Everything that a program can ask after a call, in one line each: the last error and the current position.
+std::vector<std::string> traces()
+{
+    std::vector<std::string> list;
+    const HWND window = CreateWindowExW(WS_EX_TOOLWINDOW, L"Static", L"", WS_POPUP | WS_VISIBLE, 10, 40, 300, 60, nullptr, nullptr, nullptr, nullptr);
+    const HDC screen = GetDC(window), memory = CreateCompatibleDC(screen);
+    const HBITMAP bitmap = CreateCompatibleBitmap(screen, 300, 60);
+    const HGDIOBJ before = SelectObject(memory, bitmap);
+    for (const wchar_t* name : {L"System", L"Tahoma", L"MS Sans Serif"})
+        for (const HDC dc : {screen, memory}) {
+            const HFONT font = CreateFontW(-13, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, name);
+            const HGDIOBJ old = SelectObject(dc, font);
+            const auto trace = [&](const char* what, auto call) {
+                for (const UINT align : {TA_LEFT, TA_UPDATECP}) {
+                    SetTextAlign(dc, align);
+                    MoveToEx(dc, 20, 10, nullptr);
+                    SetLastError(12345);
+                    call();
+                    const DWORD error = GetLastError();
+                    POINT at{};
+                    GetCurrentPositionEx(dc, &at);
+                    list.push_back(toUtf8(name) + (dc == memory ? ", bitmap, " : ", window, ") + what + (align ? ", moving" : "") + ": error "
+                        + std::to_string(error) + " at " + std::to_string(at.x) + ',' + std::to_string(at.y));
+                }
+            };
+            constexpr wchar_t text[] = L"Two words\nand \x4F60\x05D0 more";
+            constexpr int n = static_cast<int>(std::size(text)) - 1;
+            const RECT room{5, 5, 200, 50};
+            RECT r = room;
+            trace("DrawTextW", [&] { r = room; DrawTextW(dc, text, n, &r, DT_WORDBREAK); });
+            trace("DrawTextA", [&] { r = room; DrawTextA(dc, "One", 3, &r, DT_SINGLELINE | DT_VCENTER); });
+            trace("TextOutW", [&] { TextOutW(dc, 5, 5, text, n); });
+            trace("TextOutA", [&] { TextOutA(dc, 5, 5, "One", 3); });
+            trace("ExtTextOutW", [&] { ExtTextOutW(dc, 5, 5, ETO_CLIPPED, &room, text, n, nullptr); });
+            trace("ExtTextOutA", [&] { ExtTextOutA(dc, 5, 5, 0, nullptr, "One", 3, nullptr); });
+            trace("DrawStateW", [&] { DrawStateW(dc, nullptr, nullptr, reinterpret_cast<LPARAM>(L"O&ne"), 0, 5, 5, 0, 0, DST_PREFIXTEXT); });
+            if (dc == memory)
+                trace("BitBlt", [&] { BitBlt(screen, 0, 0, 300, 60, dc, 0, 0, SRCCOPY); });
+            else
+                trace("BeginPaint", [&] {
+                    PAINTSTRUCT p{};
+                    InvalidateRect(window, nullptr, FALSE);
+                    BeginPaint(window, &p);
+                    TextOutW(p.hdc, 5, 5, text, n);
+                    EndPaint(window, &p);
+                });
+            SelectObject(dc, old);
+            DeleteObject(font);
+        }
+    SelectObject(memory, before);
+    DeleteObject(bitmap);
+    DeleteDC(memory);
+    ReleaseDC(window, screen);
+    DestroyWindow(window);
+    return list;
+}
+
+// A program may draw between a call that fails and the question why. The same program without the probe writes down what is right.
+void sameTraces()
+{
+    char path[MAX_PATH] = "", folder[MAX_PATH] = "", file[MAX_PATH] = "";
+    GetModuleFileNameA(nullptr, path, MAX_PATH);
+    GetTempPathA(MAX_PATH, folder);
+    GetTempFileNameA(folder, "rss", 0, file);
+    std::string command = '"' + std::string(path) + "\" traces-plain \"" + file + '"';
+    STARTUPINFOA start{};
+    start.cb = sizeof start;
+    PROCESS_INFORMATION process{};
+    CHECK(CreateProcessA(nullptr, command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &start, &process));
+    WaitForSingleObject(process.hProcess, 30000);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    std::vector<std::string> right;
+    std::ifstream in(file);
+    for (std::string line; std::getline(in, line);)
+        right.push_back(line);
+    in.close();
+    DeleteFileA(file);
+    const auto now = traces();
+    CHECK(!right.empty() && right.size() == now.size());
+    for (std::size_t i = 0; i < right.size() && i < now.size(); ++i)
+        if (right[i] != now[i])
+            std::printf("without the probe %s\n   with the probe %s\n", right[i].c_str(), now[i].c_str());
+    CHECK(right == now);
 }
 
 // A program may count in units that are larger than a letter, or turn its text by a quarter. Then a line can be 0 units high.
@@ -365,6 +454,12 @@ int main(int argc, char** argv)
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if (argc > 2) {     // started by one of the tests
         SetUnhandledExceptionFilter(&endAtOnce);
+        if (only == "traces-plain") {
+            std::ofstream out(argv[2]);
+            for (const std::string& line : traces())
+                out << line << '\n';
+            return 0;
+        }
         const int number = std::atoi(argv[2]);
         if (!only.ends_with("-plain")) {
             MH_Initialize();
@@ -379,7 +474,7 @@ int main(int argc, char** argv)
     const struct {
         const char* name;
         void (*test)();
-    } tests[] = {{"paint", failedPaint}, {"hook", refusedHook}, {"late", lateAnswers}, {"units", coarseUnits}, {"anything", anything}, {"lengths", wrongLengths}};
+    } tests[] = {{"traces", sameTraces}, {"paint", failedPaint}, {"hook", refusedHook}, {"late", lateAnswers}, {"units", coarseUnits}, {"anything", anything}, {"lengths", wrongLengths}};
     for (const auto& t : tests)
         if (only.empty() || only == t.name)
             t.test();
