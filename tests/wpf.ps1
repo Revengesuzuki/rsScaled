@@ -22,7 +22,7 @@ foreach ($kind in 'planted', 'clean', 'roomy') {
 
 $bad = $texts = $wrong = $looks = 0
 $runs = @(, @('wpf-clean', '', 0)) + @(, @('wpf-planted', '', 1))
-foreach ($way in 'dock', 'wrap', 'uniform', 'viewbox', 'scroll', 'lists', 'menus', 'tabs', 'watermark', 'trimmed', 'right', 'content', 'turned', 'overlay', 'columns') { $runs += , @('wpf-roomy', $way, ($way -eq 'lists' ? 2 : 0)) }     # in a list everything scrolls, so there is nothing to check
+foreach ($way in 'dock', 'wrap', 'uniform', 'viewbox', 'scroll', 'lists', 'menus', 'tabs', 'watermark', 'trimmed', 'right', 'content', 'turned', 'overlay', 'columns', 'hidden') { $runs += , @('wpf-roomy', $way, ($way -eq 'lists' ? 2 : 0)) }     # in a list everything scrolls, so there is nothing to check
 $runs += , @('net-clean', '', 0)
 $runs += , @('net-planted', '', 1)
 foreach ($way in 'tabs', 'content', 'menus', 'right', 'columns') { $runs += , @('net-roomy', $way, 0) }
