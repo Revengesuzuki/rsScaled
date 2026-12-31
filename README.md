@@ -95,6 +95,30 @@ warning: the control "Toner is new" in the window "Printer settings" looks diffe
 The look is always compared without a fake scale, because the program without the DLL cannot be told one. If your display is
 not set to 100%, the program starts once more for this. A control that only looks wrong at a fake scale is not noticed.
 
+## Longer texts
+
+A translation needs more room than the English text. With `--longer 40` rsScaled starts the program once more at 100% with
+40% more letters in its texts, and says what no longer fits. The letters come from the text itself. This is what it says about a sample that has
+room for the English texts and no more:
+
+```
+100%, texts 40% longer
+  start: 1 window, 6 texts checked, 3 problems
+    only with longer texts:
+      cut-text "Files are copied when the computer is idle": 11 of 25 px are cut off at the bottom
+        Static id 103 in "Backup"
+        longer-2-cut-text.png
+```
+
+The program gets longer texts when it asks Windows for a dialog or a string from its resources, the place where a translator
+changes them. No file is changed. How much to add is your decision. Microsoft [recommends 40%](https://learn.microsoft.com/globalization/methodology/pseudolocalization)
+for English and says that one or two words often grow more.
+
+It does not reach texts in the code of a program, texts from files of its own, and the texts of Windows Forms and other .NET programs, which
+keep them elsewhere. The report lists them, and when no text of a window got longer the result is 2. Menus stay as they are, because
+Windows makes room for them. Names of files, addresses, lists with `|` and forms of a date are left alone as well. If the program uses
+another string for something else than showing it, it may behave differently with longer texts.
+
 ## In a workflow
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/action-light.webp"><img align="right" width="110" src="docs/images/art/action-dark.webp" alt=""></picture>
@@ -133,7 +157,7 @@ with the reason. This part is not compared with a start without rsScaled. On the
 
 `press` names buttons, tabs or menu items to press one after the other, and the windows are checked again after each
 one. The step fails when something is found or could not be
-checked. The report and the pictures are kept as an artifact. More inputs are
+checked. The report and the pictures are kept as an artifact. `longer: 40` tries longer texts too. More inputs are
 described in [action.yml](action.yml). It also runs in a repository of its own,
 [rsScaled-example](https://github.com/Revengesuzuki/rsScaled-example), on a program that is good and on one with a planted bug.
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(rsScaled VERSION 1.0.0 LANGUAGES C CXX)
+project(rsScaled VERSION 2.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,7 +20,7 @@ else()
 endif()
 
 # Rules and reports know nothing about Windows, so they are built and tested everywhere.
-add_library(core STATIC src/apart.cpp src/options.cpp src/report.cpp src/rules.cpp src/snapshot.cpp)
+add_library(core STATIC src/apart.cpp src/longer.cpp src/options.cpp src/report.cpp src/rules.cpp src/snapshot.cpp)
 target_include_directories(core PUBLIC src)
 target_link_libraries(core PRIVATE warnings)
 
@@ -39,7 +39,7 @@ if(WIN32)
         GIT_TAG c3fcafdc10146beb5919319d0683e44e3c30d537)
     FetchContent_MakeAvailable(minhook)
 
-    add_library(rsscaled-probe SHARED src/probe.cpp src/draw_watch.cpp src/fake_scale.cpp)
+    add_library(rsscaled-probe SHARED src/probe.cpp src/draw_watch.cpp src/fake_scale.cpp src/long_text.cpp)
     target_include_directories(rsscaled-probe PRIVATE "${minhook_SOURCE_DIR}/src/hde")
     target_link_libraries(rsscaled-probe PRIVATE core minhook warnings windows_version gdi32 user32)
     set_target_properties(rsscaled-probe PROPERTIES PREFIX "" OUTPUT_NAME "rsscaled-probe${RSSCALED_32}")

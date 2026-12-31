@@ -1425,7 +1425,29 @@ that opens later. A start at 150% finds none of the three, `--change` finds all 
 not listen to the message at all, and 30 of 30 texts kept their size. I have not run it on programs of others, so I do not know how
 often it is wrong there.
 
-2.0.0 and 3.0.0 are open. Candidates, none of them tried:
+**2.0.0: longer texts, as after a translation.** Chosen on 31 December 2026 from the three candidates below. Reasons:
+
+- It finds what nothing in rsScaled finds now, with the rules that have been measured. The texts grow instead of the scale.
+- It works at a desk with real sizes, because the display stays at 100%. `--change` and the real scale need a runner.
+- Microsoft describes the test under [pseudolocalization](https://learn.microsoft.com/globalization/methodology/pseudolocalization) and names 40% for English. Its
+  tools change the resources before the build. Here the finished program is enough.
+
+How it works: the probe gives out another copy when the program loads a dialog or a block of strings. `src/longer.cpp` makes that copy and knows nothing
+about Windows, so its reader is tested with damaged data on Linux. The probe writes down each text before and after. The snapshot is
+read with the texts of before, so every control has the same name in both starts. `samples/translated.cpp` has three planted places without
+room. Only what comes from the resources grows. To lengthen a text when a control gets it would reach more programs, and be wrong for all that measure
+their text first and then make the control as large as that.
+
+It is in the branch `longer-texts` and stays there until 1.0.0 is out.
+
+**3.0.0: open.** What speaks for each of the other two:
+
+- Programs that draw their texts with DirectWrite or by themselves: WPF, WinUI, Qt, browsers. rsScaled sees only the size of their windows. A hook
+  for DirectWrite would reach few of them, because most draw with a library of their own. UI Automation gives the place of each text
+  for all of them, and `--press` uses it already. What it does not tell is how much of a text is cut off. That needs a trial first.
+- Looking at every page of a window with tabs without naming them. Smaller, and safe. This is the choice when the trial fails.
+
+The candidates as they were written down first:
 
 - Longer texts, as after a translation. The rules would be the same, and the texts would grow instead of the scale.
 - Looking at every page of a window with tabs without naming them. Pressing other things by itself is out of the question, because
