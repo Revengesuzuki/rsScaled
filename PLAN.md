@@ -1473,10 +1473,15 @@ Thai. For 64 and for 32 bits, with 40%: 290 texts, no false alarm (run 103). It 
 - A text that a program puts together from two was listed as not longer.
 
 MFC, 64 and 32 bits, static: `samples/mfc.cpp` has a dialog and a property sheet, with texts from `CString::LoadString`, `CString::Format` and
-`AfxFormatString1`. All got longer, the one with room had nothing, and the one without room was found. MFC as a library of its own is not tried.
+`AfxFormatString1`. All got longer, the one with room had nothing, and the one without room was found. MFC as a library of its own gives the same (run 117 of `ci`).
 Run 106 of `ci` was green in all jobs, `harmless` too. Another look at the code of `--longer` from start to end found nothing.
 
-These are small programs that I wrote myself. Not tried: programs of others. Two things that the count found were older than `--longer`
+**Programs of others.** On 31 December 2026, in Wine 9 on a machine that nobody else sees, so no log names them. Nine programs for 64 bits that take their
+texts from their resources, six of them small ones that come with Wine: 166 texts, 21 reported. I looked at the picture of each, and all 21 are cut off. Eleven more
+gave 2 with the reason, that no text got longer. Not tried: programs of others on Windows itself, those for 32 bits, and what they show only after a click, because
+`--press` does not work in Wine.
+
+The samples are small programs that I wrote myself. Two things that the count found were older than `--longer`
 and are corrected in 1.0.1, see the sixth round.
 
 **3.0.0: programs that draw their texts themselves, first WPF.** Chosen on 31 December 2026 after a trial, which is in the branch `self-drawn` as
@@ -1511,8 +1516,8 @@ The candidates as they were written down first:
 0. Release 1.0.0. The code is in `main`, the release is a draft, and the owner publishes it. Until then the README names `@v0.9.13` and
    says that `change` comes with 1.0.0, in four places: the introduction, the row `kept-size`, the example for a workflow and the text
    below it. On the day of the release these go back, and `rsScaled-example` moves to `@v1.0.0`.
-1. Run `--longer` on programs of others, in the same way as the next one.
-2. Run `--change` on programs of others, in a way that names none of them in a public log.
+1. For 2.0.0: `--longer` on programs of others on Windows itself. In Wine it is done, see Versions.
+2. Run `--change` on programs of others, in a way that names none of them in a public log. Wine cannot do it.
 3. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does
    not have. Nothing in the program can change that, see below. A table with the real sizes would have to be kept for every
    version of Windows.

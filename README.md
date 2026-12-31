@@ -119,9 +119,10 @@ keep them elsewhere. The report lists them, and when no text of a window got lon
 Windows makes room for them. Names of files, addresses, lists with `|` and forms of a date are left alone as well. If the program uses
 another string for something else than showing it, it may behave differently with longer texts.
 
-How often this is wrong I know only from samples that I wrote myself. They have room for longer texts in 22 ways, among them texts
-measured by the program, a library for each language, and seven languages other than English, and there was no false alarm in 290 texts. I have not tried it
-on programs of others.
+How often is this wrong? My own samples have room for longer texts in 22 ways, among them texts measured by the program, a library for each language,
+and seven languages other than English, and there was no false alarm in 290 texts. I also tried it on nine programs of others, in Wine and not on Windows. It
+reported 21 of 166 texts, and the pictures show that all 21 are cut off. Eleven more programs gave 2, because their texts
+do not come from their own resources.
 
 ## In a workflow
 
