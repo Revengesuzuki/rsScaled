@@ -13,6 +13,9 @@ inputs:
   scales:
     description: Display scales in percent, separated by commas. Tried up to 175.
     default: '150'
+  change:
+    description: Also change the scale while the program runs, and change it back. Needs the mode real
+    default: 'false'
   mode:
     description: real changes the display scale of the runner, fake only tells the program about it
     default: real
@@ -52,6 +55,7 @@ runs:
         MODE: ${{ inputs.mode }}
         SCREEN: ${{ inputs.screen }}
         STRICT: ${{ inputs.strict }}
+        CHANGE: ${{ inputs.change }}
         REPORT: ${{ inputs.report }}
       run: |
         # Line breaks in this name would come back in error messages, where a runner looks for commands.
@@ -61,6 +65,7 @@ runs:
         $options = @('--mode', $env:MODE, '--scales', $env:SCALES, '--screen', $env:SCREEN, '--json', "$env:REPORT/report.json", '--pictures', $env:REPORT)
         foreach ($name in & $lines $env:PRESS) { $options += '--press', $name }
         if ($env:STRICT -eq 'true') { $options += '--strict' }
+        if ($env:CHANGE -eq 'true') { $options += '--change' }
         $arguments = @(& $lines $env:ARGUMENTS)
         $OutputEncoding = [Console]::OutputEncoding = [Text.Encoding]::UTF8
         & "$env:RUNNER_TEMP/rsscaled/bin/rsscaled.exe" @options -- $env:PROGRAM @arguments | Tee-Object -Variable text
