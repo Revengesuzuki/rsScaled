@@ -51,6 +51,11 @@ static class Program {
             for (int i = 1; i <= 60; ++i) panel.Children.Add(i % 3 == 0 ? (UIElement)Press("Button " + i) : i % 3 == 1 ? (UIElement)Text("Text " + i) : new CheckBox { Content = "Box " + i });
             return new ScrollViewer { Content = panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
         }
+        case "hidden": {    // scrolls without showing it, as for a finger
+            var panel = new StackPanel();
+            for (int i = 1; i <= 24; ++i) panel.Children.Add(Text("Text " + i));
+            return new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
+        }
         case "many": {      // more elements than rsScaled reads
             var panel = new StackPanel();
             for (int i = 1; i <= 8000; ++i) panel.Children.Add(Text("Text " + i));
