@@ -37,7 +37,6 @@ if(WIN32)
     target_include_directories(probe-tests PRIVATE "${minhook_SOURCE_DIR}/src/hde")
     target_link_libraries(probe-tests PRIVATE minhook windows_version gdi32 user32)
     add_test(NAME probe COMMAND probe-tests)
-    add_test(NAME probe-plain COMMAND probe-tests lengths-plain)
     # How large controls are at a fake scale and at a real one
     add_executable(sizes sizes.cpp ../src/fake_scale.cpp)
     target_link_libraries(sizes PRIVATE minhook windows_version gdi32 user32 comctl32)

@@ -1,19 +1,27 @@
-// Programs that answer late, pass wrong numbers or bring their own libraries. The probe must not break them.
+// Programs that answer late, pass wrong numbers, or bring their own libraries. The probe must not break them.
 #include "draw_watch.h"
 #include "hook.h"
 
 #include <windows.h>
 
 #include <algorithm>
+#include <climits>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <memory>
+#include <random>
 #include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 namespace {
 
 int g_failed = 0;
+unsigned g_seed = 20261231;
+const bool g_wine = GetProcAddress(GetModuleHandleW(L"ntdll"), "wine_get_version") != nullptr;
 
 void check(bool good, const char* what, int line)
 {
@@ -83,7 +91,8 @@ bool nobodyWrites()
     return answered && stackSame && heapSame;
 }
 
-// A window may answer after the probe has stopped waiting. Then it writes to a place that nobody else may use.
+// A window may answer after the probe has stopped waiting. The place for the answer has another use by then. For the messages that
+// the probe sends, Windows copies the answer itself and drops one that is late.
 void lateAnswers()
 {
     g_answered = CreateEventW(nullptr, FALSE, FALSE, nullptr);
@@ -102,8 +111,11 @@ void lateAnswers()
     PostMessageW(window, WM_QUIT, 0, 0);
 }
 
-// A length that is larger than the text. Windows does not take that many letters, so it never looks at them.
-void wrongLengths()
+// A length that is larger than the text. For some numbers Windows gives up without reading the text, and then the probe must not
+// read it either. Each call happens in a program of its own, because Windows does not survive all of them.
+constexpr int lengthCases = 25;
+
+void wrongLength(int which)
 {
     SYSTEM_INFO system{};
     GetSystemInfo(&system);
@@ -113,17 +125,58 @@ void wrongLengths()
     VirtualProtect(memory + page, page, PAGE_NOACCESS, &before);
     auto* const text = reinterpret_cast<wchar_t*>(memory + page) - 4;
     std::memcpy(text, L"text", 4 * sizeof(wchar_t));    // without an end
-    const HDC dc = GetDC(nullptr), dcMemory = CreateCompatibleDC(dc);
-    for (const int n : {100000, INT_MAX}) {
-        std::printf("a text of %d letters\n", n);
-        TextOutW(dcMemory, 0, 0, text, n);
-        ExtTextOutW(dcMemory, 0, 0, 0, nullptr, text, static_cast<UINT>(n), nullptr);
+    const auto* const narrow = reinterpret_cast<const char*>(text);
+    const HDC dc = CreateCompatibleDC(nullptr);
+    constexpr int lengths[] = {5000, 100000, INT_MAX, INT_MIN, -2};
+    const int n = lengths[which % 5];
+    RECT r{0, 0, 100, 100};
+    switch (which / 5) {
+    case 0: TextOutW(dc, 0, 0, text, n); break;
+    case 1: TextOutA(dc, 0, 0, narrow, n); break;
+    case 2: ExtTextOutW(dc, 0, 0, 0, nullptr, text, static_cast<UINT>(n), nullptr); break;
+    case 3: ExtTextOutA(dc, 0, 0, 0, nullptr, narrow, static_cast<UINT>(n), nullptr); break;
+    default: DrawTextW(dc, text, n, &r, 0); break;
     }
-    ExtTextOutW(dcMemory, 0, 0, 0, nullptr, text, 0xFFFFFFFF, nullptr);
-    std::printf("done\n");
-    DeleteDC(dcMemory);
-    ReleaseDC(nullptr, dc);
-    VirtualFree(memory, 0, MEM_RELEASE);
+}
+
+LONG WINAPI endAtOnce(EXCEPTION_POINTERS*)
+{
+    TerminateProcess(GetCurrentProcess(), 3);
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+
+bool survives(const char* how, int which)
+{
+    char path[MAX_PATH] = "";
+    GetModuleFileNameA(nullptr, path, MAX_PATH);
+    std::string command = '"' + std::string(path) + "\" " + how + ' ' + std::to_string(which);
+    STARTUPINFOA start{};
+    start.cb = sizeof start;
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessA(nullptr, command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &start, &process))
+        return false;
+    DWORD code = 1;
+    if (WaitForSingleObject(process.hProcess, 20000) == WAIT_OBJECT_0)
+        GetExitCodeProcess(process.hProcess, &code);
+    else
+        TerminateProcess(process.hProcess, 1);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    return code == 0;
+}
+
+void wrongLengths()
+{
+    int without = 0;
+    for (int i = 0; i < lengthCases; ++i)
+        if (survives("length-plain", i)) {
+            ++without;
+            const bool good = survives("length", i);
+            if (!good)
+                std::printf("wrong length %d: only without the probe\n", i);
+            CHECK(good);
+        }
+    std::printf("Windows survives %d of %d wrong lengths\n", without, lengthCases);
 }
 
 using Answer = int WINAPI();
@@ -189,6 +242,126 @@ void failedPaint()
     DestroyWindow(window);
 }
 
+// A program may count in units that are larger than a letter, or turn its text by a quarter. Then a line can be 0 units high.
+void coarseUnits()
+{
+    const HDC dc = GetDC(nullptr), memory = CreateCompatibleDC(dc);
+    const HBITMAP bitmap = CreateCompatibleBitmap(dc, 500, 500);
+    const HGDIOBJ before = SelectObject(memory, bitmap);
+    SetMapMode(memory, MM_ANISOTROPIC);
+    int zero = 0;
+    SetGraphicsMode(memory, GM_ADVANCED);
+    for (const auto& [units, pixels, turned] : {std::tuple{1, 40, false}, {1, 100, false}, {300, 1, false}, {1, 1, true}})
+        for (const HGDIOBJ font : {GetStockObject(SYSTEM_FONT), static_cast<HGDIOBJ>(CreateFontW(46, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, 0, L"Tahoma"))}) {
+            SetWindowExtEx(memory, units, units, nullptr);
+            SetViewportExtEx(memory, pixels, pixels, nullptr);
+            const XFORM quarter{0, 1, -1, 0, 400, 0}, none{1, 0, 0, 1, 0, 0};
+            SetWorldTransform(memory, turned ? &quarter : &none);
+            const HGDIOBJ old = SelectObject(memory, font);
+            TEXTMETRICW metrics{};
+            GetTextMetricsW(memory, &metrics);
+            zero += !metrics.tmHeight;
+            for (const UINT flags : {DT_WORDBREAK, DT_WORDBREAK | DT_EDITCONTROL | DT_EXTERNALLEADING, DT_WORDBREAK | DT_NOCLIP}) {
+                RECT r{40, 112, 326, 531};
+                DrawTextW(memory, L"Two\nlines of it", -1, &r, flags);
+            }
+            SelectObject(memory, old);
+            DeleteObject(font);
+        }
+    std::printf("%d fonts without a height\n", zero);
+    SelectObject(memory, before);
+    DeleteObject(bitmap);
+    DeleteDC(memory);
+    ReleaseDC(nullptr, dc);
+}
+
+// Draws with numbers that no program should use, the same ones every time. Whatever Windows makes of them, the probe has to
+// survive it.
+void anything()
+{
+    std::minstd_rand random(g_seed);
+    const auto below = [&](int n) { return static_cast<int>(random() % static_cast<unsigned>(n)); };
+    const auto number = [&] {
+        static constexpr int odd[] = {0, 1, -1, 7, 100, 599, 600, 32767, -32768, 1 << 20, INT_MAX, INT_MIN, INT_MAX - 1};
+        return below(3) ? below(700) - 50 : odd[below(static_cast<int>(std::size(odd)))];
+    };
+    const HWND window = CreateWindowExW(WS_EX_TOOLWINDOW, L"Static", L"", WS_POPUP | WS_VISIBLE, 10, 40, 600, 300, nullptr, nullptr, nullptr, nullptr);
+    const std::wstring some[] = {L"", L" ", L"&", L"&&", L"\r\n\r\n", L"\t\ta\tb", L"One line", L"Two\nlines of it", L"a&", L"\xD83D\xDE00 \xD83D", L"\x05D0\x05D1 1.",
+        L"\x7EB8\x76D2\x5DF2\x6EE1\x7EB8\x76D2", std::wstring(300, L'W'), std::wstring(3999, L'i'), std::wstring(5000, L'a'), std::wstring(3, L'\0'), L"   a  b   "};
+    int calls = 0;
+    for (const ULONGLONG end = GetTickCount64() + 20000; GetTickCount64() < end && calls < (g_wine ? 1800 : 6000); ++calls) {
+        const bool painting = below(3) == 0;
+        PAINTSTRUCT p{};
+        InvalidateRect(window, nullptr, FALSE);
+        const HDC screen = painting ? BeginPaint(window, &p) : GetDC(window);
+        const HDC memory = CreateCompatibleDC(screen);
+        const HBITMAP bitmap = CreateCompatibleBitmap(screen, 1 + below(700), 1 + below(400));
+        const HGDIOBJ oldBitmap = SelectObject(memory, bitmap);
+        const HDC dc = below(2) ? memory : screen;
+        const int saved = SaveDC(dc);
+        LOGFONTW f{};
+        f.lfHeight = below(4) ? -below(40) : number() % 200;
+        f.lfWidth = below(8) ? 0 : below(50);
+        f.lfEscapement = below(8) ? 0 : below(3600);
+        lstrcpyW(f.lfFaceName, below(3) ? L"Tahoma" : below(2) ? L"System" : L"Symbol");
+        const HFONT font = CreateFontIndirectW(&f);
+        const HGDIOBJ oldFont = SelectObject(dc, font);
+        if (!below(3)) {
+            SetMapMode(dc, below(2) ? MM_ANISOTROPIC : MM_ISOTROPIC);
+            SetWindowExtEx(dc, number() % 300 | 1, number() % 300 | 1, nullptr);
+            SetViewportExtEx(dc, number() % 300 | 1, number() % 300 | 1, nullptr);
+        } else if (!below(3)) {
+            SetMapMode(dc, 1 + below(6));
+        }
+        if (!below(6)) {
+            SetGraphicsMode(dc, GM_ADVANCED);
+            const XFORM x{static_cast<float>(below(5) - 2), static_cast<float>(below(3) - 1), static_cast<float>(below(3) - 1), static_cast<float>(below(5) - 2), 3.5f, 1e6f};
+            SetWorldTransform(dc, &x);
+        }
+        if (!below(5))
+            SetLayout(dc, LAYOUT_RTL);
+        SetTextAlign(dc, static_cast<UINT>(below(32)));
+        std::wstring text = some[below(static_cast<int>(std::size(some)))];
+        const std::string narrow(text.size(), static_cast<char>(0x80 + below(100)));
+        int n = static_cast<int>(text.size());
+        RECT r{number(), number(), number(), number()};
+        const UINT flags = (random() << 8 ^ random()) & 0x3FFFF & ~static_cast<UINT>(DT_MODIFYSTRING) & (g_wine ? ~static_cast<UINT>(DT_END_ELLIPSIS | DT_PATH_ELLIPSIS | DT_WORD_ELLIPSIS) : ~0u);
+        DRAWTEXTPARAMS params{sizeof params, below(300), number() % 1000, number() % 1000, 0};
+        std::vector<INT> advance(static_cast<std::size_t>(n) * 2 + 2);
+        for (INT& a : advance)
+            a = below(20) ? below(30) - 3 : number();
+        SIZE line{};
+        GetTextExtentPoint32W(dc, L"x", 1, &line);
+        const int kind = below(9);
+        if (g_wine && kind < 3 && (line.cx < 2 || line.cy < 2))
+            n = 0;      // DrawText of Wine never ends then
+        switch (kind) {
+        case 0: DrawTextW(dc, text.c_str(), n && below(2) ? -1 : n, &r, flags); break;
+        case 1: DrawTextA(dc, narrow.c_str(), n, &r, flags); break;
+        case 2: DrawTextExW(dc, text.data(), n, &r, flags, below(2) ? &params : nullptr); break;
+        case 3: TextOutW(dc, number(), number(), text.c_str(), n); break;
+        case 4: ExtTextOutW(dc, number(), number(), static_cast<UINT>(below(8)), below(2) ? &r : nullptr, text.c_str(), static_cast<UINT>(n), below(2) ? advance.data() : nullptr); break;
+        case 5: ExtTextOutA(dc, number(), number(), static_cast<UINT>(below(8)), below(2) ? &r : nullptr, narrow.c_str(), static_cast<UINT>(n), below(2) ? advance.data() : nullptr); break;
+        case 6: DrawStateW(dc, nullptr, nullptr, reinterpret_cast<LPARAM>(text.c_str()), 0, number(), number(), number(), number(), static_cast<UINT>(DST_TEXT + below(2))); break;
+        case 7: BitBlt(screen, number(), number(), number(), number(), memory, number(), number(), SRCCOPY); break;
+        default: TextOutA(dc, number(), number(), narrow.c_str(), n); break;
+        }
+        SelectObject(dc, oldFont);
+        RestoreDC(dc, saved);
+        DeleteObject(font);
+        SelectObject(memory, oldBitmap);
+        DeleteObject(bitmap);
+        DeleteDC(memory);
+        if (painting)
+            EndPaint(window, &p);
+        else
+            ReleaseDC(window, screen);
+    }
+    std::printf("%d calls, %zu texts\n", calls, drawing().size());
+    CHECK(calls > 500 && !drawing().empty());
+    DestroyWindow(window);
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -196,8 +369,19 @@ int main(int argc, char** argv)
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     const std::string only = argc > 1 ? argv[1] : "";
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    if (only == "lengths-plain") {
-        wrongLengths();
+    if (argc > 2)
+        g_seed = static_cast<unsigned>(std::strtoul(argv[2], nullptr, 10));
+    if (only == "length" || only == "length-plain") {
+        SetUnhandledExceptionFilter(&endAtOnce);
+        if (only == "length") {
+            MH_Initialize();
+            watchDrawing();
+        }
+        wrongLength(static_cast<int>(g_seed));
+        return 0;
+    }
+    if (only == "anything-plain") {     // the same without the probe
+        anything();
         return 0;
     }
     CHECK(MH_Initialize() == MH_OK);
@@ -205,7 +389,7 @@ int main(int argc, char** argv)
     const struct {
         const char* name;
         void (*test)();
-    } tests[] = {{"paint", failedPaint}, {"hook", refusedHook}, {"late", lateAnswers}, {"own", ownLibrary}, {"lengths", wrongLengths}};
+    } tests[] = {{"paint", failedPaint}, {"hook", refusedHook}, {"late", lateAnswers}, {"units", coarseUnits}, {"anything", anything}, {"own", ownLibrary}, {"lengths", wrongLengths}};
     for (const auto& t : tests)
         if (only.empty() || only == t.name)
             t.test();
