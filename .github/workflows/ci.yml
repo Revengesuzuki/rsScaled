@@ -213,7 +213,7 @@ jobs:
           cmake -S . -B build | Out-Null
           cmake --build build --config Release -j 4 --target elements at-scale -- /verbosity:minimal /nologo
           $wpf = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/WPF"
-          & "$wpf/../csc.exe" /nologo /target:winexe /platform:x64 /out:wpf.exe "/r:$wpf/PresentationFramework.dll" "/r:$wpf/PresentationCore.dll" "/r:$wpf/WindowsBase.dll" /r:System.Xaml.dll samples/wpf.cs
+          & "$wpf/../csc.exe" /nologo /target:winexe /platform:x64 /out:wpf.exe "/r:$wpf/PresentationFramework.dll" "/r:$wpf/PresentationCore.dll" "/r:$wpf/WindowsBase.dll" /r:System.Xaml.dll samples\wpf.cs
           pip install --quiet PySide6-Essentials
       - run: |
           foreach ($scale in 100, 150) {
