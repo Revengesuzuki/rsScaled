@@ -105,6 +105,7 @@ foreach ($r in $runs) {
             if (-not $r.want) { $found += @($states.alsoAt100 | Where-Object { $_ } | ForEach-Object { "at 100%, $($_.rule): $($_.text)" }) }
             # A fake run has to reach every text of these programs.
             $found += @($states.notScaled | Where-Object { $_ } | ForEach-Object { "not scaled: $_" })
+            if ($r.label -like 'translated-*') { $found += @($states.notLonger | Where-Object { $_ } | ForEach-Object { "not longer: $_" }) }
             # Every label and button of these programs can be seen being drawn.
             $found += @($states.notSeen | Where-Object { $_ } | ForEach-Object { "not seen: $_" })
         }
