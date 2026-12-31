@@ -17,6 +17,15 @@ std::string taken(BSTR s)
     return out;
 }
 
+bool isTrue(IUIAutomationElement& e, PROPERTYID id)
+{
+    VARIANT v;
+    VariantInit(&v);
+    const bool yes = SUCCEEDED(e.GetCachedPropertyValue(id, &v)) && v.vt == VT_BOOL && v.boolVal;
+    VariantClear(&v);
+    return yes;
+}
+
 void walk(IUIAutomationElement& e, int parent, int depth, std::vector<Element>& out)
 {
     const auto children = get<IUIAutomationElementArray>([&](IUIAutomationElementArray** p) { e.GetCachedChildren(p); });
@@ -50,6 +59,10 @@ void walk(IUIAutomationElement& e, int parent, int depth, std::vector<Element>& 
         }
         const int at = static_cast<int>(out.size());
         out.push_back(std::move(made));
+        // Some hide the scroll bars, and others have more elements in front of them than are read here. What scrolls must not
+        // seem to be cut off, so this stands for them.
+        if (isTrue(*child, UIA_ScrollVerticallyScrollablePropertyId) || isTrue(*child, UIA_ScrollHorizontallyScrollablePropertyId))
+            out.push_back({at, UIA_ScrollBarControlTypeId, true, {}, {}, {}});
         if (!closedElement(type))       // nobody looks into a list or a table, which can have thousands of them
             walk(*child, at, depth + 1, out);
     }
@@ -73,7 +86,7 @@ void look(Job& job)
     if (!request || !all)
         return;
     for (const PROPERTYID id : {UIA_ControlTypePropertyId, UIA_IsOffscreenPropertyId, UIA_BoundingRectanglePropertyId, UIA_AutomationIdPropertyId,
-             UIA_NamePropertyId, UIA_NativeWindowHandlePropertyId})
+             UIA_NamePropertyId, UIA_NativeWindowHandlePropertyId, UIA_ScrollVerticallyScrollablePropertyId, UIA_ScrollHorizontallyScrollablePropertyId})
         request->AddProperty(id);
     request->put_TreeScope(static_cast<TreeScope>(7));      // the element and all below it, whose name is spelled in two ways
     request->put_TreeFilter(all.get());
