@@ -94,7 +94,8 @@ foreach ($mode in 'desk', 'fake', 'real') {
     foreach ($sample in 'sample-clean', 'sample-clean32') {
         $r = Run @('--mode', ($mode -eq 'real' ? 'real' : 'fake'), "$Bin\$sample.exe")
         $ids += $r.id
-        Say ($r.code -eq 0) "$mode $sample ended with $($r.code) after $($r.seconds) s, $($r.memory) MB"
+        # A runner starts with a screen of 1024x768, which rsScaled leaves alone here, and the sample is larger than that at 150%.
+        Say ($r.code -eq 0 -or ($mode -eq 'desk' -and $r.text.Contains(' 1 problem') -and $r.text.Contains('window-too-big'))) "$mode $sample ended with $($r.code) after $($r.seconds) s, $($r.memory) MB"
         Say ($r.connections -eq 0) "$mode $sample, $($r.connections) network connections"
     }
     $after = Look $folders
