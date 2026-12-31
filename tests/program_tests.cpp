@@ -5,6 +5,7 @@
 #include "utf8.h"
 
 #include <objbase.h>
+#include <psapi.h>
 
 #include <cstdio>
 #include <filesystem>
@@ -91,6 +92,15 @@ int wmain(int argc, wchar_t** argv)
         Sleep(60000);
         return 0;
     }
+    // Windows of a given size, more than fit into any memory when each is kept several times
+    if (argc > 4 && !wcscmp(argv[1], L"windows")) {
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
+        for (int i = 0; i < _wtoi(argv[2]); ++i)
+            CreateWindowExW(0, L"Static", L"One of many", WS_POPUP | WS_VISIBLE | SS_WHITERECT, i, i, _wtoi(argv[3]), _wtoi(argv[4]), nullptr, nullptr, nullptr, nullptr);
+        for (MSG m; GetMessageW(&m, nullptr, 0, 0) > 0;)
+            DispatchMessageW(&m);
+        return 0;
+    }
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     CHECK(MH_Initialize() == MH_OK && hook(L"kernel32", "AssignProcessToJobObject", &refuseJob, realAssign)
         && hook(L"kernel32", "TerminateProcess", &terminate, realTerminate) && hook(L"ole32", "CoCreateInstance", &createSlowly, realCreate));
@@ -170,6 +180,23 @@ int wmain(int argc, wchar_t** argv)
             std::printf("the pictures took %llu ms\n", took);
         CHECK(took <= 20000);
         std::printf("PrintWindow has %s\n", WaitForSingleObject(thread.get(), 0) == WAIT_OBJECT_0 ? "returned" : "not returned");
+    }
+
+    // Pictures of a program with very many or very large windows must not take the memory from everything else.
+    for (const std::vector<std::string>& arguments : {std::vector<std::string>{"windows", "60", "1200", "900"}, {"windows", "1", "12000", "9000"}}) {
+        Program p;
+        CHECK(p.startAlone(self, arguments).empty() && p.waitForWindows(20000, 1500).empty());
+        TopWindows list = p.topWindows();
+        CHECK(list.size() == std::stoul(arguments[1]));
+        const auto peak = [] {
+            PROCESS_MEMORY_COUNTERS m{};
+            GetProcessMemoryInfo(GetCurrentProcess(), &m, sizeof m);
+            return m.PeakWorkingSetSize / 1'000'000;
+        };
+        p.photographAll(list, false);
+        std::printf("%s windows of %sx%s: %d MB at most\n", arguments[1].c_str(), arguments[2].c_str(), arguments[3].c_str(), static_cast<int>(peak()));
+        CHECK(peak() < 700);
+        CHECK(list.empty() || !list.front().picture.empty() == (list.size() > 1));
     }
 
     // Nobody knows yet whether there is such a button.
