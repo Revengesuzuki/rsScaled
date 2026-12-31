@@ -8,8 +8,6 @@
 
 namespace {
 
-constexpr std::size_t most = 5000;      // elements of one window
-constexpr int deepest = 100;
 
 std::string taken(BSTR s)
 {
@@ -23,9 +21,9 @@ void walk(IUIAutomationElement& e, int parent, int depth, std::vector<Element>& 
 {
     const auto children = get<IUIAutomationElementArray>([&](IUIAutomationElementArray** p) { e.GetCachedChildren(p); });
     int n = 0;
-    if (!children || FAILED(children->get_Length(&n)) || depth > deepest)
+    if (!children || FAILED(children->get_Length(&n)) || depth > deepestElement + 1)
         return;
-    for (int i = 0; i < n && out.size() < most; ++i) {
+    for (int i = 0; i < n && out.size() < mostElements; ++i) {
         const auto child = get<IUIAutomationElement>([&](IUIAutomationElement** p) { children->GetElement(i, p); });
         UIA_HWND own = nullptr;
         if (!child || (SUCCEEDED(child->get_CachedNativeWindowHandle(&own)) && own))    // the probe has seen that one
@@ -52,7 +50,8 @@ void walk(IUIAutomationElement& e, int parent, int depth, std::vector<Element>& 
         }
         const int at = static_cast<int>(out.size());
         out.push_back(std::move(made));
-        walk(*child, at, depth + 1, out);
+        if (!closedElement(type))       // nobody looks into a list or a table, which can have thousands of them
+            walk(*child, at, depth + 1, out);
     }
 }
 

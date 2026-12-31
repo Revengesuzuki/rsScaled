@@ -1,5 +1,7 @@
 #include "rules.h"
 
+#include "elements.h"
+
 #include <algorithm>
 #include <array>
 #include <cstdarg>
@@ -794,6 +796,10 @@ Coverage coverage(const Snapshot& s, const std::vector<Finding>& found)
                 c.notChecked.push_back(name + ": the program takes the scale only when it starts, Windows stretches it as a picture");
             else if (w.awareness == Awareness::unaware)
                 c.notChecked.push_back(name + ": the program is not DPI aware, Windows stretches it as a picture");
+            else if (w.partly)
+                c.notChecked.push_back(name + ": it has more elements than rsScaled can look at, not all of them were checked");
+            else if (!topsThatDrew.contains(w.handle) && onlyReal(w) && !tellsSizeOfTexts(w))
+                c.notChecked.push_back(name + ": it draws its texts itself, so text that is cut off was not checked, only the size of the window");
             else if (!topsThatDrew.contains(w.handle))
                 c.notChecked.push_back(name + ": no text that could be checked was seen");
             continue;

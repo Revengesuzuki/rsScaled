@@ -57,7 +57,12 @@ public:
             children_[static_cast<std::size_t>(elements[i].parent + 1)].push_back(i);
     }
 
-    void run() { add(0, top_, top_, nullptr, false, 0); }
+    // Returns false when some were too deep.
+    bool run()
+    {
+        add(0, top_, top_, nullptr, false, 0);
+        return all_;
+    }
 
 private:
     struct Holder {
@@ -74,8 +79,10 @@ private:
     // The list of windows begins with the topmost one, and an element lies on those before it.
     void add(std::size_t list, std::uint64_t above, std::uint64_t outer, const Holder* holding, bool scrolled, int depth)
     {
-        if (depth > 100)
+        if (depth > deepestElement) {
+            all_ = all_ && children_[list].empty();
             return;
+        }
         for (auto it = children_[list].rbegin(); it != children_[list].rend(); ++it) {
             const std::size_t i = *it;
             const Element& e = elements_[i];
@@ -144,10 +151,13 @@ private:
     std::uint64_t top_;
     Awareness awareness_;
     int dpi_;
+    bool all_ = true;
     std::vector<std::vector<std::size_t>> children_;    // of the window itself, and then of each element
 };
 
 } // namespace
+
+bool closedElement(int type) { return kindOf(type).closed; }
 
 bool tellsSizeOfTexts(const Window& top) { return !top.parent && plainClass(top.className).starts_with("hwndwrapper["); }
 
@@ -156,8 +166,11 @@ void addElements(Snapshot& s, std::uint64_t top, const std::vector<Element>& ele
     for (std::size_t i = 0; i < elements.size(); ++i)       // a parent comes before its children
         if (elements[i].parent < -1 || elements[i].parent >= static_cast<int>(i))
             return;
-    if (const Window* w = s.find(top))
-        Builder(s, Window(*w), elements).run();
+    if (const Window* w = s.find(top)) {
+        const std::size_t at = static_cast<std::size_t>(w - s.windows.data());
+        const bool all = Builder(s, Window(*w), elements).run();
+        s.windows[at].partly = !all || elements.size() >= mostElements;
+    }
     s.index();
 }
 

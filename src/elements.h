@@ -16,6 +16,13 @@ struct Element {
     std::string text;
 };
 
+// So many are read of one window. When it has more, or when they lie deeper in each other, the report says that not all was checked.
+constexpr std::size_t mostElements = 5000;
+constexpr int deepestElement = 100;
+
+// What is in these scrolls, or somebody typed it, so it is not looked at.
+bool closedElement(int type);
+
 // Only for programs whose elements tell how large a text is. The others are left as they are.
 bool tellsSizeOfTexts(const Window& top);
 

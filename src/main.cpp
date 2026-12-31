@@ -107,7 +107,7 @@ std::string look(const Options& o, Program& program, int scale, bool changed, co
         for (const std::uint64_t top : tops) {
             std::vector<Element> elements;
             if (const std::string problem = elementsIn(reinterpret_cast<HWND>(static_cast<ULONG_PTR>(top)), elements); !problem.empty())
-                remarks.insert("of a window that draws its texts itself, " + problem);
+                remarks.insert("a window draws its texts itself, and " + problem);
             addElements(shot.snapshot, top, elements);
             lines += elementLines(top, elements);
         }
