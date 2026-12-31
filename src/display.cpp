@@ -69,8 +69,10 @@ Display::Display()
 
 Display::~Display()
 {
+    if (firstScale_)
+        setScale(firstScale_);      // waits until the desktop has followed
     const std::lock_guard hold(lock_);
-    putBack(true);
+    putBack();
     running_ = nullptr;
 }
 
@@ -78,13 +80,14 @@ void Display::stopNow()
 {
     lock_.lock();       // for good
     if (running_)
-        running_->putBack(false);
+        running_->putBack();
 }
 
-void Display::putBack(bool wait)
+void Display::putBack()
 {
+    bool changed = false;
     if (firstScale_)
-        changeScale(firstScale_, wait);
+        changeScale(firstScale_, changed);
     if (firstWidth_)
         changeSize(firstWidth_, firstHeight_);
 }
@@ -97,8 +100,28 @@ std::string Display::setSize(int width, int height)
 
 std::string Display::setScale(int percent)
 {
-    const std::lock_guard hold(lock_);
-    return changeScale(percent, true);
+    bool changed = false;
+    {
+        // Not longer than this, because stopNow() may have only a few seconds.
+        const std::lock_guard hold(lock_);
+        if (std::string e = changeScale(percent, changed); !e.empty())
+            return e;
+    }
+    // The taskbar and the work area follow a moment later.
+    const auto there = [percent] {
+        DISPLAYCONFIG_PATH_INFO path{};
+        GetScale now{};
+        return readScale(path, now) && steps[now.current - now.lowest] == percent;
+    };
+    if (changed) {
+        for (int i = 0; i < 50; ++i) {
+            Sleep(100);
+            if (there())
+                break;
+        }
+        Sleep(2000);
+    }
+    return there() ? std::string() : "the display did not change to " + std::to_string(percent) + "%";
 }
 
 std::string Display::changeSize(int width, int height)
@@ -122,7 +145,7 @@ std::string Display::changeSize(int width, int height)
     return {};
 }
 
-std::string Display::changeScale(int percent, bool wait)
+std::string Display::changeScale(int percent, bool& changed)
 {
     if (!allowed())
         return "the display scale is only changed on a GitHub-hosted runner";
@@ -143,17 +166,7 @@ std::string Display::changeScale(int percent, bool wait)
         s.step = step;
         if (DisplayConfigSetDeviceInfo(&s.header) != ERROR_SUCCESS)
             return "Windows did not accept " + std::to_string(percent) + "%";
-        if (!wait)
-            return {};
-        // The taskbar and the work area follow a moment later.
-        for (int i = 0; i < 50; ++i) {
-            Sleep(100);
-            if (readScale(path, now) && now.current == step)
-                break;
-        }
-        Sleep(2000);
+        changed = true;
     }
-    if (!readScale(path, now) || now.current != step)
-        return "the display did not change to " + std::to_string(percent) + "%";
     return {};
 }

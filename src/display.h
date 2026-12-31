@@ -19,9 +19,9 @@ public:
     std::string setScale(int percent);
 
 private:
-    void putBack(bool wait);
-    std::string changeScale(int percent, bool wait);
+    std::string changeScale(int percent, bool& changed);
     std::string changeSize(int width, int height);
+    void putBack();
 
     static std::mutex lock_;
     static Display* running_;
