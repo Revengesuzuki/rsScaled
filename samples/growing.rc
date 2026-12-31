@@ -1,0 +1,202 @@
+#include <windows.h>
+#include <commctrl.h>
+
+#pragma code_page(65001)
+
+#ifndef LIBRARY
+1 24 "sample.manifest"
+#endif
+
+// Every text has room for at least half as much again. The libraries are for one language each.
+#ifdef GERMAN
+#define NAME "Drucker"
+#define LABEL "Name des Druckers:"
+#define PAPER "Papier"
+#define PLAIN_PAPER "Normales Papier"
+#define THICK "Dickes Papier"
+#define TRAY "Was im Fach liegt"
+#define COLOUR "Farbe"
+#define IN_COLOUR "In Farbe drucken"
+#define SAVE_INK "Tinte sparen"
+#define NOTE "Dieser Text ist lang genug, um mehr als eine Zeile des Fensters zu brauchen, und er hat dafür Platz."
+#define PRINT "Drucken"
+#define CLOSE "Schließen"
+#else
+#define NAME "Printer"
+#define LABEL "Name of the printer:"
+#define PAPER "Paper"
+#define PLAIN_PAPER "Plain"
+#define THICK "Thick"
+#define TRAY "Take what is in the tray"
+#define COLOUR "Colour"
+#define IN_COLOUR "Print in colour"
+#define SAVE_INK "Save ink"
+#define NOTE "This text is long enough to need more than one line of the window, and it has room for that."
+#define PRINT "&Print"
+#define CLOSE "Close"
+#endif
+
+100 DIALOGEX 40, 30, 380, 210
+STYLE DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION NAME
+FONT 9, "Segoe UI", 400, 0, 0
+BEGIN
+    LTEXT           LABEL, 101, 8, 10, 130, 9
+    EDITTEXT        102, 142, 8, 100, 13
+    GROUPBOX        PAPER, 103, 8, 28, 176, 62
+    AUTORADIOBUTTON PLAIN_PAPER, 104, 16, 42, 160, 10, WS_GROUP
+    AUTORADIOBUTTON THICK, 105, 16, 56, 160, 10
+    AUTORADIOBUTTON TRAY, 106, 16, 70, 160, 10
+    GROUPBOX        COLOUR, 107, 192, 28, 180, 62
+    AUTOCHECKBOX    IN_COLOUR, 108, 200, 42, 160, 10
+    AUTO3STATE      SAVE_INK, 109, 200, 56, 160, 10
+    CTEXT           SAVE_INK, 110, 200, 72, 160, 9
+    RTEXT           PAPER, 111, 8, 100, 130, 9
+    COMBOBOX        112, 142, 98, 160, 60, CBS_DROPDOWNLIST | WS_VSCROLL
+    LTEXT           NOTE, 114, 8, 120, 364, 28
+    CONTROL         "", 115, PROGRESS_CLASS, 0, 8, 152, 364, 8
+    ICON            32512, 118, 8, 170, 20, 20
+    DEFPUSHBUTTON   PRINT, 116, 192, 188, 86, 14
+    PUSHBUTTON      CLOSE, 117, 284, 188, 86, 14
+END
+
+// The older form of a template, and the older control for a text that is a path
+101 DIALOG 40, 30, 260, 110
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION NAME
+FONT 8, "MS Shell Dlg"
+BEGIN
+    LTEXT           LABEL, 101, 8, 10, 130, 9
+    LTEXT           NOTE, 102, 8, 26, 244, 36
+    CONTROL         "The name of a file on the second floor of the office building", 103, "Static", SS_ENDELLIPSIS, 8, 66, 120, 9
+    AUTOCHECKBOX    IN_COLOUR, 104, 8, 80, 160, 10
+    PUSHBUTTON      CLOSE, 105, 180, 92, 72, 14
+END
+
+102 DIALOGEX 0, 0, 260, 90
+STYLE DS_SHELLFONT | WS_CHILD | WS_CAPTION
+CAPTION PAPER
+FONT 9, "Segoe UI", 400, 0, 0
+BEGIN
+    LTEXT           NOTE, 101, 8, 8, 244, 36
+    AUTOCHECKBOX    IN_COLOUR, 102, 8, 50, 200, 10
+END
+
+103 DIALOGEX 0, 0, 260, 90
+STYLE DS_SHELLFONT | WS_CHILD | WS_CAPTION
+CAPTION COLOUR
+FONT 9, "Segoe UI", 400, 0, 0
+BEGIN
+    LTEXT           LABEL, 101, 8, 8, 244, 9
+END
+
+104 DIALOGEX 0, 0, 260, 90
+STYLE DS_SHELLFONT | WS_CHILD | WS_CAPTION
+CAPTION COLOUR
+FONT 9, "Segoe UI", 400, 0, 0
+BEGIN
+    LTEXT           LABEL, 101, 8, 8, 244, 9
+END
+
+STRINGTABLE
+BEGIN
+#ifdef GERMAN
+    1   "Deutsch"
+    19  "Büro\nZweiter Stock\nKeller"
+#else
+    1   "English"
+    19  "Office\nSecond floor\nCellar"
+#endif
+    2   "Printers and scanners"
+END
+
+#ifndef LIBRARY
+STRINGTABLE
+BEGIN
+    10  "All printers of this house"
+    11  "The printer is ready"
+    12  "%d pages are left"
+    13  "The printer on the second floor has no more paper, so your pages wait until somebody brings some."
+    14  "Pages that nobody takes are removed after a week."
+    15  "The first line\nThe second line is longer"
+    16  "%1 is on the %2."
+    17  "Name\tPlace\tPages"
+    18  "Tray %02d:"
+    20  "Print on both sides"
+    21  "Only the first page"
+    22  "Look for printers..."
+    23  "OK"
+    24  "Cancel"
+    25  "&Apply"
+    26  "Help"
+    27  "Text files (*.txt)|*.txt|All files|*.*|"
+    30  "settings.ini"
+    31  "Software\\Printers"
+    32  "https://example.com/help"
+    33  "dddd, d MMMM yyyy"
+    34  "MainWindow"
+    35  "%s"
+    60  "General"
+    61  "Paper and ink"
+    62  "Who may print"
+    63  "Name"
+    64  "Place"
+    65  "Pages"
+    66  "Second floor"
+    67  "Add a printer"
+    68  "Remove"
+    69  "Print a page"
+END
+
+STRINGTABLE
+BEGIN
+    200 "Все принтеры этого дома"
+    201 "Принтер на втором этаже остался без бумаги, поэтому страницы ждут, пока её кто-нибудь принесёт."
+    202 "Печатать на обеих сторонах"
+    203 "Только первая страница"
+    204 "Осталось страниц: %d"
+    205 "Печать"
+    206 "Отмена"
+    207 "&Применить"
+    210 "Όλοι οι εκτυπωτές του σπιτιού"
+    211 "Ο εκτυπωτής στον δεύτερο όροφο δεν έχει χαρτί, γι' αυτό οι σελίδες περιμένουν."
+    212 "Εκτύπωση και στις δύο πλευρές"
+    213 "Μόνο η πρώτη σελίδα"
+    214 "Απομένουν %d σελίδες"
+    215 "Εκτύπωση"
+    216 "Άκυρο"
+    217 "&Εφαρμογή"
+    220 "この家のすべてのプリンター"
+    221 "2階のプリンターには用紙がないため、誰かが補充するまでページは印刷されません。"
+    222 "両面に印刷する"
+    223 "最初のページのみ"
+    224 "残り%dページ"
+    225 "印刷(&P)"
+    226 "キャンセル"
+    227 "適用(&A)"
+    230 "كل الطابعات في هذا المنزل"
+    231 "نفد الورق من الطابعة في الطابق الثاني، لذلك تنتظر الصفحات حتى يحضر أحدهم المزيد."
+    232 "الطباعة على الوجهين"
+    233 "الصفحة الأولى فقط"
+    234 "بقيت %d صفحة"
+    235 "طباعة"
+    236 "إلغاء"
+    237 "تطبيق"
+    240 "इस घर के सभी प्रिंटर"
+    241 "दूसरी मंज़िल के प्रिंटर में काग़ज़ नहीं है, इसलिए पन्ने इंतज़ार कर रहे हैं।"
+    242 "दोनों तरफ़ छापें"
+    243 "केवल पहला पन्ना"
+    244 "%d पन्ने बाकी हैं"
+    245 "छापें"
+    246 "रद्द करें"
+    247 "लागू करें"
+    250 "เครื่องพิมพ์ทั้งหมดในบ้านนี้"
+    251 "เครื่องพิมพ์ชั้นสองไม่มีกระดาษ หน้าของคุณจึงต้องรอจนกว่าจะมีคนเติม"
+    252 "พิมพ์ทั้งสองด้าน"
+    253 "เฉพาะหน้าแรก"
+    254 "เหลืออีก %d หน้า"
+    255 "พิมพ์"
+    256 "ยกเลิก"
+    257 "นำไปใช้"
+END
+#endif
