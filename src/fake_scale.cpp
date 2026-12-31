@@ -3,6 +3,7 @@
 #include "hook.h"
 
 #include <commctrl.h>
+#include <psapi.h>
 #include <uxtheme.h>
 #ifdef _MSC_VER
 #include <intrin.h>
@@ -75,6 +76,19 @@ UINT WINAPI fakeGetDpiForWindow(HWND window)
     return real && follows ? g_dpi : real;
 }
 
+// The common controls ask for sizes at the scale of their window, and learn that scale inside Windows.
+bool fromControls(void* caller);
+
+// A property sheet measures the font of its pages to know how large they are. That happens after its own window is there and
+// before the one of the first page. The newer controls take the scale of that window for it, which no function here gives them.
+struct Sheet {
+    bool on = false;        // between the call of the program and the first page
+    bool window = false;    // the sheet itself is being made
+    bool told = false;      // the older controls have asked for the scale and got the other one
+    bool system = false;    // the next font comes from the settings, and has the right size
+};
+thread_local Sheet t_sheet;
+
 constexpr int effectiveDpi = 0;     // MDT_EFFECTIVE_DPI. The others tell how fine the pixels are, whatever the scale is.
 
 HRESULT WINAPI fakeGetDpiForMonitor(HMONITOR monitor, int type, UINT* x, UINT* y)
@@ -87,6 +101,8 @@ HRESULT WINAPI fakeGetDpiForMonitor(HMONITOR monitor, int type, UINT* x, UINT* y
 
 int WINAPI fakeGetDeviceCaps(HDC dc, int index)
 {
+    if (index == LOGPIXELSY && t_sheet.on && fromControls(_ReturnAddress()))
+        t_sheet.told = true;
     if ((index == LOGPIXELSX || index == LOGPIXELSY) && aware() && realGetDeviceCaps(dc, TECHNOLOGY) == DT_RASDISPLAY)
         return static_cast<int>(g_dpi);
     return realGetDeviceCaps(dc, index);
@@ -234,7 +250,6 @@ BOOL WINAPI fakeSystemParametersInfoA(UINT action, UINT param, PVOID value, UINT
     return result;
 }
 
-// The controls with visual styles ask for sizes at the scale of their window, and learn that scale inside Windows.
 // A program that names a scale itself has it from one of the functions above, or means exactly that one.
 bool fromControls(void* caller)
 {
@@ -262,8 +277,9 @@ int WINAPI fakeGetSystemMetricsForDpi(int index, UINT dpi)
 
 BOOL WINAPI fakeSystemParametersInfoForDpi(UINT action, UINT param, PVOID value, UINT flags, UINT dpi)
 {
-    void* const caller = _ReturnAddress();
-    return realSystemParametersInfoForDpi(action, param, value, flags, dpi == g_realDpi && aware() && fromControls(caller) ? g_dpi : dpi);
+    const bool ours = fromControls(_ReturnAddress());
+    t_sheet.system = t_sheet.on && ours;
+    return realSystemParametersInfoForDpi(action, param, value, flags, dpi == g_realDpi && aware() && ours ? g_dpi : dpi);
 }
 
 // This is where the box of a check box and the arrow of a list get their size.
@@ -308,6 +324,8 @@ class ScaledDialog {
 public:
     explicit ScaledDialog(const DLGTEMPLATE* t) : before_(t_dialogFont)
     {
+        if (std::exchange(t_sheet.window, true))
+            t_sheet.on = false;
         const int points = t && aware() ? pointSize(t) : 0;
         t_dialogFont = {-MulDiv(points, static_cast<int>(g_realDpi), 72), -MulDiv(points, static_cast<int>(g_dpi), 72)};
     }
@@ -351,6 +369,11 @@ HFONT WINAPI fakeCreateFontIndirectW(const LOGFONTW* font)
     if (!font)
         return realCreateFontIndirectW(font);
     LOGFONTW copy = *font;
+    if (t_sheet.on && t_sheet.window && copy.lfHeight < 0 && fromControls(_ReturnAddress())) {
+        if (!std::exchange(t_sheet.system, false) && !t_sheet.told)
+            copy.lfHeight = -MulDiv(MulDiv(-copy.lfHeight, 72, static_cast<int>(g_realDpi)), static_cast<int>(g_dpi), 72);
+        return realCreateFontIndirectW(&copy);
+    }
     scaleDialogFont(copy);
     return realCreateFontIndirectW(&copy);
 }
@@ -578,6 +601,64 @@ INT_PTR WINAPI fakeDialogBoxParamA(HINSTANCE m, LPCSTR name, HWND owner, DLGPROC
     return realDialogBoxParamA(m, name, owner, p, l);
 }
 
+using SheetCall = INT_PTR WINAPI(const void*);
+SheetCall* realPropertySheet[4];
+
+template <int i> INT_PTR WINAPI fakePropertySheet(const void* header)
+{
+    const Sheet before = std::exchange(t_sheet, {aware()});
+    const INT_PTR result = realPropertySheet[i](header);
+    t_sheet = before;
+    return result;
+}
+
+// There are two versions of the common controls, and a program can have both. PropertySheet is the same as PropertySheetA.
+void hookSheets(HMODULE controls)
+{
+    static constexpr SheetCall* fakes[] = {fakePropertySheet<0>, fakePropertySheet<1>, fakePropertySheet<2>, fakePropertySheet<3>};
+    static std::atomic<std::size_t> next;
+    for (const char* name : {"PropertySheetW", "PropertySheetA"})
+        if (void* const call = reinterpret_cast<void*>(GetProcAddress(controls, name)))
+            if (const std::size_t i = next++; i < std::size(fakes))
+                hookAt(call, fakes[i], realPropertySheet[i]);
+}
+
+// What Windows tells about a library that was just loaded, declared by hand because no header has it
+struct LoadedLibrary {
+    ULONG flags;
+    const struct Name {
+        USHORT length, room;    // in bytes
+        const wchar_t* text;
+    } *path, *name;
+    void* base;
+};
+
+// Programs with MFC load the controls when they need them for the first time.
+void CALLBACK libraryLoaded(ULONG reason, const LoadedLibrary* library, void*)
+{
+    constexpr wchar_t name[] = L"comctl32.dll";
+    constexpr int length = static_cast<int>(std::size(name)) - 1;
+    const DWORD error = GetLastError();
+    if (reason == 1 && library->name && CompareStringOrdinal(library->name->text, library->name->length / 2, name, length, TRUE) == CSTR_EQUAL)
+        hookSheets(static_cast<HMODULE>(library->base));
+    SetLastError(error);
+}
+
+void watchForSheets()
+{
+    using Register = LONG WINAPI(ULONG, void(CALLBACK*)(ULONG, const LoadedLibrary*, void*), void*, void**);
+    static void* cookie = nullptr;
+    if (auto* const tellMe = reinterpret_cast<Register*>(exported(L"ntdll", "LdrRegisterDllNotification")))
+        tellMe(0, libraryLoaded, nullptr, &cookie);
+    HMODULE modules[1024];
+    DWORD bytes = 0;
+    if (!K32EnumProcessModules(GetCurrentProcess(), modules, sizeof modules, &bytes))
+        return;
+    for (DWORD i = 0; i < std::min<DWORD>(bytes / sizeof(HMODULE), static_cast<DWORD>(std::size(modules))); ++i)
+        if (fromControls(modules[i]))
+            hookSheets(modules[i]);
+}
+
 } // namespace
 
 void fakeScale(unsigned dpi)
@@ -628,4 +709,5 @@ void fakeScale(unsigned dpi)
     hook(L"user32", "CreateDialogParamA", &fakeCreateDialogParamA, realCreateDialogParamA);
     hook(L"user32", "DialogBoxParamW", &fakeDialogBoxParamW, realDialogBoxParamW);
     hook(L"user32", "DialogBoxParamA", &fakeDialogBoxParamA, realDialogBoxParamA);
+    watchForSheets();
 }
