@@ -1295,6 +1295,22 @@ What I suspected and could not show:
 
 The random calls are a test now, 20 times 150 of them. What Windows survives has to work with the probe.
 
+## Third round of the last review
+
+On 31 December 2026: all of the source again, the action, both workflows and the commands in the README, with a closer look at what
+version 0.9.9 had changed. It had findings, so it does not count. They are in the CHANGELOG for version 0.9.10. How each one was shown:
+
+- Commands for the runner: the code of the runner looks for `##[` anywhere in a line, and leaves out spaces before `::`. The core test
+  puts both into every text that a program can choose. 20,000 made-up pairs of snapshots showed the same.
+- The last error: `probe_tests.cpp` writes down the last error and the current position after 9 kinds of calls, with three fonts, into a
+  window and a bitmap, once without the probe. In Wine one of 96 lines was different before the correction.
+- `DrawStateW` with -1: the test for wrong lengths has it now, and one more kind of number for the other calls. In Wine the old probe broke it.
+- The number that got too large: the made-up snapshots again, with a compiler that watches for it.
+- Long titles: a core test, which failed before.
+
+What I suspected and could not show: with two copies of GDI+ in one program, the probe replaced a function in one and could ask the other
+about the font. In Wine both names lead to the same copy. It takes the same one for both now.
+
 ## The package on another machine
 
 Since version 0.9.9 the workflow `ci` has a job that does not build rsScaled. It fetches the package from the other job, looks at its
@@ -1310,12 +1326,12 @@ program and 1 for the other, with the label at both scales.
 
 ## What is missing for version 3.0.0
 
-Two rounds of the review in a row without a finding. The first two had findings, so the count is 0. Main has to be green after
+Two rounds of the review in a row without a finding. The first three had findings, so the count is 0. Main has to be green after
 that, with no open pull request and no draft of a release.
 
 ## Next
 
-1. The third round of the review, and a fourth one when it has no finding.
+1. The fourth round of the review, and a fifth one when it has no finding.
 2. Decision 34 gave no report in four samples. The one problem of its kind in them needed decision 42. Another list is not
    worth the runs for this. The list of the ninth sample has 72 repositories that were not asked for.
 3. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does

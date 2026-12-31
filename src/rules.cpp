@@ -565,6 +565,8 @@ std::string firstLetters(const std::string& text, std::size_t bytes)
     return text.substr(0, bytes);
 }
 
+std::string shortened(const std::string& text, std::size_t bytes) { return text.size() > bytes ? firstLetters(text, bytes) + "..." : text; }
+
 const char* ruleName(Rule rule)
 {
     switch (rule) {
@@ -630,7 +632,7 @@ Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled)
         const auto same = old.find(f.key);
         // More than twice the share of the text, and more than rounding and a scale of 200% can explain
         const Finding* less = same != old.end() && f.rule == Rule::cutText && f.lost > 2 * same->second->lost + 2
-                && f.lost * same->second->size > 2 * same->second->lost * f.size ? same->second : nullptr;
+                && 1LL * f.lost * same->second->size > 2LL * same->second->lost * f.size ? same->second : nullptr;
         if (less)
             f.message += format(", at 100%% only %d of %d px", less->lost, less->size);
         if (same == old.end() || less)

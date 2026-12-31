@@ -136,7 +136,7 @@ Picture bothWays(const Look& r)
 // Names the smallest control that has all of the difference in it.
 std::string describe(const Look& r, const Snapshot& s)
 {
-    const std::string window = " in the window \"" + r.first->title + '"';
+    const std::string window = " in the window \"" + shortened(r.first->title) + '"';
     const Rect where = r.where.moved(r.first->frame.left, r.first->frame.top);
     const Window* control = nullptr;
     for (const Window& w : s.windows) {
@@ -146,7 +146,7 @@ std::string describe(const Look& r, const Snapshot& s)
             control = &w;
     }
     if (control)
-        return "the control " + (control->text.empty() ? control->className : '"' + control->text + '"') + window;
+        return "the control " + (control->text.empty() ? shortened(control->className) : '"' + shortened(control->text) + '"') + window;
     return "a part of " + std::to_string(where.width()) + 'x' + std::to_string(where.height()) + " pixels" + window;
 }
 

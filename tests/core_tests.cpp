@@ -858,7 +858,7 @@ Report fullReport()
     r.mode = "real";
     r.screen = {0, 0, 1920, 1080};
     r.remarks = {"one remark", "another"};
-    r.disturbed = {std::string(201, 'e')};
+    r.disturbed = {std::string(401, 'e')};
     r.scales = {{150, "", {start, next}}, {175, "it ended", {}}};
     return r;
 }
@@ -869,7 +869,7 @@ void wholeReports()
     Report r = fullReport();
     CHECK(textReport(r) == "rsScaled 1.2, a.exe\n"
         "real scale, screen 1920x1080\n"
-        "warning: " + times(200, 'e') + "...\n"
+        "warning: " + times(400, 'e') + "...\n"
         "note: one remark\n"
         "note: another\n"
         "\n150%\n"
@@ -1014,6 +1014,7 @@ void worseLimits()
     CHECK(judge(2, 10, 9, 100).before.size() == 1);
     CHECK(judge(3, 68, 60, 68, Rule::tooBig).before.size() == 1);
     CHECK(judge(3, 68, 60, 68, Rule::coveredText).before.empty() && judge(3, 68, 60, 68, Rule::coveredText).problems.empty());
+    CHECK(judge(10000, 50000, 50000, 60000).problems.size() == 1);      // the products do not fit an int
     CHECK(judge(3, 68, 9, 68).problems[0].message == ", at 100% only 3 of 68 px");
     for (const Rule rule : {Rule::cutText, Rule::coveredText, Rule::overlap, Rule::outside, Rule::tooBig, Rule::shortened, Rule::offScreen}) {
         Finding f;
@@ -1584,6 +1585,30 @@ void foreignTexts()
     r.error = r.scales[0].error = "a crash in \n::stop-commands::x\x1B[2J";
     r.remarks = {"\n::stop-commands::x"};
     CHECK(textReport(r).find("\n::") == std::string::npos && textReport(r).find('\x1B') == std::string::npos);
+    // It leaves out the space before such a line, and takes "##[...]" for a command anywhere in a line. Azure does so with "##vso[...]".
+    for (const char* first : {"", " ", "\t", "\xC2\xA0", "\xE2\x80\x83"}) {
+        r.scales[0].states[0].verdict.problems[0].control = first + std::string("::stop-commands::x");
+        CHECK(textReport(r).find(": :stop-commands::x") != std::string::npos);
+    }
+    r.scales[0].states[0].verdict.problems[0].control = "ATL::Window";
+    CHECK(textReport(r).find("\n        ATL::Window") != std::string::npos);
+    r.program = r.error = r.scales[0].error = r.scales[0].states[0].name = "##[add-mask]a";
+    r.remarks = r.disturbed = {"###vso[task.complete]"};
+    Finding& f = r.scales[0].states[0].verdict.problems[0];
+    f.text = f.message = f.control = f.window = "##[stop-commands]x";
+    Coverage& c = r.scales[0].states[0].coverage;
+    c.unscaled = c.unseen = c.hidden = c.notChecked = {"##[error]x"};
+    CHECK(textReport(r).find("##") == std::string::npos && textReport(r).find("covered-text \"# #[stop-commands]x\"") != std::string::npos);
+    CHECK(jsonReport(r).find("\"text\": \"##[stop-commands]x\"") != std::string::npos);
+    // U+009B is ESC and "[" in one.
+    f.text = "\xC2\x9B" "31mred \xC2\xA9";
+    CHECK(textReport(r).find("covered-text \" 31mred \xC2\xA9\"") != std::string::npos);
+
+    // A long title does not push the end of a warning out of the line.
+    const TopWindow titled{"Main", std::string(700, 'x')};
+    Report warned;
+    warned.disturbed = apart({{titled}}, {{}});
+    CHECK(textReport(warned).find("xxx...\" is there only while rsScaled looks at the program\n") != std::string::npos);
 
     // The name of a class can have 256 letters of three bytes each. No message ends in the middle of one.
     std::string name;

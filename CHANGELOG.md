@@ -1,5 +1,19 @@
 # Changes
 
+## 0.9.10, 31 December 2026
+
+Corrections from the third review of the whole code:
+
+- On a runner the program under test could still give commands with its own texts. A runner takes `##[...]` for a command anywhere in
+  a line, and `::` also when there are spaces before it. The text report writes `# #[` and `: :` there now. The JSON file has the
+  text as it is.
+- When a program drew something between a call that failed and the question why it failed, the answer could be lost, because the
+  probe had asked Windows something in between. Now a program finds the same last error with and without rsScaled.
+- A program that calls `DrawStateW` with a length of -1 for a text without an end could crash. Windows refuses that length.
+- A warning about a window or a control with a very long text was cut off before it said what the difference is.
+- For texts that are tens of thousands of pixels wide, the comparison with 100% could come out wrong, because a number got too large.
+- When a program has two copies of GDI+, rsScaled asks the one that draws. Not seen in any program.
+
 ## 0.9.9, 31 December 2026
 
 Corrections from the second review of the whole code:

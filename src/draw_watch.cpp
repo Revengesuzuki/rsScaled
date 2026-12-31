@@ -68,6 +68,18 @@ struct Inside {
     ~Inside() { --t_inside; }
 };
 
+// A program may draw between a call that fails and the question why. The questions of the probe must not take the answer away.
+class KeepError {
+public:
+    KeepError() : error_(GetLastError()) {}
+    ~KeepError() { SetLastError(error_); }
+    KeepError(const KeepError&) = delete;
+    KeepError& operator=(const KeepError&) = delete;
+
+private:
+    DWORD error_;
+};
+
 // The DC of a window for Arabic or Hebrew counts from the right. Letters are not turned around.
 bool mirrored(HDC dc)
 {
@@ -483,6 +495,7 @@ void settle(HDC dc, DrawnText&& d)
 // A part of a bitmap is copied to a window and takes the place of everything that was there.
 void copied(HDC to, int x, int y, int width, int height, HDC from, int fromX, int fromY)
 {
+    const KeepError error;
     const HWND window = WindowFromDC(to);
     if (!window || GetObjectType(from) != OBJ_MEMDC)
         return;
@@ -562,6 +575,7 @@ void forgetBelow(const Painting& p)
 
 void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const DRAWTEXTPARAMS* params)
 {
+    const KeepError error;
     if (t_inside || !room || (flags & DT_CALCRECT) || text.empty() || text.size() > longestText)
         return;
     const HWND window = windowOf(dc);
@@ -620,6 +634,7 @@ void note(HDC dc, const std::wstring& text, const RECT* room, UINT flags, const 
 // The caption is the text as the program gave it, when that has marks for a shortcut letter.
 void noteLine(HDC dc, int x, int y, UINT options, const RECT* clip, const std::wstring& text, const INT* advance, const std::wstring& caption = {})
 {
+    const KeepError error;
     if (t_inside || (options & (ETO_GLYPH_INDEX | ETO_PDY)) || text.size() > longestText
         || std::all_of(text.begin(), text.end(), [](wchar_t c) { return c == L' '; }))
         return;
@@ -759,6 +774,7 @@ std::vector<RECT> outlinesOf(void* graphics, const std::wstring& text, const voi
 
 void notePlus(void* graphics, const wchar_t* s, int n, const void* font, const RectF* layout, const void* format)
 {
+    const KeepError error;
     constexpr int rightToLeft = 0x1, vertical = 0x2, noWrap = 0x1000, lineLimit = 0x2000, noClip = 0x4000;
     // GDI+ does not tell which window it draws to, so this only works while a window is being painted.
     if (t_inside || !s || !layout || t_painting.empty() || n < -1 || n > static_cast<int>(longestText))
@@ -861,6 +877,7 @@ std::wstring wide(const char* s, int n)
 {
     if (!s || n == 0 || wrongLength(n))
         return {};
+    const KeepError error;
     const int size = MultiByteToWideChar(CP_ACP, 0, s, n, nullptr, 0);
     std::wstring w(std::max(size, 0), L'\0');
     MultiByteToWideChar(CP_ACP, 0, s, n, w.data(), size);
@@ -873,16 +890,21 @@ std::wstring wide(const wchar_t* s, int n) { return !s || wrongLength(n) ? std::
 
 HDC WINAPI watchBeginPaint(HWND window, PAINTSTRUCT* p)
 {
-    Painting now{window, CreateRectRgn(0, 0, 0, 0), 0};
-    const int kind = GetUpdateRgn(window, now.region, FALSE);
-    if (kind != SIMPLEREGION && kind != COMPLEXREGION)
-        DeleteObject(std::exchange(now.region, nullptr));
-    AcquireSRWLockShared(&g_lock);
-    now.since = g_order;
-    ReleaseSRWLockShared(&g_lock);
+    Painting now{window, nullptr, 0};
+    {
+        const KeepError error;
+        now.region = CreateRectRgn(0, 0, 0, 0);
+        const int kind = GetUpdateRgn(window, now.region, FALSE);
+        if (kind != SIMPLEREGION && kind != COMPLEXREGION)
+            DeleteObject(std::exchange(now.region, nullptr));
+        AcquireSRWLockShared(&g_lock);
+        now.since = g_order;
+        ReleaseSRWLockShared(&g_lock);
+    }
     t_painting.push_back(now);
     const HDC dc = realBeginPaint(window, p);
     if (!dc) {      // no such window, so there is nothing to end later
+        const KeepError error;
         t_painting.pop_back();
         if (now.region)
             DeleteObject(now.region);
@@ -893,6 +915,7 @@ HDC WINAPI watchBeginPaint(HWND window, PAINTSTRUCT* p)
 BOOL WINAPI watchEndPaint(HWND window, const PAINTSTRUCT* p)
 {
     if (!t_painting.empty()) {
+        const KeepError error;
         const Painting done = t_painting.back();
         t_painting.pop_back();
         if (done.region) {
@@ -996,12 +1019,15 @@ BOOL WINAPI watchDrawStateW(HDC dc, HBRUSH brush, DRAWSTATEPROC draw, LPARAM dat
 {
     const UINT type = flags & 0xF;
     if (type == DST_TEXT || type == DST_PREFIXTEXT) {
-        const std::wstring text = wide(reinterpret_cast<const wchar_t*>(data), size ? static_cast<int>(size) : -1);
+        // Here 0 says that the text ends with a zero, and -1 is a wrong length like any other below 0.
+        const int length = static_cast<int>(size);
+        const std::wstring text = length < 0 ? std::wstring() : wide(reinterpret_cast<const wchar_t*>(data), length ? length : -1);
         noteLine(dc, x, y, 0, nullptr, withoutMarks(text, type == DST_TEXT ? DT_NOPREFIX : 0), nullptr, text);
         const Inside inside;
         return realDrawStateW(dc, brush, draw, data, size, x, y, cx, cy, flags);
     }
     const DrawingState before = t_state;
+    const DWORD error = GetLastError();
     if (const HWND window = WindowFromDC(dc)) {
         const RECT at = pixelsOf(dc, {x, y, x + cx, y + cy});
         POINT origin{};
@@ -1009,6 +1035,7 @@ BOOL WINAPI watchDrawStateW(HDC dc, HBRUSH brush, DRAWSTATEPROC draw, LPARAM dat
         const POINT client = cornerOf(window);
         t_state = {window, {origin.x + at.left - client.x, origin.y + at.top - client.y}};
     }
+    SetLastError(error);
     const BOOL done = realDrawStateW(dc, brush, draw, data, size, x, y, cx, cy, flags);
     t_state = before;
     return done;
@@ -1069,8 +1096,11 @@ void watchDrawing()
 
 void watchGdiPlus()
 {
-    const HMODULE m = GetModuleHandleW(L"gdiplus.dll");
-    if (m && !realGdipDrawString && g_plus.load(m))
+    if (realGdipDrawString || !GetModuleHandleW(L"gdiplus.dll"))
+        return;
+    // The copy whose function is replaced. A program can have two, and the handles of one mean nothing to the other.
+    const HMODULE m = LoadLibraryExW(L"gdiplus.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (m && g_plus.load(m))
         hook(L"gdiplus.dll", "GdipDrawString", &watchGdipDrawString, realGdipDrawString);
 }
 
