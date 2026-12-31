@@ -1563,9 +1563,10 @@ The candidates as they were written down first:
 
 ## Next
 
-0. Release 1.0.0. The code is in `main`, the release is a draft, and the owner publishes it. Until then the README names `@v0.9.13` and
-   says that `change` comes with 1.0.0, in four places: the introduction, the row `kept-size`, the example for a workflow and the text
-   below it. On the day of the release these go back, and `rsScaled-example` moves to `@v1.0.0`.
+0. Changed by the owner on 1 January 2027: 1.0.0, 2.0.0 and 3.0.0 come out one after the other as soon as each has its large new thing, the tests are green, the package ran on a clean
+   machine and `harmless` passed. Only harm to files or computers, a hole in security or a wrong result of the main thing holds one back. There is no 1.0.1, its corrections are in 2.0.0.
+   1.0.0 is a draft with its notes and its package, and the owner publishes it. After each release `rsScaled-example` moves to its tag.
+   Everything below is for 3.1 and later.
 1. For 3.0.0: WPF programs of others. For 2.0.0: `--longer` on programs of others on Windows
    itself. In Wine it is done, see Versions.
 2. Run `--change` on programs of others, in a way that names none of them in a public log. Wine cannot do it.

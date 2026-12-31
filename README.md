@@ -6,8 +6,8 @@ On the left is a window as its author sees it, on a screen set to 100%. On the r
 set to 150% gets.
 
 rsScaled is a command line tool and a GitHub Action. It starts a Windows program at 100% and again at the scales you
-name, and lists what no longer fits, with a picture of the same control at both scales. From version 1.0.0 it can also change the scale while
-the program runs, in a workflow. For the window above, which is
+name, and lists what no longer fits, with a picture of the same control at both scales. In a workflow it can also change the scale while
+the program runs. For the window above, which is
 one of the sample programs in this repository, it says:
 
 ```
@@ -30,7 +30,7 @@ covered-text "Printing region": 30x17 of it is under Edit
 | `overlap` | Two buttons, fields or lists lie on each other by more than 2 px (at 100%) |
 | `outside-container` | A button, field or list sticks out of its container by more than 3 px (at 100%) |
 | `window-too-big` | The window is larger than the screen without the taskbar |
-| `kept-size` | From 1.0.0, only with `change`, see below: texts still have the size of before the scale changed |
+| `kept-size` | Only with `change`, see below: texts still have the size of before the scale changed |
 
 Text that the program shortens with "..." itself is a note, not a problem. So is a window that would fit but opened
 partly outside the screen.
@@ -129,7 +129,7 @@ do not come from their own resources.
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/action-light.webp"><img align="right" width="110" src="docs/images/art/action-dark.webp" alt=""></picture>
 
 ```yaml
-- uses: Revengesuzuki/rsScaled@v0.9.13
+- uses: Revengesuzuki/rsScaled@v3.0.0
   with:
     program: build/Release/settings.exe
     scales: 125,150
@@ -141,8 +141,7 @@ do not come from their own resources.
 The job has to run on `windows-latest`. The action builds rsScaled, sets the screen to 1920x1080, changes the real
 display scale, and puts everything back at the end, also when it is stopped with Ctrl+C. At that size the runner offers 100% to 175%. I have not tried more.
 
-Version 1.0.0 is not released yet and will bring `change: true`. The version above does not have it.
-It looks at something that no start can show: what happens when the scale changes while the program runs. That is what a
+`change: true` looks at something that no start can show: what happens when the scale changes while the program runs. That is what a
 program goes through when its window moves from a laptop to a monitor, or the laptop is docked. rsScaled starts it at 100%, changes the
 scale of the display, looks, presses the names, changes the scale back and looks once more. What a start at the same scale shows too
 is left out, so the report has only what the program forgot:
