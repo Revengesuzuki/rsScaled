@@ -119,9 +119,10 @@ keep them elsewhere. The report lists them, and when no text of a window got lon
 Windows makes room for them. Names of files, addresses, lists with `|` and forms of a date are left alone as well. If the program uses
 another string for something else than showing it, it may behave differently with longer texts.
 
-How often this is wrong I know only from samples that I wrote myself. They have room for longer texts in 22 ways, among them texts
-measured by the program, a library for each language, and seven languages other than English, and there was no false alarm in 290 texts. I have not tried it
-on programs of others.
+How often is this wrong? My own samples have room for longer texts in 22 ways, among them texts measured by the program, a library for each language,
+and seven languages other than English, and there was no false alarm in 290 texts. I also tried it on nine programs of others, in Wine and not on Windows. It
+reported 21 of 166 texts, and the pictures show that all 21 are cut off. Eleven more programs gave 2, because their texts
+do not come from their own resources.
 
 ## In a workflow
 
@@ -186,8 +187,8 @@ rsScaled sits inside the program while the program draws, and asks Windows how m
 for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs built on them. It does not work for:
 
 - Text drawn with DirectWrite: WinUI, Avalonia, Qt, browsers. Only the size of their windows is checked, and only at the
-  real scale. The report says that text that is cut off was not checked, and the result is 2 unless the size is a problem. WPF is
-  different, see below.
+  real scale. The report says that text that is cut off was not checked, and the result is 2 unless the size is a problem. The same
+  goes for a browser or another thing of this kind that is only a part of a window. WPF is different, see below.
 - Programs that are not DPI aware. Windows enlarges them like a picture, so nothing inside moves. Again only the
   window size is checked.
 - Programs that ask for administrator rights.
@@ -231,8 +232,10 @@ result stays 2. It does not see:
 - Text that a program draws without a control for it, as in a chart.
 - What comes after the first 5,000 elements of a window. The report says so then, and the result is 2.
 
-With `--change` only programs that follow the scale of each display are checked, as elsewhere. Most WPF programs take it only when they start. How often
-this is wrong I know only from my own samples: 18 ways to lay out a window, some of them with a newer .NET and with `--change` too, and no false alarm. I have
+With `--change` only programs that follow the scale of each display are checked, as elsewhere. Most WPF programs take it only when they start. WPF that is
+a part of a window of Windows Forms or Win32 is looked at too.
+
+How often this is wrong I know only from my own samples: 18 ways to lay out a window, some of them with a newer .NET and with `--change` too, and no false alarm. I have
 not tried it on programs of others.
 
 ### Not reported

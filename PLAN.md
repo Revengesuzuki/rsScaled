@@ -1480,10 +1480,15 @@ Thai. For 64 and for 32 bits, with 40%: 290 texts, no false alarm (run 103). It 
 - A text that a program puts together from two was listed as not longer.
 
 MFC, 64 and 32 bits, static: `samples/mfc.cpp` has a dialog and a property sheet, with texts from `CString::LoadString`, `CString::Format` and
-`AfxFormatString1`. All got longer, the one with room had nothing, and the one without room was found. MFC as a library of its own is not tried.
+`AfxFormatString1`. All got longer, the one with room had nothing, and the one without room was found. MFC as a library of its own gives the same (run 117 of `ci`).
 Run 106 of `ci` was green in all jobs, `harmless` too. Another look at the code of `--longer` from start to end found nothing.
 
-These are small programs that I wrote myself. Not tried: programs of others. Two things that the count found were older than `--longer`
+**Programs of others.** On 31 December 2026, in Wine 9 on a machine that nobody else sees, so no log names them. Nine programs for 64 bits that take their
+texts from their resources, six of them small ones that come with Wine: 166 texts, 21 reported. I looked at the picture of each, and all 21 are cut off. Eleven more
+gave 2 with the reason, that no text got longer. Not tried: programs of others on Windows itself, those for 32 bits, and what they show only after a click, because
+`--press` does not work in Wine.
+
+The samples are small programs that I wrote myself. Two things that the count found were older than `--longer`
 and are corrected in 1.0.1, see the sixth round.
 
 **3.0.0: programs that draw their texts themselves, first WPF.** Chosen on 31 December 2026 after a trial, which is in the branch `self-drawn` as
@@ -1528,13 +1533,24 @@ Corrected on the way, all before a release:
 A window with 8,000 texts takes 77 seconds for four starts and the looks without rsScaled. For Qt and the others that draw themselves the report says now that text that is cut off was not checked,
 and the result stays 2.
 
+Corrected after another review on the same day, whose first finding was that WPF inside a window of Windows Forms or Win32 was left out without a word, with 0 as the result:
+
+- Such a part is looked at now, and where that cannot be done, at a fake scale or for a browser, the report says so and the result is 2. `samples/hosted.cs` has WPF
+  in Windows Forms with its own control and as a plain window, and Windows Forms in WPF. The planted one keeps its width at every scale and is found.
+- The places that UI Automation gives are rounded sums, and the rules took them for outlines of letters. `tests/rounding.cpp` makes windows by chance, makes everything larger by the same
+  factor and rounds. Before the corrections 12,000 looks gave 3,377 false alarms, after them 44. These windows have far more controls that lie on each other
+  or stick out than real ones. The test runs with the others and fails above 120.
+- A control that says it scrolls but is no scroll viewer, and a page that touches its tab.
+
+Run 117 of `ci`, before the last of these corrections: 204 looks, 23,022 texts, no false alarm, also with the newest .NET that follows a change of the scale.
+
 In lists, trees and tables nothing is checked, because they scroll. A text that is too wide for its own place in a grid is only seen when it reaches the next one. A text
 that a program draws without an element is not seen at all. A program that takes the scale only when it starts, as most with WPF do, gives 2 with `--change`.
 
 Review of `src/elements.cpp`, `src/inside.cpp` and what the rules make of them: the round on 31 December 2026 found the points above. One round over the corrected code
-found nothing. The rule asks for two in a row, so one more is needed, and it should be done with fresh eyes.
+found nothing, and the next one found the points above. So the count starts again: two in a row without a finding are needed.
 
-These are samples of my own. Not tried: programs of others, a program for .NET that follows the scale of each display with `--change`, and WPF inside a Win32 window.
+These are samples of my own. Not tried: programs of others. That needs Windows, and the logs of the machines that cost nothing are public.
 
 The candidates as they were written down first:
 
@@ -1548,9 +1564,9 @@ The candidates as they were written down first:
 0. Release 1.0.0. The code is in `main`, the release is a draft, and the owner publishes it. Until then the README names `@v0.9.13` and
    says that `change` comes with 1.0.0, in four places: the introduction, the row `kept-size`, the example for a workflow and the text
    below it. On the day of the release these go back, and `rsScaled-example` moves to `@v1.0.0`.
-1. Before 1.0.1: `tests/harmless.ps1` of `self-drawn`, which looks at the time, goes to `sixth-review` and `longer-texts` too, without the lines for what they do not have.
-   For 3.0.0: another review of the code for WPF, and WPF programs of others. For 2.0.0: `--longer` on programs of others. Both in the same way as the next one.
-2. Run `--change` on programs of others, in a way that names none of them in a public log.
+1. For 3.0.0: two reviews of the code for WPF in a row without a finding, and WPF programs of others. For 2.0.0: `--longer` on programs of others on Windows
+   itself. In Wine it is done, see Versions.
+2. Run `--change` on programs of others, in a way that names none of them in a public log. Wine cannot do it.
 3. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does
    not have. Nothing in the program can change that, see below. A table with the real sizes would have to be kept for every
    version of Windows.
