@@ -17,6 +17,7 @@ struct Options {
     std::string pictures;               // folder for the pictures
     std::string keep;                   // folder for the raw snapshots
     bool strict = false;
+    bool change = false;                // also change the scale while the program runs
     bool help = false, version = false;
     std::string program;
     std::vector<std::string> arguments; // everything after the program
