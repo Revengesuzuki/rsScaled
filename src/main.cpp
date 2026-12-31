@@ -142,7 +142,7 @@ std::string describe(const Look& r, const Snapshot& s)
     for (const Window& w : s.windows) {
         const Rect common = intersect(where, w.frame);
         if (w.parent && s.shown(w) && s.topOf(w).handle == r.first->handle && common.width() == where.width() && common.height() == where.height()
-            && (!control || w.frame.width() * w.frame.height() <= control->frame.width() * control->frame.height()))
+            && (!control || 1LL * w.frame.width() * w.frame.height() <= 1LL * control->frame.width() * control->frame.height()))
             control = &w;
     }
     if (control)
