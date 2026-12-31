@@ -90,12 +90,15 @@ jobs:
           ./build/bin/stop.exe build/bin/rsscaled.exe build/bin/sample-clean.exe
           $code = $LASTEXITCODE
           ./build/bin/stop.exe build/bin/rsscaled.exe --mode real build/bin/sample-clean.exe
+          $code += $LASTEXITCODE
+          ./build/bin/stop.exe build/bin/rsscaled.exe --mode real --change build/bin/changing-clean.exe
           exit ($code + $LASTEXITCODE)
       - uses: actions/upload-artifact@v4
         with:
           name: tests
           path: |
             build/bin/sample-*.exe
+            build/bin/changing-clean.exe
             build/bin/rude.exe
       - name: Fake against real
         if: (success() || failure()) && steps.build.outcome == 'success'
@@ -141,8 +144,9 @@ jobs:
         continue-on-error: true
         uses: ./
         with:
-          program: build/bin/sample-planted.exe
+          program: build/bin/changing-planted.exe
           scales: 125,150
+          change: true
           report: action-planted
       # Nothing in the inputs is code, whatever it looks like.
       - name: The action with strange inputs
