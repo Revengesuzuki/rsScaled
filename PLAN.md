@@ -1302,14 +1302,20 @@ list of files, and runs it on two programs of Windows. Beside `rsscaled.exe` lie
 loaded. An ordinary program in the same folder loads it, `rsscaled.exe` does not. The source is in `tests/planted`, and it is
 in no package.
 
+## The action in another repository
+
+On 31 December 2026: [rsScaled-example](https://github.com/Revengesuzuki/rsScaled-example) builds a small settings window twice, once with a
+label that does not grow. The action ran there with version 0.9.9 at the real scale, at 125% and 150%. It gave 0 for the good
+program and 1 for the other, with the label at both scales.
+
 ## What is missing for version 3.0.0
 
-1. Two rounds of the review in a row without a finding. The first two had findings, so the count is 0.
-2. The action in a repository of its own that is public.
+Two rounds of the review in a row without a finding. The first two had findings, so the count is 0. Main has to be green after
+that, with no open pull request and no draft of a release.
 
 ## Next
 
-1. The two points above.
+1. The third round of the review, and a fourth one when it has no finding.
 2. Decision 34 gave no report in four samples. The one problem of its kind in them needed decision 42. Another list is not
    worth the runs for this. The list of the ninth sample has 72 repositories that were not asked for.
 3. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does

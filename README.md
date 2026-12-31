@@ -112,7 +112,8 @@ display scale, and puts everything back at the end. At that size the runner offe
 `press` names buttons, tabs or menu items to press one after the other, and the windows are checked again after each
 one. The step fails when something is found or could not be
 checked. The report and the pictures are kept as an artifact. More inputs are
-described in [action.yml](action.yml). So far the action has only run inside this repository.
+described in [action.yml](action.yml). It also runs in a repository of its own,
+[rsScaled-example](https://github.com/Revengesuzuki/rsScaled-example), on a program that is good and on one with a planted bug.
 
 ## Exit codes
 
