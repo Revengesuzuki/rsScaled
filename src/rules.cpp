@@ -803,3 +803,32 @@ Coverage coverage(const Snapshot& s, const std::vector<Finding>& found)
     }
     return c;
 }
+
+void addSameTexts(const Snapshot& s, Coverage& c)
+{
+    // Only what a translator would touch
+    const auto hasWord = [](const std::string& text) {
+        return std::count_if(text.begin(), text.end(), [](char x) { return static_cast<unsigned char>(x) >= 0x80 || (x >= 'a' && x <= 'z') || (x >= 'A' && x <= 'Z'); }) > 1;
+    };
+    std::map<std::uint64_t, int> longer;    // for each top-level window
+    std::map<std::uint64_t, std::set<std::string>> same;
+    for (const Drawn& d : s.drawn) {
+        const Window* w = s.find(d.handle);
+        if (!w || !s.shown(*w) || !hasWord(d.text) || isPassing(s.topOf(*w)) || s.topOf(*w).awareness == Awareness::unaware)
+            continue;
+        const std::uint64_t top = s.topOf(*w).handle;
+        longer[top] += d.longer;
+        if (!d.longer)
+            same[top].insert(d.text);
+    }
+    std::set<std::string> texts;
+    for (const auto& [top, list] : same) {
+        if (longer[top]) {
+            texts.insert(list.begin(), list.end());
+        } else {
+            const Window& w = *s.find(top);
+            c.notChecked.push_back((w.text.empty() ? w.className : w.text) + ": no text got longer, the program does not take them from its resources");
+        }
+    }
+    c.sameText.assign(texts.begin(), texts.end());
+}

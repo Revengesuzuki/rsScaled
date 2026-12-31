@@ -2,6 +2,7 @@
 #include "draw_watch.h"
 #include "fake_scale.h"
 #include "hook.h"
+#include "long_text.h"
 #include "names.h"
 #include "snapshot.h"
 #include "utf8.h"
@@ -118,6 +119,10 @@ bool writeSnapshot()
             writeRect(f, box);
         std::fprintf(f, "\n");
     }
+    for (const LongerText& t : madeLonger()) {
+        std::fprintf(f, "longer\t%s\t%s", escapeField(toUtf8(t.before)).c_str(), escapeField(toUtf8(t.after)).c_str());
+        std::fprintf(f, "\t%s\t%s\n", escapeField(toUtf8(t.tail)).c_str(), escapeField(toUtf8(t.added)).c_str());
+    }
     std::fprintf(f, "end\n");
     return std::fclose(f) == 0;
 }
@@ -170,6 +175,8 @@ BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, void*)
     watchDrawing();
     if (const int dpi = _wtoi(takeVariable(dpiVariable).c_str()))
         fakeScale(static_cast<unsigned>(dpi));
+    if (const int percent = _wtoi(takeVariable(longerVariable).c_str()))
+        longerTexts(percent);
     CloseHandle(CreateThread(nullptr, 0, worker, nullptr, 0, nullptr));
     return TRUE;
 }

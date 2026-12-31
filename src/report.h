@@ -20,6 +20,7 @@ struct ScaleResult {
     std::string error;      // why this scale could not be checked, empty when it was
     std::vector<State> states;
     bool changed = false;   // the program was running at 100% when the display went to this scale
+    int longer = 0;         // so many percent were added to the texts of the program
 };
 
 struct Report {
