@@ -1440,13 +1440,30 @@ their text first and then make the control as large as that.
 
 It is in the branch `longer-texts` and stays there until 1.0.0 is out.
 
-What the run on Windows Server 2025 showed on 31 December 2026 (`ci`, run 97, with `windows`, `action` and `following`): all three planted places are
-found and the clean sample has nothing, built for 64 bits at a real and a fake scale and for 32 bits at a fake one. Pressing by name works with
-longer names too. `following` had no false alarm in the 14 ways. The job `harmless` with longer texts: project, `.git` folder and home folder as before, no file
-and no key of rsScaled, no network connection. One line of it was wrong, because its list of programs that may start did not have the
-new sample. That is corrected, and the whole job has to run once more.
-Not tried: programs of others, MFC, language files of their own, and scripts other than Latin. How often it is wrong is
-not known. That needs a count like the one for `--change` before the release.
+What the runs on Windows Server 2025 showed on 31 December 2026:
+
+- Run 100 of `ci` with `windows` and `action`: all three planted places are found and the clean sample has nothing, built for 64 bits at a real and a fake
+  scale and for 32 bits at a fake one. Pressing by name works with longer names too. In the job `harmless` the project, the `.git` folder and the
+  home folder were as before, with no file and no key of rsScaled, no network connection, and no program that should not start. One line was wrong because of the
+  test: it ran `sample-clean32` with `--change`, a sample that does not follow a change on purpose, and expected nothing to be found. The line uses
+  `changing-clean32` now.
+- **The strings were never longer on Windows.** That run did not show it, because no test asked which texts stayed as they were. Only dialogs got longer.
+  `LoadString` finds its text there without the functions that the probe had replaced, and in Wine it uses them. The probe replaces `LoadString`
+  itself now, and `samples.ps1` fails when a text of `translated` stays as it is.
+
+How often it is wrong: `tests/growing.ps1` runs `samples/growing.cpp`, whose texts have room to grow in 22 ways, and which has nothing wrong. Dialogs of both forms,
+one that the program copies itself, a property sheet, controls as large as their texts, texts that wrap, are painted, scroll, are put
+together from two or filled in, lists, tabs and toolbars, `LoadStringA`, a library for a language, and Russian, Greek, Japanese, Arabic, Hindi and
+Thai. For 64 and for 32 bits, with 40%: 290 texts, no false alarm (run 103). It brought up:
+
+- A program that loads one library for each language after the other got the texts of the first one for all. The probe knew a text by its place in memory,
+  and the next library often gets the same place. It goes by the contents now.
+- Texts of Windows got longer when a program opened a library of Windows only as a file.
+- Japanese texts with a digit were taken for names that nobody translates.
+- A text that a program puts together from two was listed as not longer.
+
+These are small programs that I wrote myself. Not tried: programs of others and MFC. Two things that the count found are older than `--longer`
+and are still open, see Next.
 
 **3.0.0: programs that draw their texts themselves, first WPF.** Chosen on 31 December 2026 after a trial, which is in the branch `self-drawn` as
 `tests/elements.cpp`, `samples/wpf.cs` and `tests/qt_trial.py`. For these programs rsScaled knows nothing but the size of the window, so the result is always 2.
@@ -1480,7 +1497,10 @@ The candidates as they were written down first:
 0. Release 1.0.0. The code is in `main`, the release is a draft, and the owner publishes it. Until then the README names `@v0.9.13` and
    says that `change` comes with 1.0.0, in four places: the introduction, the row `kept-size`, the example for a workflow and the text
    below it. On the day of the release these go back, and `rsScaled-example` moves to `@v1.0.0`.
-1. Choose what 2.0.0 brings, see Versions.
+1. Two false alarms that `tests/growing.ps1` found, both for a small version. A push button in a mirrored window with an Arabic text is reported as cut off, at 100% and at every
+   other scale: the places are 55 px too far to the right, and a check box in the same window is 55 px wider. Windows may keep the bitmap of the wider one and draw
+   the narrower one into it, and the probe seems to count from its right edge. That explanation is not proven. And in a property sheet at a fake 125% a text is
+   reported as past the edge of its page. At a real 125% and 150% nothing is wrong there.
 2. Run `--change` on programs of others, in a way that names none of them in a public log.
 3. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does
    not have. Nothing in the program can change that, see below. A table with the real sizes would have to be kept for every
