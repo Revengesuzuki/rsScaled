@@ -1212,7 +1212,16 @@ void leftovers()
     once.add(2, "Panel", "", {0, 0, 200, 100});
     once.label(3, "Name", {170, 10, 220, 26}, 50, 16, 2);
     once.add(4, "Edit", "", {160, 10, 200, 30}, 2);
-    CHECK(once.only(Rule::cutText));
+    const Snapshot empty;
+    const auto reported = findProblems(once.s, &empty);
+    CHECK(reported.size() == 1 && reported[0].rule == Rule::cutText);
+    CHECK(findProblems(once.s).size() == 2);        // at 100% both are needed, to compare with
+    // The inner panel cuts off 2 px and the outer one 40.
+    Scene both;
+    both.add(2, "Panel", "", {0, 0, 180, 100});
+    both.add(3, "Panel", "", {0, 0, 218, 100}, 2);
+    both.label(4, "Name", {170, 10, 220, 26}, 50, 16, 3);
+    CHECK(both.only(Rule::cutText) && both.problems()[0].lost == 40);
 
     // Any of the three flags for "..." makes it a note, and an icon or a bitmap has a caption that nobody sees.
     for (const std::uint32_t flag : {0x4000u, 0x8000u, 0x40000u}) {
@@ -1656,7 +1665,7 @@ void limits()
     };
     CHECK(!sticks({100, 10, 203, 30}) && sticks({100, 10, 204, 30}));
     CHECK(!sticks({10, 80, 50, 103}) && sticks({10, 80, 50, 104}));
-    CHECK(!sticks({100, 10, 205, 30}, 150) && sticks({100, 10, 206, 30}, 150));
+    CHECK(!sticks({100, 10, 206, 30}, 150) && sticks({100, 10, 207, 30}, 150));
 
     // Text at the edge of a container: one column may be gone, but no row.
     const auto lost = [](Rect r, std::uint32_t style = 0) {

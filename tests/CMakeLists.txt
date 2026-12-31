@@ -1,11 +1,13 @@
 add_executable(core-tests core_tests.cpp)
 add_test(NAME core COMMAND core-tests)
+add_executable(rounding rounding.cpp)
+add_test(NAME rounding COMMAND rounding)
 
 # Tools for the samples and for looking at saved snapshots, not part of the tests.
 add_executable(agree agree.cpp)
 add_executable(replay replay.cpp)
 add_executable(score score.cpp)
-set(tools core-tests agree replay score)
+set(tools core-tests rounding agree replay score)
 if(WIN32)
     add_executable(plant plant.cpp ../src/picture.cpp)
     target_link_libraries(plant PRIVATE windows_version gdi32 user32 ole32 uuid dwmapi windowscodecs)
