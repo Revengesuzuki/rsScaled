@@ -613,21 +613,50 @@ template <int i> INT_PTR WINAPI fakePropertySheet(const void* header)
 }
 
 // There are two versions of the common controls, and a program can have both. PropertySheet is the same as PropertySheetA.
-void hookSheets()
+void hookSheets(HMODULE controls)
 {
     static constexpr SheetCall* fakes[] = {fakePropertySheet<0>, fakePropertySheet<1>, fakePropertySheet<2>, fakePropertySheet<3>};
+    static std::atomic<std::size_t> next;
+    for (const char* name : {"PropertySheetW", "PropertySheetA"})
+        if (void* const call = reinterpret_cast<void*>(GetProcAddress(controls, name)))
+            if (const std::size_t i = next++; i < std::size(fakes))
+                hookAt(call, fakes[i], realPropertySheet[i]);
+}
+
+// What Windows tells about a library that was just loaded, declared by hand because no header has it
+struct LoadedLibrary {
+    ULONG flags;
+    const struct Name {
+        USHORT length, room;    // in bytes
+        const wchar_t* text;
+    } *path, *name;
+    void* base;
+};
+
+// Programs with MFC load the controls when they need them for the first time.
+void CALLBACK libraryLoaded(ULONG reason, const LoadedLibrary* library, void*)
+{
+    constexpr wchar_t name[] = L"comctl32.dll";
+    constexpr int length = static_cast<int>(std::size(name)) - 1;
+    const DWORD error = GetLastError();
+    if (reason == 1 && library->name && CompareStringOrdinal(library->name->text, library->name->length / 2, name, length, TRUE) == CSTR_EQUAL)
+        hookSheets(static_cast<HMODULE>(library->base));
+    SetLastError(error);
+}
+
+void watchForSheets()
+{
+    using Register = LONG WINAPI(ULONG, void(CALLBACK*)(ULONG, const LoadedLibrary*, void*), void*, void**);
+    static void* cookie = nullptr;
+    if (auto* const tellMe = reinterpret_cast<Register*>(exported(L"ntdll", "LdrRegisterDllNotification")))
+        tellMe(0, libraryLoaded, nullptr, &cookie);
     HMODULE modules[1024];
     DWORD bytes = 0;
     if (!K32EnumProcessModules(GetCurrentProcess(), modules, sizeof modules, &bytes))
         return;
-    std::size_t next = 0;
     for (DWORD i = 0; i < std::min<DWORD>(bytes / sizeof(HMODULE), static_cast<DWORD>(std::size(modules))); ++i)
         if (fromControls(modules[i]))
-            for (const char* name : {"PropertySheetW", "PropertySheetA"})
-                if (next < std::size(fakes)) {
-                    hookAt(reinterpret_cast<void*>(GetProcAddress(modules[i], name)), fakes[next], realPropertySheet[next]);
-                    ++next;
-                }
+            hookSheets(modules[i]);
 }
 
 } // namespace
@@ -680,5 +709,5 @@ void fakeScale(unsigned dpi)
     hook(L"user32", "CreateDialogParamA", &fakeCreateDialogParamA, realCreateDialogParamA);
     hook(L"user32", "DialogBoxParamW", &fakeDialogBoxParamW, realDialogBoxParamW);
     hook(L"user32", "DialogBoxParamA", &fakeDialogBoxParamA, realDialogBoxParamA);
-    hookSheets();
+    watchForSheets();
 }
