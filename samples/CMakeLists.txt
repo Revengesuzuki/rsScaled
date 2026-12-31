@@ -107,15 +107,19 @@ if(CSC)
     add_custom_target(forms-samples ALL DEPENDS ${forms})
 
     set(framework "$ENV{WINDIR}/Microsoft.NET/Framework64/v4.0.30319")
-    foreach(kind planted clean)
+    foreach(kind planted clean roomy)
+        set(source backup.cs)
+        if(kind STREQUAL "roomy")
+            set(source roomy.cs)
+        endif()
         set(out "${RSSCALED_BIN}/wpf-${kind}${RSSCALED_32}.exe")
         file(TO_NATIVE_PATH "${out}" native_out)
-        file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/backup.cs" native_source)
+        file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/${source}" native_source)
         string(TOUPPER "${kind}" define)
         add_custom_command(OUTPUT "${out}"
             COMMAND "${CSC}" /nologo /target:winexe /platform:${platform} /define:${define} "/out:${native_out}" "/r:${framework}/WPF/PresentationFramework.dll"
                 "/r:${framework}/WPF/PresentationCore.dll" "/r:${framework}/WPF/WindowsBase.dll" "/r:${framework}/System.Xaml.dll" "${native_source}"
-            DEPENDS backup.cs VERBATIM)
+            DEPENDS ${source} VERBATIM)
         list(APPEND wpf "${out}")
     endforeach()
     add_custom_target(wpf-samples ALL DEPENDS ${wpf})

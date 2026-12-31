@@ -76,7 +76,11 @@ static class Program {
         grid.Children.Add(At(Text("Name of the computer in the office:"), 0, 0));
         grid.Children.Add(At(new TextBox { Name = "Computer", Margin = new Thickness(0, 2, 0, 2) }, 0, 1));
         grid.Children.Add(At(Text("Who may read them:"), 1, 0));
-        grid.Children.Add(At(Text("Everybody in this house"), 1, 1));
+        var readers = Text("Everybody in this house");
+#if !PLANTED
+        readers.TextWrapping = TextWrapping.Wrap;
+#endif
+        grid.Children.Add(At(readers, 1, 1));
         grid.Children.Add(At(new Button { Content = "Look for other computers", Name = "Look", Margin = new Thickness(0, 4, 6, 4) }, 2, 0));
         grid.Children.Add(At(new TextBlock { Text = "This text is long and has as many lines as it needs, however narrow the window is.", TextWrapping = TextWrapping.Wrap }, 3, 1));
         grid.Children.Add(At(new TextBlock { Text = "This one is long too, and three points stand for its end.", TextTrimming = TextTrimming.CharacterEllipsis }, 4, 1));
