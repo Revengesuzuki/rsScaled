@@ -13,6 +13,9 @@ Corrections from another review of what 1.0.0 brought:
 
 - `change` left out a text that was cut off a little at a start and much more after the change. It counts now when it has lost more than
   twice as large a part of itself as after a start, as with the other scales.
+- A text on a button in a window that runs from right to left was reported as cut off, at 100% too, when the window has a wider button or
+  check box. Windows draws all of them into one bitmap that is as wide as the widest, and rsScaled counted from the wrong edge.
+- At a fake scale the pages of a property sheet were too small for their texts with the newer controls.
 - The samples build for 32 bits with MinGW again.
 
 ## 1.0.0, 31 December 2026

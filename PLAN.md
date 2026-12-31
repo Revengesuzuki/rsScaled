@@ -1385,6 +1385,16 @@ a mistake in the sample.
 
 These are 14 small programs that I wrote myself, so this says little about large ones. Programs of others are still not tried.
 
+Two more corrections on the same day, both for false alarms that the samples for 2.0.0 brought up:
+
+- **A button in a mirrored window.** The places of its text were 55 px too far to the right. Windows draws all buttons of a thread into one bitmap, which is
+  as wide as the widest of them, and a mirrored one counts from its own right edge. The probe took that edge for the one of the button. A test in
+  `draw_tests.cpp` has a bitmap that is 55 px wider than its window and gave the same 55 px before the correction.
+- **A property sheet at a fake scale.** The newer controls make the font of the pages for the scale of the window, which they learn inside Windows, so the
+  pages stayed as large as at 100% and their texts did not. A list of the calls on Windows Server 2025 showed that. The older controls ask `GetDeviceCaps` and were right.
+  The probe replaces `PropertySheet` now to know when this font is made, also when a program loads the controls later, as MFC does.
+  `fake_tests.cpp` has two sheets for both versions of the controls at 120, 144 and 168 DPI.
+
 ## What rsScaled does to a computer
 
 `tests/harmless.ps1` runs in the job `harmless` of the workflow `ci`, on a machine that did not build the package. It compares the files,
@@ -1462,8 +1472,12 @@ Thai. For 64 and for 32 bits, with 40%: 290 texts, no false alarm (run 103). It 
 - Japanese texts with a digit were taken for names that nobody translates.
 - A text that a program puts together from two was listed as not longer.
 
-These are small programs that I wrote myself. Not tried: programs of others and MFC. Two things that the count found are older than `--longer`
-and are still open, see Next.
+MFC, 64 and 32 bits, static: `samples/mfc.cpp` has a dialog and a property sheet, with texts from `CString::LoadString`, `CString::Format` and
+`AfxFormatString1`. All got longer, the one with room had nothing, and the one without room was found. MFC as a library of its own is not tried.
+Run 106 of `ci` was green in all jobs, `harmless` too. Another look at the code of `--longer` from start to end found nothing.
+
+These are small programs that I wrote myself. Not tried: programs of others. Two things that the count found were older than `--longer`
+and are corrected in 1.0.1, see the sixth round.
 
 **3.0.0: programs that draw their texts themselves, first WPF.** Chosen on 31 December 2026 after a trial, which is in the branch `self-drawn` as
 `tests/elements.cpp`, `samples/wpf.cs` and `tests/qt_trial.py`. For these programs rsScaled knows nothing but the size of the window, so the result is always 2.
@@ -1497,10 +1511,7 @@ The candidates as they were written down first:
 0. Release 1.0.0. The code is in `main`, the release is a draft, and the owner publishes it. Until then the README names `@v0.9.13` and
    says that `change` comes with 1.0.0, in four places: the introduction, the row `kept-size`, the example for a workflow and the text
    below it. On the day of the release these go back, and `rsScaled-example` moves to `@v1.0.0`.
-1. Two false alarms that `tests/growing.ps1` found, both for a small version. A push button in a mirrored window with an Arabic text is reported as cut off, at 100% and at every
-   other scale: the places are 55 px too far to the right, and a check box in the same window is 55 px wider. Windows may keep the bitmap of the wider one and draw
-   the narrower one into it, and the probe seems to count from its right edge. That explanation is not proven. And in a property sheet at a fake 125% a text is
-   reported as past the edge of its page. At a real 125% and 150% nothing is wrong there.
+1. Run `--longer` on programs of others, in the same way as the next one.
 2. Run `--change` on programs of others, in a way that names none of them in a public log.
 3. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does
    not have. Nothing in the program can change that, see below. A table with the real sizes would have to be kept for every

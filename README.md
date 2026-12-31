@@ -111,13 +111,17 @@ room for the English texts and no more:
 ```
 
 The program gets longer texts when it asks Windows for a dialog or a string from its resources, the place where a translator
-changes them. No file is changed. How much to add is your decision. Microsoft [recommends 40%](https://learn.microsoft.com/globalization/methodology/pseudolocalization)
+changes them. That works for plain Win32 and for MFC. No file is changed. How much to add is your decision. Microsoft [recommends 40%](https://learn.microsoft.com/globalization/methodology/pseudolocalization)
 for English and says that one or two words often grow more.
 
-It does not reach texts in the code of a program, texts from files of its own, and the texts of Windows Forms and other .NET programs, which
+It does not reach texts in the code of a program, texts from files of its own or from a table of messages, and the texts of Windows Forms and other .NET programs, which
 keep them elsewhere. The report lists them, and when no text of a window got longer the result is 2. Menus stay as they are, because
 Windows makes room for them. Names of files, addresses, lists with `|` and forms of a date are left alone as well. If the program uses
 another string for something else than showing it, it may behave differently with longer texts.
+
+How often this is wrong I know only from samples that I wrote myself. They have room for longer texts in 22 ways, among them texts
+measured by the program, a library for each language, and seven languages other than English, and there was no false alarm in 290 texts. I have not tried it
+on programs of others.
 
 ## In a workflow
 
