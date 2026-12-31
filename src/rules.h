@@ -36,6 +36,7 @@ struct Finding {
     int lost = 0, size = 0; // for cut-text, pixels of the text in the direction in which it is cut
     std::uint64_t top = 0;  // handle of the top-level window, for the picture
     std::string picture;    // file name, filled in later
+    bool known = false;     // an overlap that is there at 100% too
 };
 
 // With a snapshot at 100% it also finds texts that were there and are out of sight now.

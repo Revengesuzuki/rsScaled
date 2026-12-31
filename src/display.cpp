@@ -58,15 +58,50 @@ bool Display::allowed()
     return variable("GITHUB_ACTIONS") == "true" && variable("RUNNER_ENVIRONMENT") == "github-hosted";
 }
 
+std::mutex Display::lock_;
+Display* Display::running_ = nullptr;
+
+Display::Display()
+{
+    const std::lock_guard hold(lock_);
+    running_ = this;
+}
+
 Display::~Display()
 {
+    const std::lock_guard hold(lock_);
+    putBack(true);
+    running_ = nullptr;
+}
+
+void Display::stopNow()
+{
+    lock_.lock();       // for good
+    if (running_)
+        running_->putBack(false);
+}
+
+void Display::putBack(bool wait)
+{
     if (firstScale_)
-        setScale(firstScale_);
+        changeScale(firstScale_, wait);
     if (firstWidth_)
-        setSize(firstWidth_, firstHeight_);
+        changeSize(firstWidth_, firstHeight_);
 }
 
 std::string Display::setSize(int width, int height)
+{
+    const std::lock_guard hold(lock_);
+    return changeSize(width, height);
+}
+
+std::string Display::setScale(int percent)
+{
+    const std::lock_guard hold(lock_);
+    return changeScale(percent, true);
+}
+
+std::string Display::changeSize(int width, int height)
 {
     if (!allowed())
         return "the screen is only changed on a GitHub-hosted runner";
@@ -87,7 +122,7 @@ std::string Display::setSize(int width, int height)
     return {};
 }
 
-std::string Display::setScale(int percent)
+std::string Display::changeScale(int percent, bool wait)
 {
     if (!allowed())
         return "the display scale is only changed on a GitHub-hosted runner";
@@ -108,6 +143,8 @@ std::string Display::setScale(int percent)
         s.step = step;
         if (DisplayConfigSetDeviceInfo(&s.header) != ERROR_SUCCESS)
             return "Windows did not accept " + std::to_string(percent) + "%";
+        if (!wait)
+            return {};
         // The taskbar and the work area follow a moment later.
         for (int i = 0; i < 50; ++i) {
             Sleep(100);

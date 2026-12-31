@@ -81,10 +81,21 @@ void whiteOutside(Picture& p, HWND window, const RECT& frame)
                 p.pixels[static_cast<std::size_t>(y) * p.width + x] = 0xFFFFFF;
 }
 
+// The same picture may be kept several times while it is compared.
+bool enoughMemory(ULONGLONG pixels)
+{
+    MEMORYSTATUSEX m{};
+    m.dwLength = sizeof m;
+    return !GlobalMemoryStatusEx(&m) || pixels * sizeof(std::uint32_t) * 8 <= std::min(m.ullAvailPhys, m.ullAvailPageFile);
+}
+
 Picture photographHere(HWND window, std::size_t room)
 {
     RECT r{};
-    if (!GetWindowRect(window, &r) || r.right <= r.left || r.bottom <= r.top || (1ULL * r.right - r.left) * (1ULL * r.bottom - r.top) > room)
+    if (!GetWindowRect(window, &r) || r.right <= r.left || r.bottom <= r.top)
+        return {};
+    const ULONGLONG pixels = (1ULL * r.right - r.left) * (1ULL * r.bottom - r.top);
+    if (pixels > room || !enoughMemory(pixels))
         return {};
     const Canvas canvas(r.right - r.left, r.bottom - r.top);
     constexpr UINT fullContent = 2;     // PW_RENDERFULLCONTENT
@@ -144,6 +155,15 @@ Picture photograph(HWND window, std::size_t room)
     if (job->problem)
         std::rethrow_exception(job->problem);
     return std::move(job->picture);
+}
+
+Picture Camera::take(HWND window, std::size_t most)
+{
+    if (GetTickCount64() - begin_ > 30000)
+        return {};
+    Picture p = photograph(window, std::min(room_, most));
+    room_ -= p.pixels.size();
+    return p;
 }
 
 Picture crop(const Picture& p, Rect r)

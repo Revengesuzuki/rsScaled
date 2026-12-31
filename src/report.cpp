@@ -4,8 +4,6 @@
 #include <cstdio>
 #include <sstream>
 
-namespace {
-
 // Line breaks would make the text report hard to read, and a console or a runner obeys some of what a program may write there.
 // "##[...]" is a command for a runner wherever it stands in a line.
 std::string plain(const std::string& s)
@@ -26,6 +24,8 @@ std::string plain(const std::string& s)
     }
     return out;
 }
+
+namespace {
 
 // The same for the beginning of a line, where a runner also obeys "::". Spaces of any kind may stand before it.
 std::string plainStart(const std::string& s)
