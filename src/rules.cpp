@@ -720,7 +720,7 @@ std::vector<Finding> keptSizes(const Snapshot& before, const Snapshot& after, co
     return found;
 }
 
-Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled)
+Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled, int scale)
 {
     std::map<std::string, const Finding*> old;
     for (const Finding& f : base)
@@ -732,12 +732,26 @@ Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled)
         const Finding* less = same != old.end() && f.rule == Rule::cutText && f.lost > 2 * same->second->lost + 2
                 && 1LL * f.lost * same->second->size > 2LL * same->second->lost * f.size ? same->second : nullptr;
         if (less)
-            f.message += format(", at 100%% only %d of %d px", less->lost, less->size);
+            f.message += format(", at %d%% only %d of %d px", scale, less->lost, less->size);
         if ((same == old.end() && !f.known) || less)
             (isNote(f.rule) ? v.notes : v.problems).push_back(std::move(f));
         else if (f.rule == Rule::cutText || f.rule == Rule::tooBig)
             v.before.push_back(std::move(f));   // the other rules see intended layouts at 100% too
     }
+    return v;
+}
+
+Verdict compareChange(const std::vector<Finding>& base, const std::vector<Finding>& start, const std::vector<Finding>& now, int scale)
+{
+    const Verdict atFirst = compare(base, now);
+    std::set<std::string> fresh;
+    for (const auto* list : {&atFirst.problems, &atFirst.notes})
+        for (const Finding& f : *list)
+            fresh.insert(f.key);
+    Verdict v = compare(start, now, scale);
+    for (auto* list : {&v.problems, &v.notes})
+        std::erase_if(*list, [&](const Finding& f) { return !fresh.contains(f.key); });
+    v.before.clear();
     return v;
 }
 

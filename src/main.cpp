@@ -419,13 +419,8 @@ ScaleResult judgeChange(const Options& o, const std::vector<Shot>& base, const s
         for (Finding& f : keptSizes(before, after, now.snapshot))
             found.push_back(std::move(f));
         state.coverage = coverage(now.snapshot, found);
-        state.verdict = compare(findProblems(base[step].snapshot), found);
-        state.verdict.before.clear();
-        std::set<std::string> there;
-        for (const Finding& f : findProblems(after, &base[step].snapshot))
-            there.insert(f.key);
-        for (auto* list : {&state.verdict.problems, &state.verdict.notes})
-            std::erase_if(*list, [&](const Finding& f) { return there.contains(f.key); });
+        const auto atFirst = findProblems(base[step].snapshot);
+        state.verdict = compareChange(atFirst, back ? atFirst : findProblems(after, &base[step].snapshot), found, now.snapshot.scale);
         known.drop(state.verdict);
         if (!o.pictures.empty())
             savePictures(o, back ? base[step] : fresh[step], now, back ? Captions{file, L"100%", L"back at 100%"} : Captions{file, L"started at " + percent, L"changed to " + percent},

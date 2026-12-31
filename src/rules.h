@@ -57,7 +57,12 @@ struct Verdict {
     std::vector<Finding> before;    // also there at 100%
 };
 
-Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled);
+// "scale" is the one of the base, for the message about a text that has lost much more than there.
+Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled, int scale = 100);
+
+// For a program that was running when the scale changed: what is new or much worse both against 100% and against a start
+// at the scale that it has now.
+Verdict compareChange(const std::vector<Finding>& base, const std::vector<Finding>& start, const std::vector<Finding>& now, int scale);
 
 // A window that stays open is looked at again after every step, and its findings are not repeated then. What is there at
 // 100% too in one step and only at the higher scale in a later one is a problem from then on.
