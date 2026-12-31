@@ -118,7 +118,7 @@ void arrange(HWND window, UINT dpi, UINT before)
         }
     }
     if (g_panel) {
-        SetWindowPos(g_panel, nullptr, 0, 0, scaled(324, dpi), scaled(120, dpi), SWP_NOZORDER);
+        SetWindowPos(g_panel, nullptr, 0, 0, scaled(344, dpi), scaled(120, dpi), SWP_NOZORDER);
         SCROLLINFO s{sizeof s, SIF_RANGE | SIF_PAGE, 0, scaled(170, dpi), static_cast<UINT>(scaled(120, dpi)), 0, 0};
         SetScrollInfo(g_panel, SB_VERT, &s, TRUE);
     }
@@ -302,7 +302,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
         window = CreateDialogParamW(instance, MAKEINTRESOURCEW(100), nullptr, dialogProc, 0);
     } else {
         const UINT dpi = GetDpiForSystem();
-        RECT r{0, 0, scaled(324, dpi), scaled(way(L"measured") ? 230 : 192, dpi)};
+        RECT r{0, 0, scaled(way(L"scroll") ? 344 : 324, dpi), scaled(way(L"measured") ? 230 : 192, dpi)};
         AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi);
         window = CreateWindowExW(way(L"mirrored") ? WS_EX_LAYOUTRTL : 0, c.lpszClassName, L"Backup", WS_OVERLAPPEDWINDOW, 60, 60, r.right - r.left, r.bottom - r.top, nullptr, nullptr, instance, nullptr);
         if (way(L"scroll"))
