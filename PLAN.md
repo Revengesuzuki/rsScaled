@@ -1403,6 +1403,12 @@ parts of that: a font grows and its button does not, a dialog that opens later t
 display back and looks again. Only what a start at the same scale does not show counts. It needs a real display that changes, so it
 works on a runner and not at a desk.
 
+How it is tried: `samples/changing.cpp` follows the scale while it runs, with a window, a second one and a dialog that Windows lays out
+itself. The clean one gives nothing at 150%. The planted one forgets the size of a button, the font of a label, and the scale for a window
+that opens later. A start at 150% finds none of the three, `--change` finds all of them, and what they do to the way back. The old samples do
+not listen to the message at all, and 30 of 30 texts kept their size. I have not run it on programs of others, so I do not know how
+often it is wrong there.
+
 2.0.0 and 3.0.0 are open. Candidates, none of them tried:
 
 - Longer texts, as after a translation. The rules would be the same, and the texts would grow instead of the scale.
