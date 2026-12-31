@@ -605,6 +605,7 @@ const char* ruleName(Rule rule)
     case Rule::outside: return "outside-container";
     case Rule::tooBig: return "window-too-big";
     case Rule::shortened: return "shortened-text";
+    case Rule::keptSize: return "kept-size";
     case Rule::offScreen: return "window-off-screen";
     }
     return "";
@@ -649,6 +650,74 @@ std::vector<std::string> dropUnscaled(const Snapshot& base, Snapshot& scaled)
     std::sort(dropped.begin(), dropped.end());
     dropped.erase(std::unique(dropped.begin(), dropped.end()), dropped.end());
     return dropped;
+}
+
+std::vector<Finding> keptSizes(const Snapshot& before, const Snapshot& after, const Snapshot& now)
+{
+    using Texts = std::map<std::string, const Drawn*>;
+    const auto textsOf = [](const Snapshot& s) {
+        const auto keys = stableKeys(s);
+        Texts texts;
+        for (const Drawn& d : s.drawn)
+            if (const Window* w = s.find(d.handle); w && s.shown(*w) && !isBlank(d.text) && !d.text.empty())
+                texts.emplace(keys.at(d.handle) + ' ' + d.text, &d);
+        return texts;
+    };
+    const Texts old = textsOf(before), wanted = textsOf(after);
+    const auto keys = stableKeys(now);
+    // Nearer to the size of before in both directions, and a start at the new scale made a difference that can be seen
+    const auto kept = [](const Rect& a, const Rect& b, const Rect& x) {
+        const auto nearer = [](int from, int to, int is) { return std::abs(is - from) < std::abs(is - to); };
+        return std::abs(a.height() - b.height()) >= 2 && nearer(a.height(), b.height(), x.height())
+            && (a.width() == b.width() || nearer(a.width(), b.width(), x.width()));
+    };
+    struct Count {
+        int kept = 0, all = 0;
+        std::vector<std::string> texts;
+        const Window* first = nullptr;
+        Rect where;
+    };
+    std::map<std::uint64_t, Count> tops;
+    std::set<std::string> seen;
+    for (const Drawn& d : now.drawn) {
+        const Window* w = now.find(d.handle);
+        if (!w || !now.shown(*w) || d.text.empty() || isBlank(d.text) || now.topOf(*w).awareness == Awareness::unaware || isPassing(now.topOf(*w)))
+            continue;
+        const std::string key = keys.at(d.handle) + ' ' + d.text;
+        const auto a = old.find(key), b = wanted.find(key);
+        if (a == old.end() || b == wanted.end() || !seen.insert(key).second)
+            continue;
+        Count& c = tops[now.topOf(*w).handle];
+        ++c.all;
+        if (!kept(a->second->ink, b->second->ink, d.ink))
+            continue;
+        if (!c.kept++) {
+            c.first = w;
+            c.where = d.placed ? d.ink.moved(w->client.left, w->client.top) : w->frame;
+        }
+        c.texts.push_back(d.text);
+    }
+    std::vector<Finding> found;
+    for (const auto& [handle, c] : tops) {
+        if (!c.kept)
+            continue;
+        Finding f;
+        f.rule = Rule::keptSize;
+        f.place = keys.at(c.first->handle);
+        f.key = std::string(ruleName(f.rule)) + ' ' + keys.at(handle) + ' ' + std::to_string(now.scale);
+        f.window = now.find(handle)->text;
+        f.control = c.first->parent ? c.first->className : std::string();
+        f.id = c.first->id > 0 && c.first->id < 0x10000 && !plainClass(f.control).starts_with("windowsforms") ? c.first->id : 0;
+        f.text = c.texts.front();
+        f.message = format("%d of %d texts in this window still have the size for %d%%", c.kept, c.all, before.scale);
+        constexpr std::size_t shown = 5;
+        for (std::size_t i = 1; i < c.texts.size() && i < shown; ++i)
+            f.message += (i == 1 ? ", also \"" : ", \"") + shortened(c.texts[i], 40) + '"';
+        f.where = c.where;
+        f.top = handle;
+        found.push_back(std::move(f));
+    }
+    return found;
 }
 
 Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled)
@@ -705,6 +774,8 @@ Coverage coverage(const Snapshot& s, const std::vector<Finding>& found)
             const std::string name = w.text.empty() ? w.className : w.text;
             if (s.fake && onlyReal(w))
                 c.notChecked.push_back(name + ": a fake scale is not reliable for this kind of program, use real");
+            else if (w.stretched)
+                c.notChecked.push_back(name + ": the program takes the scale only when it starts, Windows stretches it as a picture");
             else if (w.awareness == Awareness::unaware)
                 c.notChecked.push_back(name + ": the program is not DPI aware, Windows stretches it as a picture");
             else if (!topsThatDrew.contains(w.handle))

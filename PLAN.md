@@ -1403,6 +1403,12 @@ parts of that: a font grows and its button does not, a dialog that opens later t
 display back and looks again. Only what a start at the same scale does not show counts. It needs a real display that changes, so it
 works on a runner and not at a desk.
 
+How it is tried: `samples/changing.cpp` follows the scale while it runs, with a window, a second one and a dialog that Windows lays out
+itself. The clean one gives nothing at 150%. The planted one forgets the size of a button, the font of a label, and the scale for a window
+that opens later. A start at 150% finds none of the three, `--change` finds all of them, and what they do to the way back. The old samples do
+not listen to the message at all, and 30 of 30 texts kept their size. I have not run it on programs of others, so I do not know how
+often it is wrong there.
+
 2.0.0 and 3.0.0 are open. Candidates, none of them tried:
 
 - Longer texts, as after a translation. The rules would be the same, and the texts would grow instead of the scale.
@@ -1412,8 +1418,8 @@ works on a runner and not at a desk.
 
 ## Next
 
-1. Version 0.9.13, then a review of its code.
-2. `--change`, see above.
+1. Choose what 2.0.0 brings, see Versions.
+2. Run `--change` on programs of others, in a way that names none of them in a public log.
 3. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does
    not have. Nothing in the program can change that, see below. A table with the real sizes would have to be kept for every
    version of Windows.

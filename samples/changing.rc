@@ -1,0 +1,18 @@
+#include <windows.h>
+
+#ifdef SYSTEM
+1 24 "system.manifest"
+#else
+1 24 "sample.manifest"
+#endif
+
+100 DIALOGEX 200, 90, 180, 74
+STYLE DS_SHELLFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Options"
+FONT 9, "Segoe UI", 400, 0, 0
+BEGIN
+    LTEXT           "Copies in a week:", 101, 8, 10, 70, 9
+    EDITTEXT        102, 90, 8, 40, 13
+    AUTOCHECKBOX    "Copy hidden files too", 103, 8, 30, 160, 10
+    PUSHBUTTON      "Close", 2, 122, 52, 50, 14
+END

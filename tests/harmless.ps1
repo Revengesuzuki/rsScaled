@@ -89,10 +89,10 @@ $screen = Screen
 # "desk" is what somebody gets at home: without this variable rsScaled does not take the machine for a runner of GitHub, and may
 # not touch the display. On a runner Windows writes down which screens and scales there were, and nobody can take that back.
 $runner = $env:RUNNER_ENVIRONMENT
-foreach ($mode in 'desk', 'fake', 'real') {
+foreach ($mode in 'desk', 'fake', 'real', 'change') {
     $env:RUNNER_ENVIRONMENT = $mode -eq 'desk' ? 'self-hosted' : $runner
-    foreach ($sample in 'sample-clean', 'sample-clean32') {
-        $r = Run @('--mode', ($mode -eq 'real' ? 'real' : 'fake'), "$Bin\$sample.exe")
+    foreach ($sample in $mode -eq 'change' ? 'changing-clean' : 'sample-clean', 'sample-clean32') {
+        $r = Run ($mode -eq 'change' ? @('--mode', 'real', '--change', "$Bin\$sample.exe") : @('--mode', ($mode -eq 'real' ? 'real' : 'fake'), "$Bin\$sample.exe"))
         $ids += $r.id
         # A runner starts with a screen of 1024x768, which rsScaled leaves alone here, and the sample is larger than that at 150%.
         Say ($r.code -eq 0 -or ($mode -eq 'desk' -and $r.text.Contains(' 1 problem') -and $r.text.Contains('window-too-big'))) "$mode $sample ended with $($r.code) after $($r.seconds) s, $($r.memory) MB"
@@ -112,7 +112,7 @@ Start-Sleep 3
 $starts = @(Get-Event -SourceIdentifier started | ForEach-Object { $_.SourceEventArgs.NewEvent } | Where-Object { $_.ParentProcessID -in $ids } | ForEach-Object ProcessName | Sort-Object -Unique)
 Unregister-Event started
 "rsscaled.exe started: $($starts -join ', ')"
-Say (-not ($starts | Where-Object { $_ -notin 'sample-clean.exe', 'sample-clean32.exe', 'rsscaled-load32.exe', 'conhost.exe' })) 'it started nothing else'
+Say (-not ($starts | Where-Object { $_ -notin 'changing-clean.exe', 'sample-clean.exe', 'sample-clean32.exe', 'rsscaled-load32.exe', 'conhost.exe' })) 'it started nothing else'
 
 # --- Programs and libraries of the project with well-known names, and paths with spaces
 $mark = "$place\mark.txt"
@@ -175,14 +175,17 @@ foreach ($arguments in @('--scales', "1`n::error::a", 'x.exe'), @("--x`n##[error
 }
 
 # --- Programs that behave badly
-foreach ($way in 'texts', 'never', 'lies', 'restless', 'child', 'crash', 'hang', 'grow', 'stack', 'deep', 'many', 'large', 'slow', 'overwrite') {
-    $r = Run @('--pictures', "$place\$way", '--json', "$place\$way.json", "$Bin\rude.exe", $way) $project 600
+$screen = Screen
+foreach ($case in 'texts', 'never', 'lies', 'restless', 'child', 'crash', 'hang', 'grow', 'stack', 'deep', 'many', 'large', 'slow', 'overwrite', 'never --change', 'restless --change', 'hang --change', 'child --change') {
+    $way, $change = $case -split ' '
+    $r = Run (@(if ($change) { '--mode', 'real', '--change' }) + @('--pictures', "$place\$case", '--json', "$place\$way.json", "$Bin\rude.exe", $way)) $project 600
     Start-Sleep 1
     $json = try { Get-Content "$place\$way.json" -Raw | ConvertFrom-Json | Out-Null; 'read' } catch { 'broken' }
     Say ($r.code -in 0, 1, 2 -and -not $r.commands -and -not (Left rude) -and $r.memory -lt 3000 -and $json -eq 'read') `
-        "$way ended with $($r.code) after $($r.seconds) s, $($r.memory) MB, $($r.commands) lines with commands, $(Left rude) programs left, JSON $json"
+        "$case ended with $($r.code) after $($r.seconds) s, $($r.memory) MB, $($r.commands) lines with commands, $(Left rude) programs left, JSON $json"
     Get-Process rude -ErrorAction Ignore | Stop-Process -Force
 }
+Say ((Screen) -eq $screen) "the screen has $(Screen) again"
 
 # --- rsScaled itself is ended from outside, which it cannot notice
 $p = Start-Process "$Tool\rsscaled.exe" "`"$Bin\sample-clean.exe`"" -PassThru

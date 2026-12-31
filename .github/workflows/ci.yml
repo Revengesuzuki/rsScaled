@@ -41,6 +41,9 @@ jobs:
         run: |
           New-Item -ItemType Directory package | Out-Null
           Copy-Item build/bin/rsscaled.exe, build/bin/rsscaled-probe.dll, build/bin/rsscaled-probe32.dll, build/bin/rsscaled-load32.exe, README.md, CHANGELOG.md, LICENSE, NOTICE, licenses/MinHook.txt package
+          $sums = Get-FileHash package/* | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" }
+          Set-Content package/SHA256SUMS.txt $sums
+          $sums
       - uses: actions/upload-artifact@v4
         with:
           name: rsscaled-windows-x64
@@ -90,12 +93,16 @@ jobs:
           ./build/bin/stop.exe build/bin/rsscaled.exe build/bin/sample-clean.exe
           $code = $LASTEXITCODE
           ./build/bin/stop.exe build/bin/rsscaled.exe --mode real build/bin/sample-clean.exe
+          $code += $LASTEXITCODE
+          ./build/bin/stop.exe build/bin/rsscaled.exe --mode real --change build/bin/changing-clean.exe
           exit ($code + $LASTEXITCODE)
       - uses: actions/upload-artifact@v4
+        if: (success() || failure()) && steps.build.outcome == 'success'
         with:
           name: tests
           path: |
             build/bin/sample-*.exe
+            build/bin/changing-clean.exe
             build/bin/rude.exe
       - name: Fake against real
         if: (success() || failure()) && steps.build.outcome == 'success'
@@ -141,8 +148,9 @@ jobs:
         continue-on-error: true
         uses: ./
         with:
-          program: build/bin/sample-planted.exe
+          program: build/bin/changing-planted.exe
           scales: 125,150
+          change: true
           report: action-planted
       # Nothing in the inputs is code, whatever it looks like.
       - name: The action with strange inputs
@@ -203,8 +211,12 @@ jobs:
         run: |
           (Get-ComputerInfo OsName, OsVersion | Out-String).Trim()
           Get-FileHash package/* | ForEach-Object { "$($_.Hash.ToLower()) $(Split-Path $_.Path -Leaf)" }
-          $want = 'CHANGELOG.md', 'LICENSE', 'MinHook.txt', 'NOTICE', 'README.md', 'rsscaled-load32.exe', 'rsscaled-probe.dll', 'rsscaled-probe32.dll', 'rsscaled.exe'
+          $want = 'CHANGELOG.md', 'LICENSE', 'MinHook.txt', 'NOTICE', 'README.md', 'SHA256SUMS.txt', 'rsscaled-load32.exe', 'rsscaled-probe.dll', 'rsscaled-probe32.dll', 'rsscaled.exe'
           if (Compare-Object $want (Get-ChildItem package -Recurse).Name) { 'other files than expected'; exit 1 }
+          foreach ($line in Get-Content package/SHA256SUMS.txt) {
+            $sum, $name = $line -split '  ', 2
+            if ((Get-FileHash "package/$name").Hash -ne $sum) { "$name is not the file that was built"; exit 1 }
+          }
           # This machine has the runtime of Visual C++, others may not.
           foreach ($file in Get-ChildItem package/*.exe, package/*.dll) {
             if ([Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($file)) -match 'VCRUNTIME\d+|MSVCP\d+|ucrtbase') { "$($file.Name) needs $($Matches[0])"; exit 1 }

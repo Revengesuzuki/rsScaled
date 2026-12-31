@@ -72,17 +72,66 @@ std::string checkScale(const Snapshot& s)
     return {};
 }
 
+// A program that takes the scale only when it starts is enlarged by Windows after a change. What the probe tells about the
+// inside of such a window is in other pixels.
+void markStretched(Snapshot& s)
+{
+    for (Window& w : s.windows)
+        if (w.awareness == Awareness::system && w.dpi != 96 * s.scale / 100) {
+            w.stretched = true;
+            w.awareness = Awareness::unaware;
+        }
+}
+
 // The scale at which a program without the probe sees the same as one with it. A fake run changes nothing for the former.
 int scaleToCompare(const Options& o) { return o.mode == Mode::real ? o.scales.back() : 100; }
 
-// Starts the program once and looks at it after the start and after every pressed element.
+// What the program looks like now. The file for --keep gets the name.
+std::string look(const Options& o, Program& program, int scale, bool changed, const std::string& kept, Shot& shot, std::set<std::string>& remarks, bool& gone)
+{
+    gone = true;
+    if (std::string e = program.capture(shot.snapshot); !e.empty())
+        return e;
+    gone = false;
+    shot.snapshot.scale = scale;
+    shot.snapshot.fake = o.mode == Mode::fake;
+    shot.snapshot.display = displayScale();
+    if (!o.keep.empty()) {
+        const auto file = std::filesystem::path(fromUtf8(o.keep)) / (kept + ".tsv");
+        if (!mayReplace(file, snapshotStart) || !save(file, program.lastFile()))
+            remarks.insert("could not write to " + o.keep);
+    }
+    if (changed)
+        markStretched(shot.snapshot);
+    if (std::string e = checkScale(shot.snapshot); !e.empty())
+        return e;
+    if (!o.pictures.empty()) {
+        Camera camera;
+        for (const HWND w : program.windows())
+            shot.pictures[reinterpret_cast<ULONG_PTR>(w)] = camera.take(w);
+    }
+    shot.windows = program.topWindows();
+    return {};
+}
+
+// Starts the program once and looks at it after the start and after every pressed element. With a display it starts at 100%,
+// and the display changes to the scale before the first look. One more look follows when the display is back at 100%.
 // "gone" tells that the program ended or opened no window.
-std::string measure(const Options& o, int scale, std::vector<Shot>& shots, std::set<std::string>& remarks, bool& gone)
+std::string measure(const Options& o, int scale, std::vector<Shot>& shots, std::set<std::string>& remarks, bool& gone, Display* display = nullptr)
 {
     Program program;
     if (std::string e = program.start(o.program, o.arguments, o.mode == Mode::fake ? 96 * scale / 100 : 0); !e.empty()) {
         gone = program.over();      // some end before the probe has said that it is there
         return e;
+    }
+    const std::string kept = std::to_string(scale) + (display ? "-changed-" : "-");
+    if (display) {
+        gone = true;
+        if (std::string e = program.waitForWindows(o.timeout, o.settle); !e.empty())
+            return e;
+        gone = false;
+        if (std::string e = display->setScale(scale); !e.empty())
+            return e;
     }
     std::string name = "start";
     for (std::size_t step = 0;; ++step) {
@@ -90,34 +139,28 @@ std::string measure(const Options& o, int scale, std::vector<Shot>& shots, std::
         if (std::string e = program.waitForWindows(o.timeout, o.settle); !e.empty())
             return e;
         Shot shot{name, {}, {}, {}};
-        if (std::string e = program.capture(shot.snapshot); !e.empty())
+        if (std::string e = look(o, program, scale, display, kept + std::to_string(step), shot, remarks, gone); !e.empty())
             return e;
-        gone = false;
-        shot.snapshot.scale = scale;
-        shot.snapshot.fake = o.mode == Mode::fake;
-        shot.snapshot.display = displayScale();
-        if (!o.keep.empty()) {
-            const auto file = std::filesystem::path(fromUtf8(o.keep)) / (std::to_string(scale) + "-" + std::to_string(step) + ".tsv");
-            if (!mayReplace(file, snapshotStart) || !save(file, program.lastFile()))
-                remarks.insert("could not write to " + o.keep);
-        }
-        if (std::string e = checkScale(shot.snapshot); !e.empty())
-            return e;
-        if (!o.pictures.empty()) {
-            Camera camera;
-            for (const HWND w : program.windows())
-                shot.pictures[reinterpret_cast<ULONG_PTR>(w)] = camera.take(w);
-        }
-        shot.windows = program.topWindows();
-        if (scale == scaleToCompare(o))
+        if (!display && scale == scaleToCompare(o))
             program.photographAll(shot.windows, shot.snapshot.fake);
         shots.push_back(std::move(shot));
         if (step == o.press.size())
             break;
-        if (std::string e = press(program.id(), o.press[step]); !e.empty())
-            return e;
+        if (std::string problem = press(program.id(), o.press[step]); !problem.empty())
+            return problem;
         name = step ? name + " > " + o.press[step] : o.press[step];
         Sleep(300);
+    }
+    if (display) {
+        if (std::string e = display->setScale(100); !e.empty())
+            return e;
+        gone = true;
+        if (std::string e = program.waitForWindows(o.timeout, o.settle); !e.empty())
+            return e;
+        Shot shot{"back at 100%", {}, {}, {}};
+        if (std::string e = look(o, program, 100, true, kept + "back", shot, remarks, gone); !e.empty())
+            return e;
+        shots.push_back(std::move(shot));
     }
     if (program.windowsOfOthers())
         remarks.insert("the program started another program with windows of its own, which were not checked");
@@ -292,8 +335,13 @@ const Window* findPlace(const Snapshot& s, const std::string& place)
 
 constexpr int mostFiles = 500;     // pictures for one scale
 
-// One picture per problem that counts, with the same control at 100% next to it.
-void savePictures(const Options& o, const Shot& base, const Shot& scaled, std::vector<Finding>& list, int& number, std::set<std::string>& remarks)
+struct Captions {
+    std::string file;       // the names of the pictures begin like this
+    std::wstring left, right;
+};
+
+// One picture per problem that counts, with the same control at 100% next to it, or at a start with the same scale.
+void savePictures(const Options& o, const Shot& base, const Shot& scaled, const Captions& captions, std::vector<Finding>& list, int& number, std::set<std::string>& remarks)
 {
     for (Finding& f : list) {
         if (number == mostFiles) {
@@ -306,13 +354,11 @@ void savePictures(const Options& o, const Shot& base, const Shot& scaled, std::v
             continue;
         const Picture right = closeUp(scaled, *now, f.where);
         const Picture left = before && now->parent ? closeUp(base, *before, before->frame) : Picture{};
-        const std::wstring scale = std::to_wstring(scaled.snapshot.scale);
-        const std::wstring name = scale + L"-" + std::to_wstring(++number) + L"-" + fromUtf8(ruleName(f.rule)) + L".png";
-        const auto file = std::filesystem::path(fromUtf8(o.pictures)) / name;
+        const std::string name = captions.file + std::to_string(++number) + "-" + ruleName(f.rule) + ".png";
         if (right.empty())
             continue;
-        if (savePicture(sideBySide(left, L"100%", right, scale + L"%"), file))
-            f.picture = toUtf8(name);
+        if (savePicture(sideBySide(left, captions.left, right, captions.right), std::filesystem::path(fromUtf8(o.pictures)) / name))
+            f.picture = name;
         else
             remarks.insert("could not write to " + o.pictures);
     }
@@ -324,6 +370,7 @@ ScaleResult judge(const Options& o, const std::vector<Shot>& base, std::vector<S
     result.scale = scale;
     int number = 0;
     Known known;
+    const Captions captions{std::to_string(scale) + "-", L"100%", std::to_wstring(scale) + L"%"};
     for (std::size_t i = 0; i < scaled.size() && i < base.size(); ++i) {
         Snapshot& s = scaled[i].snapshot;
         const auto unscaled = s.fake ? dropUnscaled(base[i].snapshot, s) : std::vector<std::string>();
@@ -339,7 +386,50 @@ ScaleResult judge(const Options& o, const std::vector<Shot>& base, std::vector<S
         if (!o.pictures.empty())
             for (auto* list : {&state.verdict.problems, o.strict ? &state.verdict.before : nullptr})
                 if (list)
-                    savePictures(o, base[i], scaled[i], *list, number, remarks);
+                    savePictures(o, base[i], scaled[i], captions, *list, number, remarks);
+        result.states.push_back(std::move(state));
+    }
+    return result;
+}
+
+// The looks at a program that was running when the scale changed. What a start at the same scale shows too is in the report
+// already, so only the rest counts.
+ScaleResult judgeChange(const Options& o, const std::vector<Shot>& base, const std::vector<Shot>& fresh, const std::vector<Shot>& changed, int scale, std::set<std::string>& remarks)
+{
+    ScaleResult result;
+    result.scale = scale;
+    result.changed = true;
+    int number = 0;
+    Known known;
+    const std::wstring percent = std::to_wstring(scale) + L"%";
+    const std::string file = std::to_string(scale) + "-changed-";
+    for (std::size_t i = 0; i < changed.size(); ++i) {
+        const Shot& now = changed[i];
+        const bool back = now.snapshot.scale == 100;
+        const std::size_t step = back ? i - 1 : i;      // the display goes back after the last step
+        if (step >= base.size() || step >= fresh.size())
+            break;
+        const Snapshot& before = back ? fresh[step].snapshot : base[step].snapshot;
+        const Snapshot& after = back ? base[step].snapshot : fresh[step].snapshot;
+        State state;
+        state.name = now.name;
+        for (const Window& w : now.snapshot.windows)
+            state.windows += !w.parent && now.snapshot.shown(w);
+        auto found = findProblems(now.snapshot, &base[step].snapshot);
+        for (Finding& f : keptSizes(before, after, now.snapshot))
+            found.push_back(std::move(f));
+        state.coverage = coverage(now.snapshot, found);
+        state.verdict = compare(findProblems(base[step].snapshot), found);
+        state.verdict.before.clear();
+        std::set<std::string> there;
+        for (const Finding& f : findProblems(after, &base[step].snapshot))
+            there.insert(f.key);
+        for (auto* list : {&state.verdict.problems, &state.verdict.notes})
+            std::erase_if(*list, [&](const Finding& f) { return there.contains(f.key); });
+        known.drop(state.verdict);
+        if (!o.pictures.empty())
+            savePictures(o, back ? base[step] : fresh[step], now, back ? Captions{file, L"100%", L"back at 100%"} : Captions{file, L"started at " + percent, L"changed to " + percent},
+                state.verdict.problems, number, remarks);
         result.states.push_back(std::move(state));
     }
     return result;
@@ -384,6 +474,15 @@ Report check(const Options& o)
             if (o.mode == Mode::real && scale == scaleToCompare(o) && !gone && !shots.empty())
                 compareAlone(o, shots, report, remarks);
             report.scales.push_back(judge(o, base, shots, scale, remarks));
+            report.scales.back().error = error;
+            if (!o.change || !error.empty() || gone)
+                continue;
+            std::vector<Shot> changed;
+            bool goneThen = false;
+            error = display.setScale(100);
+            if (error.empty())
+                error = measure(o, scale, changed, remarks, goneThen, &display);
+            report.scales.push_back(judgeChange(o, base, shots, changed, scale, remarks));
             report.scales.back().error = error;
         }
         if (o.mode == Mode::fake && !gone)

@@ -6,7 +6,8 @@ On the left is a window as its author sees it, on a screen set to 100%. On the r
 set to 150% gets.
 
 rsScaled is a command line tool and a GitHub Action. It starts a Windows program at 100% and again at the scales you
-name, and lists what no longer fits, with a picture of the same control at both scales. For the window above, which is
+name, and lists what no longer fits, with a picture of the same control at both scales. In a workflow it can also change the scale while
+the program runs. For the window above, which is
 one of the sample programs in this repository, it says:
 
 ```
@@ -29,6 +30,7 @@ covered-text "Printing region": 30x17 of it is under Edit
 | `overlap` | Two buttons, fields or lists lie on each other by more than 2 px (at 100%) |
 | `outside-container` | A button, field or list sticks out of its container by more than 3 px (at 100%) |
 | `window-too-big` | The window is larger than the screen without the taskbar |
+| `kept-size` | Only with `change`, see below: texts still have the size of before the scale changed |
 
 Text that the program shortens with "..." itself is a note, not a problem. So is a window that would fit but opened
 partly outside the screen.
@@ -44,7 +46,8 @@ often touch on purpose.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/use-light.webp"><img align="right" width="110" src="docs/images/art/use-dark.webp" alt=""></picture>
 
-The [releases](../../releases) have a finished build for 64-bit Windows. Keep its files in one folder. It checks 64-bit
+The [releases](../../releases) have a finished build for 64-bit Windows, with the SHA-256 of each file in `SHA256SUMS.txt`. Keep its files
+in one folder. It checks 64-bit
 and 32-bit programs. It calls functions that Windows has since Windows 10 version 1703. I ran it on the Windows Server 2025
 of GitHub's runners and in Wine, and not on other versions of Windows.
 
@@ -97,7 +100,7 @@ not set to 100%, the program starts once more for this. A control that only look
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/action-light.webp"><img align="right" width="110" src="docs/images/art/action-dark.webp" alt=""></picture>
 
 ```yaml
-- uses: Revengesuzuki/rsScaled@main
+- uses: Revengesuzuki/rsScaled@v1.0.0
   with:
     program: build/Release/settings.exe
     scales: 125,150
@@ -108,6 +111,24 @@ not set to 100%, the program starts once more for this. A control that only look
 
 The job has to run on `windows-latest`. The action builds rsScaled, sets the screen to 1920x1080, changes the real
 display scale, and puts everything back at the end, also when it is stopped with Ctrl+C. At that size the runner offers 100% to 175%. I have not tried more.
+
+`change: true` looks at something that no start can show: what happens when the scale changes while the program runs. That is what a
+program goes through when its window moves from a laptop to a monitor, or the laptop is docked. rsScaled starts it at 100%, changes the
+scale of the display, looks, presses the names, changes the scale back and looks once more. What a start at the same scale shows too
+is left out, so the report has only what the program forgot:
+
+```
+150%, changed while the program runs
+  start: 1 window, 7 texts checked, 2 problems
+    only after the change:
+      cut-text "Save changes": 12 of 106 px are cut off at the left and right
+        Button id 15 in "Backup"
+      kept-size "Last copy: yesterday at 22:10": 1 of 7 texts in this window still have the size for 100%
+        Static id 11 in "Backup"
+```
+
+A program that takes the scale only when it starts is enlarged by Windows then. There is nothing to find in its windows, and the result is 2
+with the reason. This part is not compared with a start without rsScaled. On the command line this is `--change`, and it needs `--mode real`.
 
 `press` names buttons, tabs or menu items to press one after the other, and the windows are checked again after each
 one. The step fails when something is found or could not be
@@ -158,6 +179,8 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
   it can also miss one or two rows at the bottom.
 - The line under a letter that marks a shortcut key. It may be cut off while the letter is whole.
 - Windows that need more than pressing a named element to open.
+- A change of the scale at your desk. `--change` needs a display that may be changed, so it works only on a runner of GitHub. It changes
+  the scale of one display. A window that moves between two displays gets the same message from Windows, but I have not tried that.
 - Windows that have more than 50 million pixels together, about six screens of 3840x2160. The rules look at all of them, but the
   windows at the back get no picture and are not compared with a start without rsScaled. The same goes for windows that are left
   after 30 seconds of taking pictures.

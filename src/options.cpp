@@ -11,6 +11,8 @@ const char* const usage =
     "  --mode fake|real    fake tells only this program about the scale (default)\n"
     "                      real changes the display scale, only on a GitHub-hosted runner\n"
     "  --scales LIST       scales to try, for example 125,150 (default 150)\n"
+    "  --change            also change the scale while the program runs, as when its window\n"
+    "                      moves to another screen, and change it back. Only with --mode real\n"
     "  --press NAME        press the element with this name before looking again,\n"
     "                      can be given more than once\n"
     "  --screen WxH        screen size on a GitHub-hosted runner (default 1920x1080)\n"
@@ -63,8 +65,8 @@ std::string parseOptions(const std::vector<std::string>& args, Options& out)
             ++i;
             break;
         }
-        if (name == "--strict") {
-            out.strict = true;
+        if (name == "--strict" || name == "--change") {
+            (name == "--strict" ? out.strict : out.change) = true;
             continue;
         }
         if (name == "--help" || name == "--version") {
@@ -108,6 +110,8 @@ std::string parseOptions(const std::vector<std::string>& args, Options& out)
     }
     if (i == args.size())
         return "no program given";
+    if (out.change && out.mode != Mode::real)
+        return "--change needs --mode real, because Windows itself has to tell the program";
     out.program = args[i++];
     out.arguments.assign(args.begin() + static_cast<std::ptrdiff_t>(i), args.end());
     return {};

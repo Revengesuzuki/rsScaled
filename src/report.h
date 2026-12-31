@@ -19,6 +19,7 @@ struct ScaleResult {
     int scale = 0;
     std::string error;      // why this scale could not be checked, empty when it was
     std::vector<State> states;
+    bool changed = false;   // the program was running at 100% when the display went to this scale
 };
 
 struct Report {

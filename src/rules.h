@@ -14,6 +14,7 @@ enum class Rule {
     outside,        // a control is partly outside its container
     tooBig,         // the window is larger than the work area
     shortened,      // note: the program itself put "..." at the end
+    keptSize,       // texts have the size of before the scale changed
     offScreen,      // note: the window would fit but opened partly outside
 };
 
@@ -45,6 +46,10 @@ std::vector<Finding> findProblems(const Snapshot& s, const Snapshot* base = null
 // A fake run does not reach everything: menus and some system fonts keep their 100% size.
 // Takes texts that did not grow out of the snapshot and returns them, and marks such windows.
 std::vector<std::string> dropUnscaled(const Snapshot& base, Snapshot& scaled);
+
+// For a program that was running when the scale changed from "before" to "after": the texts in "now" that have not
+// followed. The other two are from starts at those scales, so a text that is the same in both does not count.
+std::vector<Finding> keptSizes(const Snapshot& before, const Snapshot& after, const Snapshot& now);
 
 struct Verdict {
     std::vector<Finding> problems;  // new at this scale
