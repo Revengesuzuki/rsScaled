@@ -1440,12 +1440,33 @@ their text first and then make the control as large as that.
 
 It is in the branch `longer-texts` and stays there until 1.0.0 is out.
 
-**3.0.0: open.** What speaks for each of the other two:
+What the run on Windows Server 2025 showed on 31 December 2026 (`ci`, run 97, with `windows`, `action` and `following`): all three planted places are
+found and the clean sample has nothing, built for 64 bits at a real and a fake scale and for 32 bits at a fake one. Pressing by name works with
+longer names too. `following` had no false alarm in the 14 ways. The job `harmless` with longer texts: project, `.git` folder and home folder as before, no file
+and no key of rsScaled, no network connection. One line of it was wrong, because its list of programs that may start did not have the
+new sample. That is corrected, and the whole job has to run once more.
+Not tried: programs of others, MFC, language files of their own, and scripts other than Latin. How often it is wrong is
+not known. That needs a count like the one for `--change` before the release.
 
-- Programs that draw their texts with DirectWrite or by themselves: WPF, WinUI, Qt, browsers. rsScaled sees only the size of their windows. A hook
-  for DirectWrite would reach few of them, because most draw with a library of their own. UI Automation gives the place of each text
-  for all of them, and `--press` uses it already. What it does not tell is how much of a text is cut off. That needs a trial first.
-- Looking at every page of a window with tabs without naming them. Smaller, and safe. This is the choice when the trial fails.
+**3.0.0: programs that draw their texts themselves, first WPF.** Chosen on 31 December 2026 after a trial, which is in the branch `self-drawn` as
+`tests/elements.cpp`, `samples/wpf.cs` and `tests/qt_trial.py`. For these programs rsScaled knows nothing but the size of the window, so the result is always 2.
+A hook for DirectWrite would reach few of them, because most draw with a library of their own. UI Automation reaches all, from outside, and
+`--press` uses it already. What it told at 100% and at 150%:
+
+| | WPF | Qt |
+| --- | --- | --- |
+| Place of a text | yes | yes |
+| Text wider than its button, check box or label | yes, it gives the size of the whole text: 144 px in a button of 60 | no, only the size of the control |
+| Text cut off by its cell in a grid | only the size of the whole text, not that it is cut | - |
+| Text without enough height of its own | no | only the height of the control |
+| Text under another control, or past the edge of the window | yes | yes, by the size of the control |
+
+What is to be done: turn the elements into the windows and texts of a snapshot, so that the same rules judge them, and compare with 100% as before.
+Where the size of the text is not known, as in Qt, the report has to say that cut text is not checked, and the result stays 2. For
+a text cut off by a cell of a grid the picture may tell: the letters end before the place that UI Automation gives. Not tried.
+WPF makes everything larger by the same factor, 1.5 for each number in the trial. So its windows go wrong less often than those of Win32, mostly
+when the screen is too small. When this finds nothing that somebody would want to know, the pages of windows with tabs are the
+next choice: smaller, and safe.
 
 The candidates as they were written down first:
 
