@@ -2049,6 +2049,15 @@ void elements()
     away.where = {58, 195, 152, 211};
     CHECK(found({viewer, itsBar, inside}, {viewer, itsBar, away}).empty());
 
+    // The page of a tab is in the tab, which is only as large as its caption.
+    const Element tabs{-1, 50018, false, {58, 71, 300, 200}, "", ""}, tab{0, 50019, false, {60, 73, 120, 93}, "", "Paper"}, caption{1, text, false, {66, 75, 110, 91}, "", "Paper"};
+    Element onPage = label;
+    onPage.parent = 1;
+    onPage.where = {66, 100, 160, 116};
+    CHECK(findProblems(shot({tabs, tab, caption, onPage})).empty() && shot({tabs, tab, caption, onPage}).drawn.size() == 2);
+    onPage.where = {66, 190, 160, 206};
+    CHECK(findProblems(shot({tabs, tab, caption, onPage})).size() == 1);
+
     const Snapshot s = shot({wide, inWide, label, field});
     const Coverage c = coverage(s);
     CHECK(c.texts == 2 && c.notChecked.empty() && c.unseen.empty());
