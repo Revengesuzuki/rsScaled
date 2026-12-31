@@ -26,7 +26,7 @@ $expected['sample-old-planted'] = $expected['sample-planted'] | Where-Object { $
 # These have nothing wrong after a start. The planted one goes wrong when the scale changes while it runs.
 $expected['changing-clean'] = @()
 $expected['changing-planted'] = if ($Mode -eq 'real') { @('cut-text: Save changes', 'kept-size: Last copy: yesterday at 22:10', 'kept-size: Copies are removed after one year',
-        'cut-text: Copies are removed after one year', 'outside-container: Remove old copies', 'overlap: More') } else { @() }
+        'cut-text: Copies are removed after one year', 'outside-container: Remove old copies', 'overlap: More', 'overlap: Options') } else { @() }
 $press = @{ changing = @('More', 'Options'); sample = @('More settings', 'Export'); forms = @('Schedule') }
 $tool = "$Bin/rsscaled.exe"
 $runs = @()
