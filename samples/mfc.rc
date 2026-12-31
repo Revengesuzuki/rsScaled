@@ -1,0 +1,38 @@
+#include <windows.h>
+
+#pragma code_page(65001)
+
+1 24 "sample.manifest"
+
+#define TEXTS(WIDTH) \
+    LTEXT "Name of the printer:", 201, 8, 8, WIDTH, 9 \
+    EDITTEXT 202, 180, 6, 60, 13 \
+    CHECKBOX "Print in colour", 203, 8, 26, WIDTH + 12, 10, WS_TABSTOP \
+    LTEXT "", 205, 8, 42, WIDTH, 9 \
+    LTEXT "", 206, 8, 56, WIDTH, 9 \
+    LTEXT "", 207, 8, 70, WIDTH, 9 \
+    PUSHBUTTON "Close the window", 2, 160, 92, 90, 14
+
+100 DIALOGEX 0, 0, 260, 112
+STYLE DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Printer"
+FONT 9, "Segoe UI", 400, 0, 0
+BEGIN
+    TEXTS(160)
+END
+
+101 DIALOGEX 0, 0, 260, 112
+STYLE DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Printer"
+FONT 9, "Segoe UI", 400, 0, 0
+BEGIN
+    TEXTS(76)
+END
+
+STRINGTABLE
+BEGIN
+    10  "The printer is ready"
+    11  "%d pages are left"
+    12  "It is on floor %1"
+    13  "Printers and scanners"
+END

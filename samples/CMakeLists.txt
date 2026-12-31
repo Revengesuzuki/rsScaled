@@ -85,6 +85,23 @@ foreach(language german english)
     add_dependencies(growing growing-${language})
 endforeach()
 
+# With MFC, which not every Visual Studio has
+if(MSVC)
+    include(CheckIncludeFileCXX)
+    set(CMAKE_REQUIRED_DEFINITIONS -D_WIN32_WINNT=0x0A00 -DUNICODE -D_UNICODE)
+    check_include_file_cxx(afxwin.h RSSCALED_MFC)
+    if(RSSCALED_MFC)
+        foreach(kind planted clean)
+            add_executable(mfc-${kind} WIN32 mfc.cpp mfc.rc)
+            set_target_properties(mfc-${kind} PROPERTIES OUTPUT_NAME "mfc-${kind}${RSSCALED_32}")
+            target_include_directories(mfc-${kind} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+            target_compile_definitions(mfc-${kind} PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0A00 $<$<STREQUAL:${kind},planted>:PLANTED>)
+            target_link_options(mfc-${kind} PRIVATE /MANIFEST:NO /ENTRY:wWinMainCRTStartup)
+            add_dependencies(growing mfc-${kind})
+        endforeach()
+    endif()
+endif()
+
 # Every Windows has this compiler, so the Windows Forms samples need no extra SDK.
 find_program(CSC csc.exe PATHS "$ENV{WINDIR}/Microsoft.NET/Framework64/v4.0.30319" NO_DEFAULT_PATH)
 if(CSC)
