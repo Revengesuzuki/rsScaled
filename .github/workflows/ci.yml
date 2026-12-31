@@ -107,6 +107,7 @@ jobs:
           path: |
             build/bin/sample-*.exe
             build/bin/changing-clean.exe
+            build/bin/translated-clean*.exe
             build/bin/rude.exe
       - name: Fake against real
         if: (success() || failure()) && steps.build.outcome == 'success'
