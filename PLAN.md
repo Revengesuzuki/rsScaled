@@ -1418,8 +1418,8 @@ With the code for 3.0.0 (run 111 of `ci`) a WPF program is looked at too. For it
 and no network connection. One line of that run was wrong: `wsl.exe` seemed to be started by rsScaled. Its code starts two programs, the one under test and `rsscaled-load32.exe`, and
 Windows gives the number of a program that has ended to the next one. The test asked only for the number. It looks at the time now, and names what another program
 started with the same number. Run 114 is green and shows that this happens: another program got the number of `rsscaled.exe` 70 seconds after its end and started something. For
-`wsl.exe` in run 111 the time was not written down, so there it is the likely reason and not a proven one. The branches `sixth-review` and `longer-texts` still have the
-test without the time. Run 112 for the first and run 113 for the second are green in all jobs.
+`wsl.exe` in run 111 the time was not written down, so there it is the likely reason and not a proven one. The branches `sixth-review` and `longer-texts` have the
+same test now. Run 115 for the first and run 116 for the second are green in all jobs.
 
 Not tried: other versions of Windows, a cancelled workflow, a full disk, and the actions of GitHub that `action.yml` uses.
 
@@ -1542,13 +1542,15 @@ Corrected after another review on the same day, whose first finding was that WPF
   or stick out than real ones. The test runs with the others and fails above 120.
 - A control that says it scrolls but is no scroll viewer, and a page that touches its tab.
 
-Run 117 of `ci`, before the last of these corrections: 204 looks, 23,022 texts, no false alarm, also with the newest .NET that follows a change of the scale.
+Run 120 of `ci` has all of this and is green in every job, `harmless` and the action too: 204 looks, 23,022 texts, no false alarm, also with the newest .NET that follows a change of the scale.
 
 In lists, trees and tables nothing is checked, because they scroll. A text that is too wide for its own place in a grid is only seen when it reaches the next one. A text
 that a program draws without an element is not seen at all. A program that takes the scale only when it starts, as most with WPF do, gives 2 with `--change`.
 
 Review of `src/elements.cpp`, `src/inside.cpp` and what the rules make of them: the round on 31 December 2026 found the points above. One round over the corrected code
-found nothing, and the next one found the points above. So the count starts again: two in a row without a finding are needed.
+found nothing, and the next one found the points above, so the count started again. After the last correction two rounds found nothing. The first gave 6,000 windows with elements by chance,
+damaged ones too, to the code with the sanitizers of GCC: no error, and the file of `--keep` gives the same as the look itself. In 13,800 windows a button kept its width while its
+text grew, and all were reported. The second read each rule once more with the elements in mind. Both were on the same day and by the same reader as the corrections.
 
 These are samples of my own. Not tried: programs of others. That needs Windows, and the logs of the machines that cost nothing are public.
 
@@ -1564,7 +1566,7 @@ The candidates as they were written down first:
 0. Release 1.0.0. The code is in `main`, the release is a draft, and the owner publishes it. Until then the README names `@v0.9.13` and
    says that `change` comes with 1.0.0, in four places: the introduction, the row `kept-size`, the example for a workflow and the text
    below it. On the day of the release these go back, and `rsScaled-example` moves to `@v1.0.0`.
-1. For 3.0.0: two reviews of the code for WPF in a row without a finding, and WPF programs of others. For 2.0.0: `--longer` on programs of others on Windows
+1. For 3.0.0: WPF programs of others. For 2.0.0: `--longer` on programs of others on Windows
    itself. In Wine it is done, see Versions.
 2. Run `--change` on programs of others, in a way that names none of them in a public log. Wine cannot do it.
 3. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does
