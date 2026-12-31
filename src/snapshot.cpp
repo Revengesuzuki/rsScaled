@@ -1,5 +1,7 @@
 #include "snapshot.h"
 
+#include "elements.h"
+
 #include <algorithm>
 #include <charconv>
 #include <istream>
@@ -164,11 +166,40 @@ public:
                 text.replace(text.size() - added.size(), added.size(), tail);
                 return true;
             }
-        return false;
+        return inside(text);
     }
 
 private:
-    std::unordered_map<std::string, std::string> texts_;
+    // "Folder: Copies", which the program puts together from two texts
+    bool inside(std::string& text) const
+    {
+        if (const auto it = parts_.find(text); it != parts_.end()) {
+            text = it->second.first;
+            return it->second.second;
+        }
+        std::string out = text;
+        bool any = false;
+        for (const auto& [after, before] : texts_) {
+            if (after.size() < 6 || after.size() >= text.size())
+                continue;
+            if ((work_ += text.size()) > 50'000'000)    // seconds, for a program with very many texts
+                break;
+            if (const std::size_t at = out.find(after); at != std::string::npos) {
+                out.replace(at, after.size(), before);
+                any = true;
+            }
+        }
+        parts_.emplace(text, std::pair(out, any));
+        text = std::move(out);
+        return any;
+    }
+
+    mutable std::unordered_map<std::string, std::pair<std::string, bool>> parts_;
+    mutable std::size_t work_ = 0;
+    struct LongestFirst {
+        bool operator()(const std::string& a, const std::string& b) const { return a.size() != b.size() ? a.size() > b.size() : a < b; }
+    };
+    std::map<std::string, std::string, LongestFirst> texts_;
     std::map<std::string, std::string> ends_;
 };
 
@@ -188,6 +219,8 @@ bool readSnapshot(std::istream& in, Snapshot& out, std::string& error)
     std::unordered_map<std::uint64_t, int> known;   // how deep in others each window is
     bool ended = false;
     Restorer restorer;
+    std::map<std::uint64_t, std::vector<Element>> elements;     // for each top-level window
+    std::size_t elementCount = 0;
     for (int number = 2; std::getline(in, line); ++number) {
         Fields f(line);
         const std::string kind = f.text();
@@ -238,6 +271,20 @@ bool readSnapshot(std::istream& in, Snapshot& out, std::string& error)
             const std::string tail = unescapeField(f.text()), added = unescapeField(f.text());
             restorer.add(before, after, tail, added);
             out.longerTexts.emplace_back(before, after);
+        } else if (kind == "element") {
+            auto& list = elements[f.number<std::uint64_t>()];
+            Element e;
+            e.parent = f.number<int>();
+            e.type = f.number<int>();
+            e.offscreen = f.number<int>() != 0;
+            e.where = f.rect();
+            e.id = unescapeField(f.text());
+            e.text = unescapeField(f.text());
+            list.push_back(std::move(e));
+            if (++elementCount > most) {
+                error = "the snapshot has more elements than rsScaled can look at";
+                return false;
+            }
         } else if (kind == "end") {
             ended = true;
             break;
@@ -260,6 +307,8 @@ bool readSnapshot(std::istream& in, Snapshot& out, std::string& error)
     for (Drawn& d : out.drawn)
         d.longer = restorer.restore(d.text);
     out.index();
+    for (const auto& [top, list] : elements)
+        addElements(out, top, list);
     return true;
 }
 
@@ -315,6 +364,12 @@ std::unordered_map<std::uint64_t, std::string> stableKeys(const Snapshot& s)
         // Windows Forms uses the handle as the id, which is different every time.
         if (w.id > 0 && w.id < 0x10000 && !cls.starts_with("windowsforms"))
             key += '#' + std::to_string(w.id);
+        if (!w.name.empty()) {
+            key += '#';
+            for (const char c : w.name)
+                if (c < '0' || c > '9')
+                    key += c;
+        }
         key += '.' + std::to_string(seen[key]++);
         keys[w.handle] = std::move(key);
     }

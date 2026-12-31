@@ -1,4 +1,5 @@
 #include "display.h"
+#include "inside.h"
 #include "options.h"
 #include "picture.h"
 #include "press.h"
@@ -96,9 +97,27 @@ std::string look(const Options& o, Program& program, int scale, bool changed, co
     shot.snapshot.scale = scale;
     shot.snapshot.fake = o.mode == Mode::fake;
     shot.snapshot.display = displayScale();
+    // A fake scale does not reach these programs, so there is nothing to compare.
+    std::string lines;
+    if (o.mode == Mode::real) {
+        std::vector<std::uint64_t> tops;
+        for (const Window& w : shot.snapshot.windows)
+            if (tellsSizeOfTexts(w))
+                tops.push_back(w.handle);
+        for (const std::uint64_t top : tops) {
+            std::vector<Element> elements;
+            if (const std::string problem = elementsIn(reinterpret_cast<HWND>(static_cast<ULONG_PTR>(top)), elements); !problem.empty())
+                remarks.insert("of a window that draws its texts itself, " + problem);
+            addElements(shot.snapshot, top, elements);
+            lines += elementLines(top, elements);
+        }
+    }
     if (!o.keep.empty()) {
         const auto file = std::filesystem::path(fromUtf8(o.keep)) / (kept + ".tsv");
-        if (!mayReplace(file, snapshotStart) || !save(file, program.lastFile()))
+        std::string text = program.lastFile();
+        if (const std::size_t end = text.rfind("end\n"); end != std::string::npos)
+            text.insert(end, lines);
+        if (!mayReplace(file, snapshotStart) || !save(file, text))
             remarks.insert("could not write to " + o.keep);
     }
     if (changed)

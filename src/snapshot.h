@@ -36,6 +36,7 @@ struct Window {
     bool followed = true;       // false when it kept its 100% size in a fake run
     std::string className;
     std::string text;
+    std::string name = {};      // of an element, see elements.h
     bool longer = false;        // the program got a longer text, and "text" is the one before
 };
 

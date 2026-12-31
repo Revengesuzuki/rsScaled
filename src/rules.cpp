@@ -215,6 +215,8 @@ private:
         f.place = keys_.at(w.handle);
         f.window = top.text;
         f.control = w.parent ? w.className : std::string();
+        if (!w.name.empty() && w.name != text)
+            f.control += ' ' + w.name;
         f.id = w.id > 0 && w.id < 0x10000 && !plainClass(w.className).starts_with("windowsforms") ? w.id : 0;
         f.text = text;
         f.message = std::move(message);
