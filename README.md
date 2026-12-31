@@ -45,13 +45,14 @@ often touch on purpose.
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/use-light.webp"><img align="right" width="110" src="docs/images/art/use-dark.webp" alt=""></picture>
 
 The [releases](../../releases) have a finished build for 64-bit Windows. Keep its files in one folder. It checks 64-bit
-and 32-bit programs. The newest one is version 0.9.7. This page describes version 0.9.8, which is not released yet because it
-has not been tested on Windows. In 0.9.7 most texts in windows that run from right to left are counted as checked but are not, and at a
-fake scale a maximized window is higher than it would really be, by 24 px at 150%.
+and 32-bit programs.
 
 ```
 rsscaled --scales 125,150 --pictures out settings.exe
 ```
+
+Give the program with its path. With a name alone Windows looks beside `rsscaled.exe` first, then in the current folder, in
+its own folders and in `PATH`, and starts the first program of that name. Batch files are refused.
 
 Your display settings stay as they are. Only the program under test is told that the scale is different, which the
 report calls a fake scale. This does not reach everything:
@@ -62,6 +63,7 @@ report calls a fake scale. This does not reach everything:
 - The text of menus is not checked for that reason.
 - A maximized window at a fake 125% is 12 px higher than it would really be. In a program that sets a least size for its window
   it can be too high at every fake scale, by 24 px at 150%.
+- A window for which the program names a place but no size can be up to 18 px too high at a fake 150%.
 - In a program without visual styles the boxes of check boxes keep their size too. With visual styles they can have another
   size than at the real scale, because Windows has not loaded its pictures for a scale that the display does not have. At a
   fake 125% a box had 13 px instead of 16.
@@ -73,7 +75,8 @@ I compared fake and real scales in 18 programs at 150%. All but one of the texts
 One finding came up only at the fake scale. In nine 32-bit programs all of the texts that grew had the same size, and one
 finding came up only at the real scale. When the two disagree, believe the real one, which you get in a workflow.
 
-The program and everything it started are closed at the end, so do not run rsScaled on something with unsaved work.
+The program and everything it started are closed at the end, so do not run rsScaled on something with unsaved work. It runs
+as it does when you start it yourself, with your files and your settings.
 It loads a DLL into the program and changes how a few Windows functions behave there. Virus scanners may dislike that.
 
 A program can also break because of the DLL. So rsScaled starts it once more without it, presses the same names, and
@@ -118,7 +121,9 @@ described in [action.yml](action.yml). So far the action has only run inside thi
 | 1 | At least one problem |
 | 2 | Could not check: the program did not start or ended early, a window has no text that rsScaled can see, there is no element with a name given to `press`, the program opens other windows or looks different without rsScaled, or an option is wrong |
 
-`--json FILE` writes the report for other tools.
+`--json FILE` writes the report for other tools. A file of that name is replaced only when it is empty or an earlier report of
+rsScaled, otherwise nothing is started and the result is 2. The same goes for the files of `--keep`, with a note in the
+report. `--pictures` replaces pictures with the same names, like `150-1-cut-text.png`, so give it a folder of its own.
 
 ## What it cannot see
 

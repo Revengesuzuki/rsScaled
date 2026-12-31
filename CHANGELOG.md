@@ -1,12 +1,11 @@
 # Changes
 
-## 0.9.8, not released yet
-
-Tested in Wine and on Linux. The test on Windows has not run for it.
+## 0.9.8, 31 December 2026
 
 - A window for which the program names no size was too high at a fake scale, by 18 px at 150%, because Windows made it for
   the taskbar of the display. A maximized window was too high too, by 24 px. So text at the lower edge that is cut off at
-  the real scale could be missed. Both have the real size now, except a maximized window at 125%, which stays 12 px too high.
+  the real scale could be missed. Both have the real size now, with two exceptions: a maximized window at 125% stays 12 px too high, and a window for which
+  the program names a place but no size stays as it was.
 - A menu bar that a program draws in memory first could be reported as cut off at a fake scale. Its place is known now, and
   it is left out like the other menu bars.
 - In a window that runs from right to left, as in programs for Arabic or Hebrew, most texts were counted as checked but never
@@ -25,6 +24,12 @@ Tested in Wine and on Linux. The test on Windows has not run for it.
 - When a program ended after a step from `--press`, the report said that it opens a window without rsScaled, as if rsScaled had
   ended it. The start without rsScaled takes the same steps now.
 - A program that ends with a small negative number like -1 was said to have crashed.
+- `--json` and `--keep` replaced any file with the name they were given. Now they leave a file alone that is not from rsScaled.
+- A batch file is refused. Windows gives it to `cmd.exe`, which reads the arguments by other rules and could run a part of them.
+- `rsscaled.exe` takes the libraries it needs from Windows only, and no longer one that lies in its own folder. The DLL in the
+  program under test does the same with what it loads by name.
+- A window that is its own parent in a damaged file from `--keep` made `replay`, a tool for the developer, run forever or crash.
+- When memory runs out, rsScaled ends with 2, closes the program and gives a runner its display scale back.
 - The report says when it could not write the pictures. A line break in the name of a control no longer breaks a line of the
   report, and a very long class name no longer makes the JSON file invalid.
 

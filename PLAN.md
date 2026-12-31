@@ -1,6 +1,6 @@
 # rsScaled plan
 
-Working document, last changed 31 December 2026. Deadline 25 January 2027.
+Working document, last changed 31 December 2026. Deadline 7 January 2027. It was 25 January before.
 
 ## What it does
 
@@ -186,9 +186,10 @@ Known gaps:
 | 20 January | Read all of the code, change it on purpose, tests for what nobody noticed | Done on 26 December |
 | 20 January | Tests for the two parts of the probe, a shorter test on Windows | Done on 27 December |
 | 20 January | Sizes of all common controls at a fake scale, 32-bit programs, the default font of Windows Forms | Done on 27 December |
-| 20 January | Read all of the code once more, tests for what starts the program | Done on 31 December, only in Wine |
+| 20 January | Read all of the code once more, tests for what starts the program | Done on 31 December |
 | 20 January | 12 more programs, corrections to the report about programs that end | Done on 31 December, only in Wine |
-| 23 January | Fixes only after 21 January, then the final version | |
+| 7 January | The test on Windows for version 0.9.8, the first round of the last review | Done on 31 December |
+| 7 January | The rest of what is missing for version 3.0.0 | |
 
 ## What the field test showed
 
@@ -1106,8 +1107,8 @@ Written on 27 December 2026, after two short runs on Windows with 35 of the prog
 - A main window without a size gets 3/4 of the width of the work area. For the height Windows first takes off 28 px, the
   height of a minimized window at 100%: 753 px of 1032, 744 of 1020, 735 of 1008 and 726 of 996. The 28 px stay the same at a
   real 125%, 150% and 175%. On the runner the scale is changed without signing in again, so on other computers they may
-  grow. The probe names this size when the program names none and there is one monitor. Windows also ignores the place that
-  the program names then.
+  grow. The probe names this size when the program names none and there is one monitor. I wrote here that Windows ignores the
+  place that the program names then. That was wrong, see "The first run on Windows for version 0.9.8".
 - Windows asks a window before it is maximized and offers the size of the screen. The probe answers with the work area for
   the other scale in the default window procedures. At 150% and 175% Windows takes it. At 125% the taskbar grows by 12 px,
   the borders below the window have 8 px each, and the size still covers the real work area. Then Windows uses the real one.
@@ -1160,8 +1161,7 @@ warnings, the exit codes and the names of the pictures in it are those of the pr
 Of 20 changes on purpose to the new lines, 3 stay unnoticed in Wine: the ends of a Hebrew text, whose letters have about the same
 space on both sides, the advances of bytes with a multi-byte code page, and the scale of a window of another program.
 
-All of this ran only in Wine. On Windows these are still open: the new parts of `draw_tests.cpp` and `fake_tests.cpp`, above all
-where the DC of a mirrored window begins and which side of its region is painted again, and the sizes from the section before.
+All of this ran only in Wine at first. On Windows it passes too, see "The first run on Windows for version 0.9.8".
 
 I read the parts about windows from right to left and about the sizes of windows a second time on the same day. That gave one
 more mistake and three limits:
@@ -1171,7 +1171,7 @@ more mistake and three limits:
 - A window that answers `WM_GETMINMAXINFO` itself, without the default window procedure, gets the real work area when it is
   maximized. Many programs do this to set a least size. It is in the README now.
 - In a mirrored window, Wine gives the places of the items of a menu bar as if it were not mirrored, and the rule for menu bars
-  fits that. If Windows gives the true places, the texts in such a bar are reported as before version 0.9.8.
+  fitted that. Windows gives the true places. The rule follows Windows now, and Wine is left out of this test.
 - GDI+ text in a mirrored window is not tested. Wine draws it at another height than in a normal window.
 
 ## Tenth sample, only in Wine: the rule
@@ -1220,27 +1220,69 @@ The runs showed two mistakes in what the report says about a program that ends. 
 
 - After a step from `--press`, the start without rsScaled did not take the step. So the report said that the program opens a
   window without rsScaled. `sample-clean.exe quit` in `tests/samples.ps1` is the test. In Wine I ran the same start by hand,
-  with a substitute for UI Automation. Not verified on Windows.
+  with a substitute for UI Automation. On Windows the test passes.
 - An exit code of -1 was called a crash, because it is above 0xC0000000 without its sign. The limit is 0xF0000000 now, and
-  `program_tests.cpp` has four codes. Not verified on Windows, but the code only looks at the number.
+  `program_tests.cpp` has four codes. On Windows the test passes.
 
 Beyond the rule I gave the program with the start picture a `--settle` of 9000, and its next window was checked. The README says
 that now.
 
 `draw_tests.cpp` needs the font Tahoma. In Wine that is a package of its own, `fonts-wine` on Ubuntu.
 
+## The first run on Windows for version 0.9.8
+
+On 31 December 2026. Five of the six test programs failed, for these reasons:
+
+- A window with a place but no size. Windows keeps the place. The size goes from there to the right and lower end that the
+  window would have at a place of Windows' own choice, which is a little further away for each new window. The probe took the
+  program's place away. Now it leaves such a window alone, so it is as high as with the taskbar of the display.
+- The menu bar of a mirrored window that a program draws itself, as described above.
+- Two tests were wrong. One compared windows that Windows puts a little further to the right each time. The other did not wait
+  until Windows had ended a program.
+
+With these corrections the test passes: the test programs, the package away from the build folder, the sizes of controls at
+three scales, and the samples at the real scale, at a fake one, and on a display at 150%.
+
+## First round of the last review
+
+On 31 December 2026: all of `src`, the action, both workflows, and the README against the program. For the parts of the probe
+that watch the drawing and fake the scale I relied on the two readings above and looked only at what they load. The question was
+what happens with broken or hostile input, and whether rsScaled can hurt a file or a computer. Seven corrections, all in the
+CHANGELOG for version 0.9.8:
+
+- `--json notes.txt` replaced the file, whatever was in it. The same went for `100-0.tsv` in the folder for `--keep`.
+- `readSnapshot` took windows without a parent, in each other or in themselves. 48,000 pairs of damaged snapshots, made at
+  random from nine real ones, were read with the address and undefined behaviour checks of GCC. Before the correction this
+  crashed at once. After it, about 9,200 pairs were still readable and were judged, without a finding.
+- Rectangles as large as an `int` allows made sums overflow.
+- Batch files, exceptions, and the two ways to a library in the wrong folder.
+
+What I looked at and left as it is:
+
+- A program that is named without its path. Windows chooses which one that is, and may take one from the current folder. The user
+  names the program, so the README says how Windows looks for it. The other program that rsScaled starts, `rsscaled-load32.exe`,
+  has its full path. The action starts `cmake` by name from PowerShell, which does not look in the current folder.
+- Pictures replace pictures of the same name.
+- The display changes only on a GitHub-hosted runner. rsScaled ends only programs that it started. It writes to no registry key, and
+  deletes only its own two files in the folder for temporary files.
+- Both workflows can only read the repository, and use no secrets. A pull request runs only the test on Linux.
+  `actions/checkout@v4` and `upload-artifact@v4` ask for Node.js 20, and GitHub runs them with 24 and a warning.
+
+## What is missing for version 3.0.0
+
+1. A second round of the review without a finding, and a third one. The first one had findings, so it does not count.
+2. The action in a repository of its own that is public.
+3. The package on a computer or runner that did not build it.
+
 ## Next
 
-1. The test on Windows for version 0.9.8. Actions are turned off in this repository, so it has not run. When it has passed, take
-   out of the README what it says about 0.9.7 under "At your desk".
-2. Try the action from another repository. Not tried yet. This repository is public since 31 December 2026, so no setting stands
-   in the way any more.
-3. Decision 34 gave no report in four samples. The one problem of its kind in them needed decision 42. Another list is not
+1. The three points above.
+2. Decision 34 gave no report in four samples. The one problem of its kind in them needed decision 42. Another list is not
    worth the runs for this. The list of the ninth sample has 72 repositories that were not asked for.
-4. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does
+3. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does
    not have. Nothing in the program can change that, see below. A table with the real sizes would have to be kept for every
    version of Windows.
-5. A maximized window at a fake 125% is 12 px too high. Windows does not take the smaller size there.
+4. A maximized window at a fake 125% is 12 px too high. Windows does not take the smaller size there.
 
 ## Limits to state in the README
 
@@ -1248,5 +1290,5 @@ Programs that draw their own interface without UI Automation, programs that need
 
 ## The repository is public
 
-Since 31 December 2026. Actions are turned off in the settings. Before they are turned on again, somebody has to decide what
-happens to the old runs.
+Since 31 December 2026. Runners of GitHub for public repositories cost nothing, and only those are used. The workflow `field` does not
+run any more, because its log names other programs.
