@@ -70,11 +70,15 @@ private:
         Rect client;
     };
 
-    // WPF names a scroll viewer a pane, with its scroll bars in it.
+    // WPF names a scroll viewer a pane, with its scroll bars in it. A bar without a place stands for something else that said it scrolls.
     bool scrolls(std::size_t i) const
     {
-        return elements_[i].type == pane && std::any_of(children_[i + 1].begin(), children_[i + 1].end(), [&](std::size_t c) { return elements_[c].type == 50014; });
+        return std::any_of(children_[i + 1].begin(), children_[i + 1].end(),
+            [&](std::size_t c) { return elements_[c].type == 50014 && (elements_[i].type == pane || elements_[c].where.empty()); });
     }
+
+    // As many pixels as this many units have, or more
+    int pixels(int units) const { return (units * dpi_ + 95) / 96; }
 
     // The list of windows begins with the topmost one, and an element lies on those before it.
     void add(std::size_t list, std::uint64_t above, std::uint64_t outer, const Holder* holding, bool scrolled, int depth)
@@ -88,8 +92,9 @@ private:
             const Element& e = elements_[i];
             if (e.type == titleBar || e.where.empty() || (scrolled && e.offscreen))
                 continue;
-            // A tab is only as large as its caption, but its page is in it too.
-            const bool page = list && elements_[list - 1].type == tabItem && intersect(e.where, elements_[list - 1].where).empty();
+            // A tab is only as large as its caption, but its page is in it too. The two may touch.
+            const Rect both = list ? intersect(e.where, elements_[list - 1].where) : Rect{};
+            const bool page = list && elements_[list - 1].type == tabItem && std::min(both.width(), both.height()) <= pixels(2);
             const std::uint64_t parent = page ? outer : above;
             const Holder* const holder = page ? nullptr : holding;
             const Kind kind = kindOf(e.type);
@@ -123,13 +128,16 @@ private:
         }
     }
 
-    // A line has some room above its letters and a little below them.
+    // A line has some room above its letters and a little below them. These places are not outlines of letters but rounded sums, so one pixel
+    // more is left out at the other scales. Otherwise what is one unit too large at 100% too would only be reported there.
     Rect ink(const Element& e) const
     {
         Rect r = e.where;
-        const int above = 3 * dpi_ / 96, below = dpi_ / 96;
+        const int more = dpi_ > 96 ? 1 : 0, above = pixels(3) + more, below = pixels(1) + more;
         if (r.height() > above + below + 4)
             r.top += above, r.bottom -= below;
+        if (r.width() > 6)
+            r.left += more, r.right -= more;
         return r;
     }
 
@@ -159,7 +167,7 @@ private:
 
 bool closedElement(int type) { return kindOf(type).closed; }
 
-bool tellsSizeOfTexts(const Window& top) { return !top.parent && plainClass(top.className).starts_with("hwndwrapper["); }
+bool tellsSizeOfTexts(const Window& w) { return plainClass(w.className).starts_with("hwndwrapper["); }
 
 void addElements(Snapshot& s, std::uint64_t top, const std::vector<Element>& elements)
 {
@@ -167,9 +175,9 @@ void addElements(Snapshot& s, std::uint64_t top, const std::vector<Element>& ele
         if (elements[i].parent < -1 || elements[i].parent >= static_cast<int>(i))
             return;
     if (const Window* w = s.find(top)) {
-        const std::size_t at = static_cast<std::size_t>(w - s.windows.data());
+        const std::size_t at = static_cast<std::size_t>(&s.topOf(*w) - s.windows.data());
         const bool all = Builder(s, Window(*w), elements).run();
-        s.windows[at].partly = !all || elements.size() >= mostElements;
+        s.windows[at].partly |= !all || elements.size() >= mostElements;
     }
     s.index();
 }

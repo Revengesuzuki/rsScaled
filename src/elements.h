@@ -23,8 +23,8 @@ constexpr int deepestElement = 100;
 // What is in these scrolls, or somebody typed it, so it is not looked at.
 bool closedElement(int type);
 
-// Only for programs whose elements tell how large a text is. The others are left as they are.
-bool tellsSizeOfTexts(const Window& top);
+// Only for windows whose elements tell how large a text is, also when they are a part of another window. The others are left as they are.
+bool tellsSizeOfTexts(const Window& w);
 
 // Adds the elements to the snapshot as if they were controls, each text with the place that it was drawn at.
 void addElements(Snapshot& s, std::uint64_t top, const std::vector<Element>& elements);

@@ -4,10 +4,10 @@
 #include "handle.h"
 #include "utf8.h"
 
+#include <algorithm>
 #include <atomic>
 
 namespace {
-
 
 std::string taken(BSTR s)
 {
@@ -47,7 +47,8 @@ void walk(IUIAutomationElement& e, int parent, int depth, std::vector<Element>& 
         made.offscreen = offscreen;
         RECT r{};
         child->get_CachedBoundingRectangle(&r);
-        made.where = {r.left, r.top, r.right, r.bottom};
+        const auto side = [](LONG n) { return static_cast<int>(std::clamp(n, -1'000'000L, 1'000'000L)); };     // as when a file is read
+        made.where = {side(r.left), side(r.top), side(r.right), side(r.bottom)};
         BSTR s = nullptr;
         child->get_CachedAutomationId(&s);
         made.id = taken(s);

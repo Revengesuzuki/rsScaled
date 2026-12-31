@@ -32,7 +32,7 @@ std::string plainStart(const std::string& s)
 {
     std::string out = plain(s);
     const std::size_t at = out.find("::");
-    if (at != std::string::npos && std::none_of(out.begin(), out.begin() + static_cast<std::ptrdiff_t>(at), [](char c) { return c > ' '; }))
+    if (at != std::string::npos && std::none_of(out.begin(), out.begin() + static_cast<std::ptrdiff_t>(at), [](char c) { return static_cast<signed char>(c) > ' '; }))
         out.insert(at + 1, 1, ' ');
     return out;
 }

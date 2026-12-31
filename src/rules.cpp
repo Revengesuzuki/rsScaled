@@ -501,7 +501,7 @@ private:
         if (down && in.empty())
             return;
         const int x = w.frame.width() - in.width(), y = down ? 0 : w.frame.height() - in.height();
-        const int frame = 3 * s_.scale / 100;   // that much may be only the frame
+        const int frame = (3 * s_.scale + 99) / 100;    // that much may be only the frame
         // Programs that draw their own scroll bar push the one of the list exactly out of sight.
         const bool onRight = w.frame.right - w.client.right > frame && std::abs(w.client.right - p.client.right) <= 1;
         const bool onLeft = w.client.left - w.frame.left > frame && std::abs(w.client.left - p.client.left) <= 1;
@@ -773,7 +773,7 @@ Coverage coverage(const Snapshot& s, const std::vector<Finding>& found)
     for (const Finding& f : found)
         known.insert(f.place);
     const auto keys = stableKeys(s);
-    std::set<std::uint64_t> drew, topsThatDrew;
+    std::set<std::uint64_t> drew, topsThatDrew, mixed;
     for (const Drawn& d : s.drawn) {
         const Window* w = s.find(d.handle);
         if (!w || !s.shown(*w))
@@ -804,6 +804,11 @@ Coverage coverage(const Snapshot& s, const std::vector<Finding>& found)
                 c.notChecked.push_back(name + ": no text that could be checked was seen");
             continue;
         }
+        // A browser or WPF as a part of a window that has texts of its own
+        const bool toldAlready = top.awareness == Awareness::unaware || (onlyReal(top) && (s.fake || !tellsSizeOfTexts(top)));
+        if (onlyReal(w) && !toldAlready && (s.fake || !tellsSizeOfTexts(w)) && !visiblePart(s, w).empty() && mixed.insert(top.handle).second)
+            c.notChecked.push_back((top.text.empty() ? top.className : top.text) + ": a part of it draws its texts itself, "
+                + (tellsSizeOfTexts(w) ? "and they are only checked at a real scale" : "so text that is cut off was not checked there"));
         if (!hasCaption(w) || known.contains(keys.at(w.handle)) || drew.contains(w.handle) || !topsThatDrew.contains(top.handle) || top.awareness == Awareness::unaware)
             continue;
         // Windows does not paint what is scrolled out of its container.

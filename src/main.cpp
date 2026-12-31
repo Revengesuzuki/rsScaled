@@ -102,7 +102,7 @@ std::string look(const Options& o, Program& program, int scale, bool changed, co
     if (o.mode == Mode::real) {
         std::vector<std::uint64_t> tops;
         for (const Window& w : shot.snapshot.windows)
-            if (tellsSizeOfTexts(w))
+            if (tellsSizeOfTexts(w) && shot.snapshot.shown(w))
                 tops.push_back(w.handle);
         for (const std::uint64_t top : tops) {
             std::vector<Element> elements;
