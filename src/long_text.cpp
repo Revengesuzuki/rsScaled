@@ -21,6 +21,8 @@ std::unordered_map<HRSRC, bool> g_resources;            // those of the program 
 // By what was there before, and not by the place in memory: when a program frees a library, the next one may get its place.
 // Nothing is ever taken out, because the program keeps pointers to it.
 std::map<std::pair<bool, Words>, Words> g_longer;
+std::map<std::wstring, std::wstring> g_strings;         // for LoadString. The first letter of the longer one is its length, as in a resource
+thread_local bool g_inside = false;                     // one of these functions may call another one
 std::vector<LongerText> g_made;
 std::set<std::wstring> g_known;
 
@@ -33,6 +35,10 @@ decltype(&LoadResource) realLoadResource;
 decltype(&LoadResource) realBaseLoadResource;
 decltype(&SizeofResource) realSizeofResource;
 decltype(&SizeofResource) realBaseSizeofResource;
+decltype(&LoadStringW) realLoadStringW;
+decltype(&LoadStringW) realBaseLoadStringW;
+decltype(&LoadStringA) realLoadStringA;
+decltype(&LoadStringA) realBaseLoadStringA;
 
 // Of a library that is loaded, or only opened as a file. Another form than the one of GetModuleFileName, "\\Device\\...".
 std::wstring fileOf(HMODULE module)
@@ -85,11 +91,18 @@ HRSRC noted(HMODULE module, HRSRC found, ULONG_PTR type)
     return found;
 }
 
+// Needs the lock.
+void remember(std::vector<LongerText>& changes)
+{
+    for (LongerText& t : changes)
+        if (g_known.insert(t.before).second)
+            g_made.push_back(std::move(t));
+}
+
 // The longer data, or null when the resource stays as it is
 const Words* replaced(HMODULE module, HRSRC which)
 {
-    static thread_local bool inside = false;    // the function of kernel32 may call the one of kernelbase
-    if (inside)
+    if (g_inside)
         return nullptr;
     AcquireSRWLockShared(&g_lock);
     const auto it = g_resources.find(which);
@@ -98,10 +111,10 @@ const Words* replaced(HMODULE module, HRSRC which)
     if (!ours)
         return nullptr;
     const DWORD error = GetLastError();
-    inside = true;
+    g_inside = true;
     const auto* words = static_cast<const std::uint16_t*>(LockResource(realLoadResource(module, which)));
     const DWORD size = realSizeofResource(module, which) / 2;
-    inside = false;
+    g_inside = false;
     const Words* data = nullptr;
     if (words) {
         std::pair<bool, Words> key(dialog, Words(words, words + size));
@@ -110,9 +123,7 @@ const Words* replaced(HMODULE module, HRSRC which)
         if (made == g_longer.end()) {
             std::vector<LongerText> changes;
             Words longer = dialog ? longerDialog(words, size, g_percent, changes) : longerStrings(words, size, g_percent, changes);
-            for (LongerText& t : changes)
-                if (g_known.insert(t.before).second)
-                    g_made.push_back(std::move(t));
+            remember(changes);
             made = g_longer.emplace(std::move(key), std::move(longer)).first;
         }
         data = &made->second;
@@ -140,12 +151,78 @@ template <decltype(&SizeofResource)* real> DWORD WINAPI longSizeofResource(HMODU
     return data ? static_cast<DWORD>(data->size() * 2) : (*real)(m, r);
 }
 
+// LoadString finds the resource by itself in newer versions of Windows, without the functions above. Returns the longer text
+// behind its length, or null when it stays as it is.
+const std::wstring* longerString(HINSTANCE module, UINT id)
+{
+    if (g_inside || !ofTheProgram(module))
+        return nullptr;
+    const DWORD error = GetLastError();
+    const wchar_t* start = nullptr;
+    g_inside = true;
+    const int length = realLoadStringW(module, id, reinterpret_cast<wchar_t*>(&start), 0);
+    g_inside = false;
+    const std::wstring* result = nullptr;
+    if (start && length > 0) {
+        std::wstring before(start, static_cast<std::size_t>(length));
+        AcquireSRWLockExclusive(&g_lock);
+        auto it = g_strings.find(before);
+        if (it == g_strings.end()) {
+            std::vector<LongerText> changes(1);
+            changes[0].before = before;
+            std::wstring longer;
+            if (makeLonger(changes[0], g_percent)) {
+                longer = static_cast<wchar_t>(changes[0].after.size()) + changes[0].after;
+                remember(changes);
+            }
+            it = g_strings.emplace(std::move(before), std::move(longer)).first;
+        }
+        result = it->second.empty() ? nullptr : &it->second;
+        ReleaseSRWLockExclusive(&g_lock);
+    }
+    SetLastError(error);
+    return result;
+}
+
+template <decltype(&LoadStringW)* real> int WINAPI longLoadStringW(HINSTANCE m, UINT id, LPWSTR out, int room)
+{
+    const std::wstring* s = room >= 0 && out ? longerString(m, id) : nullptr;
+    if (!s)
+        return (*real)(m, id, out, room);
+    const int length = static_cast<int>(s->size()) - 1;
+    if (!room) {
+        *reinterpret_cast<const wchar_t**>(out) = s->c_str() + 1;
+        return length;
+    }
+    const int fits = length < room ? length : room - 1;
+    std::wmemcpy(out, s->c_str() + 1, static_cast<std::size_t>(fits));
+    out[fits] = 0;
+    return fits;
+}
+
+template <decltype(&LoadStringA)* real> int WINAPI longLoadStringA(HINSTANCE m, UINT id, LPSTR out, int room)
+{
+    const std::wstring* s = room > 0 && out ? longerString(m, id) : nullptr;
+    if (!s)
+        return (*real)(m, id, out, room);
+    int letters = static_cast<int>(s->size()) - 1, bytes = 0;
+    while (letters && (bytes = WideCharToMultiByte(CP_ACP, 0, s->c_str() + 1, letters, nullptr, 0, nullptr, nullptr)) >= room)
+        --letters;
+    bytes = letters ? WideCharToMultiByte(CP_ACP, 0, s->c_str() + 1, letters, out, room, nullptr, nullptr) : 0;
+    out[bytes] = 0;
+    return bytes;
+}
+
 } // namespace
 
 void longerTexts(int percent)
 {
     g_percent = percent;
-    // LoadString and the functions for dialogs use those of kernelbase, programs use those of kernel32.
+    // The functions for dialogs use those of kernelbase, programs use those of kernel32 and user32.
+    hook(L"kernelbase", "LoadStringW", &longLoadStringW<&realBaseLoadStringW>, realBaseLoadStringW);
+    hook(L"kernelbase", "LoadStringA", &longLoadStringA<&realBaseLoadStringA>, realBaseLoadStringA);
+    hook(L"user32", "LoadStringW", &longLoadStringW<&realLoadStringW>, realLoadStringW);
+    hook(L"user32", "LoadStringA", &longLoadStringA<&realLoadStringA>, realLoadStringA);
     hook(L"kernelbase", "LoadResource", &longLoadResource<&realBaseLoadResource>, realBaseLoadResource);
     hook(L"kernelbase", "SizeofResource", &longSizeofResource<&realBaseSizeofResource>, realBaseSizeofResource);
     hook(L"kernel32", "LoadResource", &longLoadResource<&realLoadResource>, realLoadResource);
