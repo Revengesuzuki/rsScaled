@@ -29,7 +29,7 @@ foreach ($bits in '', '32') {
     }
 }
 # With MFC, where the machine has it. The planted one has no room.
-foreach ($name in 'mfc-clean', 'mfc-clean32', 'mfc-planted', 'mfc-planted32') {
+foreach ($name in 'mfc-clean', 'mfc-clean32', 'mfc-planted', 'mfc-planted32', 'mfc-clean-dll', 'mfc-clean-dll32', 'mfc-planted-dll', 'mfc-planted-dll32') {
     foreach ($way in '', 'sheet') {
         if (-not (Test-Path "$Bin/$name.exe")) { "$name was not built"; continue }
         $output = & "$Bin/rsscaled.exe" --mode fake --longer $Percent --scales 125 --json "$Out/$name.json" --pictures $Out "$Bin/$name.exe" @(if ($way) { $way }) | Out-String

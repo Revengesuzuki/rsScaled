@@ -1656,7 +1656,7 @@ void limits()
     };
     CHECK(!sticks({100, 10, 203, 30}) && sticks({100, 10, 204, 30}));
     CHECK(!sticks({10, 80, 50, 103}) && sticks({10, 80, 50, 104}));
-    CHECK(!sticks({100, 10, 204, 30}, 150) && sticks({100, 10, 205, 30}, 150));
+    CHECK(!sticks({100, 10, 205, 30}, 150) && sticks({100, 10, 206, 30}, 150));
 
     // Text at the edge of a container: one column may be gone, but no row.
     const auto lost = [](Rect r, std::uint32_t style = 0) {
@@ -2057,6 +2057,46 @@ void elements()
     CHECK(findProblems(shot({tabs, tab, caption, onPage})).empty() && shot({tabs, tab, caption, onPage}).drawn.size() == 2);
     onPage.where = {66, 190, 160, 206};
     CHECK(findProblems(shot({tabs, tab, caption, onPage})).size() == 1);
+
+    onPage.where = {66, 91, 160, 107};      // it touches its tab
+    CHECK(findProblems(shot({tabs, tab, caption, onPage})).empty());
+    // Something else than a scroll viewer that says it scrolls
+    Element own = viewer, stands = itsBar, low2 = away;
+    own.type = 50025;
+    CHECK(found({own, stands, inside}, {own, stands, low2}).empty());
+    stands.where = {290, 71, 300, 200};     // only a bar in it
+    CHECK(!found({own, stands, inside}, {own, stands, low2}).empty());
+
+    // One unit past the edge at 100% is no more than that at 150%, whatever the sums are rounded to.
+    const auto edge = [&](int dpi, Rect place, Rect cell) {
+        std::istringstream in("rsscaled 1\nwork\t0\t0\t1920\t1040\nscreen\t0\t0\t1920\t1080\n"
+            "window\t7\t0\t0\t281018368\t0\t1\t0\t0\t900\t900\t0\t0\t900\t900\t1\t" + std::to_string(dpi) + "\tHwndWrapper[a.exe;;1]\tWPF\n"
+            + elementLines(7, {{-1, pane, false, cell, "", ""}, {0, text, false, place, "", "Name:"}}) + "end\n");
+        Snapshot x;
+        std::string error;
+        CHECK(readSnapshot(in, x, error));
+        return findProblems(x).size();
+    };
+    CHECK(edge(96, {10, 10, 61, 27}, {10, 10, 60, 26}) == 0 && edge(144, {15, 15, 92, 41}, {15, 15, 90, 39}) == 0 && edge(168, {17, 17, 107, 48}, {17, 17, 105, 46}) == 0);
+    CHECK(edge(144, {15, 15, 92, 45}, {15, 15, 90, 39}) == 1);
+
+    // WPF and a browser as parts of a window with texts of its own
+    const auto mixed = [&](const char* part, bool fake) {
+        std::istringstream in(std::string("rsscaled 1\nwork\t0\t0\t1920\t1040\nscreen\t0\t0\t1920\t1080\n"
+            "window\t7\t0\t0\t281018368\t0\t1\t40\t40\t560\t480\t48\t71\t552\t472\t1\t96\tForm\tMixed\n"
+            "window\t9\t7\t0\t1342177280\t0\t1\t48\t90\t200\t200\t48\t90\t200\t200\t1\t96\t") + part + "\t\n"
+            "drawn\t7\t0\t0\t100\t16\t0\t2\t90\t14\t0\t1\tOwn text\n" + (fake ? "" : elementLines(9, {{-1, button, false, {58, 100, 218, 120}, "", ""}, {0, text, false, {60, 102, 204, 118}, "", "Too wide"}})) + "end\n");
+        Snapshot x;
+        std::string error;
+        CHECK(readSnapshot(in, x, error));
+        x.fake = fake;
+        return x;
+    };
+    const auto told = [](const Snapshot& x) { const auto c = coverage(x).notChecked; return c.size() == 1 ? c[0] : std::to_string(c.size()); };
+    CHECK(findProblems(mixed("HwndWrapper[a.exe;;1]", false)).size() == 1 && told(mixed("HwndWrapper[a.exe;;1]", false)) == "0");
+    CHECK(told(mixed("HwndWrapper[a.exe;;1]", true)) == "Mixed: a part of it draws its texts itself, and they are only checked at a real scale");
+    CHECK(told(mixed("Chrome_WidgetWin_0", true)) == "Mixed: a part of it draws its texts itself, so text that is cut off was not checked there");
+    CHECK(told(mixed("Static", true)) == "0");
 
     const Snapshot s = shot({wide, inWide, label, field});
     const Coverage c = coverage(s);
