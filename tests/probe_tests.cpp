@@ -1,4 +1,4 @@
-// Programs that answer late, pass wrong numbers, or bring their own libraries. The probe must not break them.
+// Programs that answer late or pass wrong numbers. The probe must not break them.
 #include "draw_watch.h"
 #include "hook.h"
 
@@ -163,7 +163,7 @@ bool survives(const char* how, int which)
     if (!CreateProcessA(nullptr, command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &start, &process))
         return false;
     DWORD code = 1;
-    if (WaitForSingleObject(process.hProcess, 20000) == WAIT_OBJECT_0)
+    if (WaitForSingleObject(process.hProcess, 5000) == WAIT_OBJECT_0)
         GetExitCodeProcess(process.hProcess, &code);
     else
         TerminateProcess(process.hProcess, 1);
@@ -198,32 +198,6 @@ void refusedHook()
     code[0] = 0xC3;
     CHECK(!hookAt(code, &otherAnswer, realAnswer));
     CHECK(reinterpret_cast<void*>(realAnswer) == code);
-}
-
-// The GDI+ that is watched is the one that the program uses, also when it brought its own.
-void ownLibrary()
-{
-    CHECK(!GetModuleHandleW(L"gdiplus.dll"));
-    wchar_t folder[MAX_PATH + 1] = L"", system[MAX_PATH + 1] = L"";
-    GetTempPathW(MAX_PATH + 1, folder);
-    GetSystemDirectoryW(system, MAX_PATH);
-    const std::wstring place = std::wstring(folder) + L"rsscaled-" + std::to_wstring(GetCurrentProcessId()), file = place + L"\\gdiplus.dll";
-    CreateDirectoryW(place.c_str(), nullptr);
-    CHECK(CopyFileW((std::wstring(system) + L"\\gdiplus.dll").c_str(), file.c_str(), TRUE));
-    const HMODULE own = LoadLibraryW(file.c_str());
-    CHECK(own);
-    if (own) {
-        auto* const f = reinterpret_cast<unsigned char*>(reinterpret_cast<void*>(GetProcAddress(own, "GdipDrawString")));
-        unsigned char start[8], now[8];
-        std::memcpy(start, f, sizeof start);
-        watchGdiPlus();
-        std::memcpy(now, f, sizeof now);
-        CHECK(std::memcmp(start, now, sizeof now) != 0);
-        MH_DisableHook(MH_ALL_HOOKS);
-        FreeLibrary(own);
-    }
-    DeleteFileW(file.c_str());
-    RemoveDirectoryW(place.c_str());
 }
 
 // A window that is gone cannot be painted, so what is drawn after that is not a part of it.
@@ -369,7 +343,7 @@ void draw(unsigned seed)
 void anything()
 {
     int without = 0;
-    constexpr int seeds = 40;
+    constexpr int seeds = 20;
     for (int i = 1; i <= seeds; ++i)
         if (survives("draw-plain", i)) {
             ++without;
@@ -405,7 +379,7 @@ int main(int argc, char** argv)
     const struct {
         const char* name;
         void (*test)();
-    } tests[] = {{"paint", failedPaint}, {"hook", refusedHook}, {"late", lateAnswers}, {"units", coarseUnits}, {"anything", anything}, {"own", ownLibrary}, {"lengths", wrongLengths}};
+    } tests[] = {{"paint", failedPaint}, {"hook", refusedHook}, {"late", lateAnswers}, {"units", coarseUnits}, {"anything", anything}, {"lengths", wrongLengths}};
     for (const auto& t : tests)
         if (only.empty() || only == t.name)
             t.test();

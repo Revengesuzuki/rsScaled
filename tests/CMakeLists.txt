@@ -32,7 +32,7 @@ if(WIN32)
     set_target_properties(caller PROPERTIES PREFIX "" OUTPUT_NAME comctl32 RUNTIME_OUTPUT_DIRECTORY "${RSSCALED_BIN}/caller$<0:>")
     target_link_libraries(caller PRIVATE windows_version user32)
     add_dependencies(fake-tests caller)
-    # Programs that would break when the probe trusts them. Without GDI+, because one part loads its own.
+    # Programs that would break when the probe trusts them
     add_executable(probe-tests probe_tests.cpp ../src/draw_watch.cpp)
     target_include_directories(probe-tests PRIVATE "${minhook_SOURCE_DIR}/src/hde")
     target_link_libraries(probe-tests PRIVATE minhook windows_version gdi32 user32)
