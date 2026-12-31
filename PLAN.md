@@ -1,6 +1,6 @@
 # rsScaled plan
 
-Working document, last changed 26 December 2026. Deadline 25 January 2027.
+Working document, last changed 31 December 2026. Deadline 25 January 2027.
 
 ## What it does
 
@@ -1172,6 +1172,30 @@ more mistake and three limits:
 - In a mirrored window, Wine gives the places of the items of a menu bar as if it were not mirrored, and the rule for menu bars
   fits that. If Windows gives the true places, the texts in such a bar are reported as before version 0.9.8.
 - GDI+ text in a mirrored window is not tested. Wine draws it at another height than in a normal window.
+
+## Tenth sample, only in Wine: the rule
+
+Written on 31 December 2026 before any of these programs was run. It is for version 0.9.8 as it is on the branch, because the
+test on Windows cannot run. Wine draws and measures some things differently, so nothing here counts for the table in the README.
+
+1. The list is the page of all programs on [PortableApps.com](https://portableapps.com/apps) on 31 December 2026, 529 of them.
+   A program is left out if the page or its package does not call it open source, if a program with its name is in Scoop Extras,
+   or if one is in the list of the fifth sample or in winget with a download on GitHub. The earlier samples came from there or
+   from GitHub. I also left out by hand those that an earlier run had under another name.
+2. Nothing is run at this point. Downloads over 70 MB are left out. The main program has to be a program with windows, must not
+   ask for administrator rights, and its manifest has to say that it is DPI aware. The toolkits that are left out are those of
+   "Third sample: the rule", point 3, and Gecko.
+3. That gives 12 programs, and all of them run. Ten are 32-bit. Nothing takes the place of a program that does not start.
+4. Each runs in Wine 9.0 at a fake 125%, 150% and 175% on a display at 100%, and at a fake 150% on a display at 150%, where Wine
+   itself gives the real sizes. The first window is checked. In a run of its own the window is checked again after the first of
+   "Settings", "Options" and "Preferences", and in another one after "About". Wine has no UI Automation, so `--press` gets a
+   substitute for these runs that looks for a menu item or a button that begins with the name. It is not in this repository.
+5. Every problem is looked at in its picture. It counts as wrong when no part of a letter is missing or hidden, the two controls
+   do not lie on each other, or the window fits, and also when the picture does not settle it. The same report at two scales
+   counts twice, as before. A warning that rsScaled disturbs the program is checked by starting it by hand.
+6. A wrong report, a crash or a missed text gets a test that fails before it is corrected. What Windows may do differently is
+   marked "not verified on Windows" here.
+7. A rule may only be changed after all reports of the first run have been counted.
 
 ## Next
 
