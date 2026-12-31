@@ -2,21 +2,25 @@
 
 #include "hook.h"
 
+#include <psapi.h>
+
 #include <cwchar>
+#include <map>
 #include <set>
+#include <string>
 #include <unordered_map>
+#include <utility>
 
 namespace {
 
 int g_percent = 0;
 SRWLOCK g_lock = SRWLOCK_INIT;
 
-struct Resource {
-    bool dialog = false;
-    bool done = false;
-    std::vector<std::uint16_t> data;    // stays until the program ends, because the program keeps pointers to it
-};
-std::unordered_map<HRSRC, Resource> g_resources;
+using Words = std::vector<std::uint16_t>;
+std::unordered_map<HRSRC, bool> g_resources;            // those of the program with texts, and whether it is a dialog
+// By what was there before, and not by the place in memory: when a program frees a library, the next one may get its place.
+// Nothing is ever taken out, because the program keeps pointers to it.
+std::map<std::pair<bool, Words>, Words> g_longer;
 std::vector<LongerText> g_made;
 std::set<std::wstring> g_known;
 
@@ -30,63 +34,92 @@ decltype(&LoadResource) realBaseLoadResource;
 decltype(&SizeofResource) realSizeofResource;
 decltype(&SizeofResource) realBaseSizeofResource;
 
+// Of a library that is loaded, or only opened as a file. Another form than the one of GetModuleFileName, "\\Device\\...".
+std::wstring fileOf(HMODULE module)
+{
+    wchar_t path[1024] = L"";
+    const auto base = reinterpret_cast<ULONG_PTR>(module) & ~static_cast<ULONG_PTR>(3);     // the last bits tell that it is only a file
+    return {path, K32GetMappedFileNameW(GetCurrentProcess(), reinterpret_cast<void*>(base), path, 1024)};
+}
+
+// "...\\Windows\\", from the place of a library that is always there
+std::wstring windowsFolder()
+{
+    std::wstring path = fileOf(GetModuleHandleW(L"kernel32.dll"));
+    for (int i = 0; i < 2; ++i)
+        path.resize(path.find_last_of(L'\\', path.empty() ? 0 : path.size() - 1) == std::wstring::npos ? 0 : path.find_last_of(L'\\', path.size() - 1));
+    return path.empty() ? path : path + L'\\';
+}
+
 // What belongs to Windows is translated already. The program itself may be a part of Windows.
 bool ofTheProgram(HMODULE module)
 {
     if (!module || module == GetModuleHandleW(nullptr))
         return true;
-    wchar_t path[MAX_PATH] = L"", windows[MAX_PATH] = L"";
-    const DWORD length = GetModuleFileNameW(module, path, MAX_PATH);
-    const UINT folder = GetSystemWindowsDirectoryW(windows, MAX_PATH);
-    return !length || !folder || length < folder || CompareStringOrdinal(path, static_cast<int>(folder), windows, static_cast<int>(folder), TRUE) != CSTR_EQUAL;
+    static const std::wstring windows = windowsFolder();
+    const std::wstring path = fileOf(module);
+    const int length = static_cast<int>(windows.size());
+    return windows.empty() || path.size() < windows.size() || CompareStringOrdinal(path.c_str(), length, windows.c_str(), length, TRUE) != CSTR_EQUAL;
 }
 
 HRSRC noted(HMODULE module, HRSRC found, ULONG_PTR type)
 {
     const DWORD error = GetLastError();
-    if (found && (type == reinterpret_cast<ULONG_PTR>(RT_DIALOG) || type == reinterpret_cast<ULONG_PTR>(RT_STRING)) && ofTheProgram(module)) {
-        AcquireSRWLockExclusive(&g_lock);
-        g_resources[found].dialog = type == reinterpret_cast<ULONG_PTR>(RT_DIALOG);
-        ReleaseSRWLockExclusive(&g_lock);
+    if (found) {
+        const bool dialog = type == reinterpret_cast<ULONG_PTR>(RT_DIALOG);
+        const bool ours = (dialog || type == reinterpret_cast<ULONG_PTR>(RT_STRING)) && ofTheProgram(module);
+        AcquireSRWLockShared(&g_lock);
+        const auto it = g_resources.find(found);
+        const bool right = it == g_resources.end() ? !ours : ours && it->second == dialog;
+        ReleaseSRWLockShared(&g_lock);
+        if (!right) {
+            AcquireSRWLockExclusive(&g_lock);
+            if (ours)
+                g_resources[found] = dialog;
+            else
+                g_resources.erase(found);       // something else has its place now
+            ReleaseSRWLockExclusive(&g_lock);
+        }
     }
     SetLastError(error);
     return found;
 }
 
 // The longer data, or null when the resource stays as it is
-const std::vector<std::uint16_t>* replaced(HMODULE module, HRSRC which)
+const Words* replaced(HMODULE module, HRSRC which)
 {
     static thread_local bool inside = false;    // the function of kernel32 may call the one of kernelbase
     if (inside)
         return nullptr;
     AcquireSRWLockShared(&g_lock);
     const auto it = g_resources.find(which);
-    const bool ours = it != g_resources.end(), done = ours && it->second.done;
+    const bool ours = it != g_resources.end(), dialog = ours && it->second;
     ReleaseSRWLockShared(&g_lock);
     if (!ours)
         return nullptr;
-    if (!done) {
-        inside = true;
-        const void* data = LockResource(realLoadResource(module, which));
-        const DWORD size = realSizeofResource(module, which);
-        inside = false;
+    const DWORD error = GetLastError();
+    inside = true;
+    const auto* words = static_cast<const std::uint16_t*>(LockResource(realLoadResource(module, which)));
+    const DWORD size = realSizeofResource(module, which) / 2;
+    inside = false;
+    const Words* data = nullptr;
+    if (words) {
+        std::pair<bool, Words> key(dialog, Words(words, words + size));
         AcquireSRWLockExclusive(&g_lock);
-        Resource& r = g_resources[which];
-        if (!r.done && data) {
-            const auto* words = static_cast<const std::uint16_t*>(data);
+        auto made = g_longer.find(key);
+        if (made == g_longer.end()) {
             std::vector<LongerText> changes;
-            r.data = r.dialog ? longerDialog(words, size / 2, g_percent, changes) : longerStrings(words, size / 2, g_percent, changes);
+            Words longer = dialog ? longerDialog(words, size, g_percent, changes) : longerStrings(words, size, g_percent, changes);
             for (LongerText& t : changes)
                 if (g_known.insert(t.before).second)
                     g_made.push_back(std::move(t));
+            made = g_longer.emplace(std::move(key), std::move(longer)).first;
         }
-        r.done = true;
+        data = &made->second;
         ReleaseSRWLockExclusive(&g_lock);
     }
-    AcquireSRWLockShared(&g_lock);
-    const auto* data = &g_resources.find(which)->second.data;   // does not move when others are added
-    ReleaseSRWLockShared(&g_lock);
-    return data->empty() ? nullptr : data;
+    SetLastError(error);
+    return data && !data->empty() ? data : nullptr;
 }
 
 HRSRC WINAPI longFindResourceW(HMODULE m, LPCWSTR name, LPCWSTR type) { return noted(m, realFindResourceW(m, name, type), reinterpret_cast<ULONG_PTR>(type)); }

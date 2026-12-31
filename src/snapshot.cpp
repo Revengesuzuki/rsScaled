@@ -164,11 +164,40 @@ public:
                 text.replace(text.size() - added.size(), added.size(), tail);
                 return true;
             }
-        return false;
+        return inside(text);
     }
 
 private:
-    std::unordered_map<std::string, std::string> texts_;
+    // "Folder: Copies", which the program puts together from two texts
+    bool inside(std::string& text) const
+    {
+        if (const auto it = parts_.find(text); it != parts_.end()) {
+            text = it->second.first;
+            return it->second.second;
+        }
+        std::string out = text;
+        bool any = false;
+        for (const auto& [after, before] : texts_) {
+            if (after.size() < 6 || after.size() >= text.size())
+                continue;
+            if ((work_ += text.size()) > 50'000'000)    // seconds, for a program with very many texts
+                break;
+            if (const std::size_t at = out.find(after); at != std::string::npos) {
+                out.replace(at, after.size(), before);
+                any = true;
+            }
+        }
+        parts_.emplace(text, std::pair(out, any));
+        text = std::move(out);
+        return any;
+    }
+
+    mutable std::unordered_map<std::string, std::pair<std::string, bool>> parts_;
+    mutable std::size_t work_ = 0;
+    struct LongestFirst {
+        bool operator()(const std::string& a, const std::string& b) const { return a.size() != b.size() ? a.size() > b.size() : a < b; }
+    };
+    std::map<std::string, std::string, LongestFirst> texts_;
     std::map<std::string, std::string> ends_;
 };
 

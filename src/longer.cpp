@@ -1,12 +1,18 @@
 #include "longer.h"
 
 #include <algorithm>
-#include <cwctype>
 #include <utility>
 
 namespace {
 
-bool isLetter(wchar_t c) { return c < 0x80 ? (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') : (std::iswalpha(static_cast<std::wint_t>(c)) || c >= 0xC0) && !(c >= 0xD800 && c < 0xF900); }
+bool isLetter(wchar_t c)
+{
+    if (c < 0x80)
+        return (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z');
+    // Without signs and arrows, the brackets and points of East Asian texts, and halves of letters
+    return c >= 0xC0 && c != 0xD7 && c != 0xF7 && !(c >= 0x2000 && c < 0x2C00) && !(c >= 0x3000 && c < 0x3040 && c != 0x3005) && !(c >= 0xD800 && c < 0xF900)
+        && !(c >= 0xFE00 && c < 0xFE70) && !(c >= 0xFF00 && c < 0xFF21) && c < 0xFFE0;
+}
 
 // What the program replaces: %s, %-3.2lf, %1!s! and {0}. Returns the position behind it, or "at" when there is nothing.
 std::size_t behindPlace(const std::wstring& s, std::size_t at)
@@ -51,9 +57,11 @@ bool forTheProgram(const std::wstring& s)
         return true;
     if (s.find_first_of(L" \n") != std::wstring::npos)
         return false;
-    // One word: a name with a point, a line or a digit in it, or with a capital letter after a small one
+    // One word: a name with a point, a line or a digit in it, or with a capital letter after a small one. Some languages have
+    // no spaces, so digits say nothing there.
+    const bool ascii = std::all_of(s.begin(), s.end(), [](wchar_t c) { return c < 0x80; });
     for (std::size_t i = 0; i < s.size(); ++i) {
-        if (s[i] == L'_' || s[i] == L',' || (s[i] >= L'0' && s[i] <= L'9') || (s[i] == L'.' && i + 1 < s.size() && s[i + 1] != L'.'))
+        if ((ascii && (s[i] == L'_' || s[i] == L',' || (s[i] >= L'0' && s[i] <= L'9'))) || (s[i] == L'.' && i + 1 < s.size() && s[i + 1] != L'.'))
             return true;
         if (i && s[i] >= L'A' && s[i] <= L'Z' && s[i - 1] >= L'a' && s[i - 1] <= L'z')
             return true;
