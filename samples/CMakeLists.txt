@@ -91,11 +91,15 @@ if(MSVC)
     set(CMAKE_REQUIRED_DEFINITIONS -D_WIN32_WINNT=0x0A00 -DUNICODE -D_UNICODE)
     check_include_file_cxx(afxwin.h RSSCALED_MFC)
     if(RSSCALED_MFC)
-        foreach(kind planted clean)
+        foreach(kind planted clean planted-dll clean-dll)
             add_executable(mfc-${kind} WIN32 mfc.cpp mfc.rc)
             set_target_properties(mfc-${kind} PROPERTIES OUTPUT_NAME "mfc-${kind}${RSSCALED_32}")
             target_include_directories(mfc-${kind} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-            target_compile_definitions(mfc-${kind} PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0A00 $<$<STREQUAL:${kind},planted>:PLANTED>)
+            target_compile_definitions(mfc-${kind} PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0A00 $<$<BOOL:$<FILTER:${kind},INCLUDE,^planted>>:PLANTED>)
+            if(kind MATCHES "dll")       # MFC as a library of its own
+                target_compile_definitions(mfc-${kind} PRIVATE _AFXDLL)
+                set_target_properties(mfc-${kind} PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
+            endif()
             target_link_options(mfc-${kind} PRIVATE /MANIFEST:NO /ENTRY:wWinMainCRTStartup)
             add_dependencies(growing mfc-${kind})
         endforeach()
@@ -142,6 +146,19 @@ if(CSC)
             COMMAND "${CSC}" /nologo /target:winexe /platform:${platform} /define:${define} ${manifest} "/out:${native_out}" "/r:${framework}/WPF/PresentationFramework.dll"
                 "/r:${framework}/WPF/PresentationCore.dll" "/r:${framework}/WPF/WindowsBase.dll" "/r:${framework}/System.Xaml.dll" "${native_source}"
             DEPENDS ${source} monitor.manifest VERBATIM)
+        list(APPEND wpf "${out}")
+    endforeach()
+    # WPF in a window of Windows Forms, and the other way round
+    foreach(kind planted clean)
+        set(out "${RSSCALED_BIN}/hosted-${kind}${RSSCALED_32}.exe")
+        file(TO_NATIVE_PATH "${out}" native_out)
+        file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/hosted.cs" native_source)
+        file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/forms.manifest" native_manifest)
+        string(TOUPPER "${kind}" define)
+        add_custom_command(OUTPUT "${out}"
+            COMMAND "${CSC}" /nologo /target:winexe /platform:${platform} /define:${define} "/win32manifest:${native_manifest}" "/out:${native_out}" "/r:${framework}/WPF/PresentationFramework.dll"
+                "/r:${framework}/WPF/PresentationCore.dll" "/r:${framework}/WPF/WindowsBase.dll" "/r:${framework}/System.Xaml.dll" "/r:${framework}/WPF/WindowsFormsIntegration.dll" "${native_source}"
+            DEPENDS hosted.cs forms.manifest VERBATIM)
         list(APPEND wpf "${out}")
     endforeach()
     add_custom_target(wpf-samples ALL DEPENDS ${wpf})
