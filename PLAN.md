@@ -1385,6 +1385,16 @@ a mistake in the sample.
 
 These are 14 small programs that I wrote myself, so this says little about large ones. Programs of others are still not tried.
 
+Two more corrections on the same day, both for false alarms that the samples for 2.0.0 brought up:
+
+- **A button in a mirrored window.** The places of its text were 55 px too far to the right. Windows draws all buttons of a thread into one bitmap, which is
+  as wide as the widest of them, and a mirrored one counts from its own right edge. The probe took that edge for the one of the button. A test in
+  `draw_tests.cpp` has a bitmap that is 55 px wider than its window and gave the same 55 px before the correction.
+- **A property sheet at a fake scale.** The newer controls make the font of the pages for the scale of the window, which they learn inside Windows, so the
+  pages stayed as large as at 100% and their texts did not. A list of the calls on Windows Server 2025 showed that. The older controls ask `GetDeviceCaps` and were right.
+  The probe replaces `PropertySheet` now to know when this font is made, also when a program loads the controls later, as MFC does.
+  `fake_tests.cpp` has two sheets for both versions of the controls at 120, 144 and 168 DPI.
+
 ## What rsScaled does to a computer
 
 `tests/harmless.ps1` runs in the job `harmless` of the workflow `ci`, on a machine that did not build the package. It compares the files,
@@ -1403,6 +1413,11 @@ What it showed on 31 December 2026, on Windows Server 2025 with the package of v
 - All 14 programs that behave badly came to an end, in 59 seconds at most, with less than 1 GB and with no program left.
 - Stopped with Ctrl+Break the scale, the size, the console and the folder for temporary files are as before. Ended by force, the program
   under test is gone too, but the scale stays, and so can a file in the folder for temporary files. Nothing can prevent that from inside.
+
+With the code for 3.0.0 (run 111 of `ci`) a WPF program is looked at too. For it the project, the `.git` folder and the home folder were as before, with no key or file of rsScaled
+and no network connection. One line of that run was wrong: `wsl.exe` seemed to be started by rsScaled. Its code starts two programs, the one under test and `rsscaled-load32.exe`, and
+Windows gives the number of a program that has ended to the next one. The test asked only for the number. It looks at the time now, and names what another program
+started with the same number. The next run has to show whether that was it.
 
 Not tried: other versions of Windows, a cancelled workflow, a full disk, and the actions of GitHub that `action.yml` uses.
 
@@ -1462,8 +1477,12 @@ Thai. For 64 and for 32 bits, with 40%: 290 texts, no false alarm (run 103). It 
 - Japanese texts with a digit were taken for names that nobody translates.
 - A text that a program puts together from two was listed as not longer.
 
-These are small programs that I wrote myself. Not tried: programs of others and MFC. Two things that the count found are older than `--longer`
-and are still open, see Next.
+MFC, 64 and 32 bits, static: `samples/mfc.cpp` has a dialog and a property sheet, with texts from `CString::LoadString`, `CString::Format` and
+`AfxFormatString1`. All got longer, the one with room had nothing, and the one without room was found. MFC as a library of its own is not tried.
+Run 106 of `ci` was green in all jobs, `harmless` too. Another look at the code of `--longer` from start to end found nothing.
+
+These are small programs that I wrote myself. Not tried: programs of others. Two things that the count found were older than `--longer`
+and are corrected in 1.0.1, see the sixth round.
 
 **3.0.0: programs that draw their texts themselves, first WPF.** Chosen on 31 December 2026 after a trial, which is in the branch `self-drawn` as
 `tests/elements.cpp`, `samples/wpf.cs` and `tests/qt_trial.py`. For these programs rsScaled knows nothing but the size of the window, so the result is always 2.
@@ -1493,11 +1512,27 @@ First run of `samples/backup.cs` on Windows Server 2025 (run 102, 125%, 150% and
 the same things at 150%. The planted one has a column with a rest of the width, and buttons that lie on a column that is too tall. rsScaled found the button that is
 cut off, the labels under a field and under a text, the check box under the buttons, and the texts below the window. In the clean one it found a text without room at 150%,
 and that was a mistake in the sample. So WPF windows do go wrong at another scale, mostly when their size comes from the screen.
-How often it is wrong: `tests/wpf.ps1` runs `samples/roomy.cs`, which lays out a window in 15 ways and has nothing wrong. With `backup.cs` 51 looks, 648 texts, no
-false alarm (run 105). At 100% it called the texts on the page of a tab cut off, because UI Automation puts the page into the tab, which is only as large
-as its caption. That is corrected, and has to run once more. In lists, trees and tables nothing is checked, because they scroll. A text
-that is too wide for its own place in a grid is only seen when it reaches the next one. These are samples of my own, programs of others are not tried. Also not tried:
-`harmless` with this code, `--change` with WPF, WPF of a newer .NET, and a window with thousands of elements.
+How often it is wrong: `tests/wpf.ps1` runs `samples/roomy.cs`, which has nothing wrong. At 125%, 150% and 175% on Windows Server 2025 (run 111 of `ci`):
+WPF of .NET Framework laid out in 18 ways, six windows with the newest .NET of the machine, and seven that follow the scale of the display, with `--change`. 159 looks and no
+false alarm. The texts are 22,725, but 21,000 of them come from two windows that are only there to be large. The planted bugs are found with both kinds of .NET.
+
+Corrected on the way, all before a release:
+
+- The texts on the page of a tab were called cut off at 100%, because UI Automation puts the page into the tab, which is only as large as its caption.
+- A window with more than 5,000 elements lost its scroll bars, which come last, so everything that scrolls was called cut off. And nothing said that a part was left out.
+  Now the scroll viewer itself is asked whether it scrolls, the report says that not all was checked, and the result is 2. That also covers a viewer that hides its bars.
+- What is in lists, trees and tables is not read any more, because nothing in it is judged.
+
+A window with 8,000 texts takes 77 seconds for four starts and the looks without rsScaled. For Qt and the others that draw themselves the report says now that text that is cut off was not checked,
+and the result stays 2.
+
+In lists, trees and tables nothing is checked, because they scroll. A text that is too wide for its own place in a grid is only seen when it reaches the next one. A text
+that a program draws without an element is not seen at all. A program that takes the scale only when it starts, as most with WPF do, gives 2 with `--change`.
+
+Review of `src/elements.cpp`, `src/inside.cpp` and what the rules make of them: the round on 31 December 2026 found the points above. One round over the corrected code
+found nothing. The rule asks for two in a row, so one more is needed, and it should be done with fresh eyes.
+
+These are samples of my own. Not tried: programs of others, a program for .NET that follows the scale of each display with `--change`, and WPF inside a Win32 window.
 
 The candidates as they were written down first:
 
@@ -1511,10 +1546,7 @@ The candidates as they were written down first:
 0. Release 1.0.0. The code is in `main`, the release is a draft, and the owner publishes it. Until then the README names `@v0.9.13` and
    says that `change` comes with 1.0.0, in four places: the introduction, the row `kept-size`, the example for a workflow and the text
    below it. On the day of the release these go back, and `rsScaled-example` moves to `@v1.0.0`.
-1. Two false alarms that `tests/growing.ps1` found, both for a small version. A push button in a mirrored window with an Arabic text is reported as cut off, at 100% and at every
-   other scale: the places are 55 px too far to the right, and a check box in the same window is 55 px wider. Windows may keep the bitmap of the wider one and draw
-   the narrower one into it, and the probe seems to count from its right edge. That explanation is not proven. And in a property sheet at a fake 125% a text is
-   reported as past the edge of its page. At a real 125% and 150% nothing is wrong there.
+1. For 3.0.0: another review of the code for WPF, and WPF programs of others. For 2.0.0: `--longer` on programs of others. Both in the same way as the next one.
 2. Run `--change` on programs of others, in a way that names none of them in a public log.
 3. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does
    not have. Nothing in the program can change that, see below. A table with the real sizes would have to be kept for every
@@ -1523,7 +1555,7 @@ The candidates as they were written down first:
 
 ## Limits to state in the README
 
-Programs that draw their own interface without UI Automation, programs that need administrator rights, scales above what the runner's screen allows, macOS and Linux.
+Programs that draw their own interface, except WPF at the real scale, programs that need administrator rights, scales above what the runner's screen allows, macOS and Linux.
 
 ## The repository is public
 

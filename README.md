@@ -111,13 +111,17 @@ room for the English texts and no more:
 ```
 
 The program gets longer texts when it asks Windows for a dialog or a string from its resources, the place where a translator
-changes them. No file is changed. How much to add is your decision. Microsoft [recommends 40%](https://learn.microsoft.com/globalization/methodology/pseudolocalization)
+changes them. That works for plain Win32 and for MFC. No file is changed. How much to add is your decision. Microsoft [recommends 40%](https://learn.microsoft.com/globalization/methodology/pseudolocalization)
 for English and says that one or two words often grow more.
 
-It does not reach texts in the code of a program, texts from files of its own, and the texts of Windows Forms and other .NET programs, which
+It does not reach texts in the code of a program, texts from files of its own or from a table of messages, and the texts of Windows Forms and other .NET programs, which
 keep them elsewhere. The report lists them, and when no text of a window got longer the result is 2. Menus stay as they are, because
 Windows makes room for them. Names of files, addresses, lists with `|` and forms of a date are left alone as well. If the program uses
 another string for something else than showing it, it may behave differently with longer texts.
+
+How often this is wrong I know only from samples that I wrote myself. They have room for longer texts in 22 ways, among them texts
+measured by the program, a library for each language, and seven languages other than English, and there was no false alarm in 290 texts. I have not tried it
+on programs of others.
 
 ## In a workflow
 
@@ -181,8 +185,9 @@ and symbolic links stay as they are. It saves at most 500 pictures for each scal
 rsScaled sits inside the program while the program draws, and asks Windows how much room each text needs. That works
 for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs built on them. It does not work for:
 
-- Text drawn with DirectWrite: WPF, WinUI, Avalonia, Qt, browsers. Only the size of their windows is checked, and only at the
-  real scale. The result is 2 unless that finds something.
+- Text drawn with DirectWrite: WinUI, Avalonia, Qt, browsers. Only the size of their windows is checked, and only at the
+  real scale. The report says that text that is cut off was not checked, and the result is 2 unless the size is a problem. WPF is
+  different, see below.
 - Programs that are not DPI aware. Windows enlarges them like a picture, so nothing inside moves. Again only the
   window size is checked.
 - Programs that ask for administrator rights.
@@ -213,6 +218,24 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
   not checked.
 - A control that breaks because of rsScaled without a message, if it is smaller than about 16 pixels, if it moves all the
   time, or if the window has another size on every start. Only the picture shows that.
+
+### WPF
+
+WPF draws its texts itself too, but it tells screen readers how large they are, and rsScaled asks for the same. It finds texts that are cut off by their
+button or by the edge of the window, and texts that lie under something else. This works only at the real scale, so on a runner. At your desk the
+result stays 2. It does not see:
+
+- What is in lists, trees, tables and boxes with a choice.
+- A text that is wider than its cell in a grid, as long as it does not reach the next one.
+- A text that has too little height of its own.
+- Text that a program draws without a control for it, as in a chart.
+- What comes after the first 5,000 elements of a window. The report says so then, and the result is 2.
+
+With `--change` only programs that follow the scale of each display are checked, as elsewhere. Most WPF programs take it only when they start. How often
+this is wrong I know only from my own samples: 18 ways to lay out a window, some of them with a newer .NET and with `--change` too, and no false alarm. I have
+not tried it on programs of others.
+
+### Not reported
 
 A control that lies on the blank end of a line, or beside the lower part of a "p", hides nothing and is not reported.
 Where rsScaled cannot tell the places of the letters it still is: in bitmap fonts, in scripts that join their letters, and in a
