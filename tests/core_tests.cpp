@@ -912,7 +912,7 @@ void wholeReports()
     CHECK(jsonReport(r) == "{\n  \"tool\": \"rsScaled\",\n  \"version\": \"1.2\",\n  \"program\": \"a.exe\",\n  \"mode\": \"real\",\n"
         "  \"screen\": [1920, 1080],\n  \"strict\": false,\n  \"result\": \"problem found\",\n  \"exitCode\": 1,\n  \"error\": null,\n"
         "  \"remarks\": [\"one remark\", \"another\"],\n  \"disturbed\": [\"z\"],\n  \"scales\": [\n"
-        "    {\n      \"scale\": 150,\n      \"error\": null,\n      \"states\": [\n"
+        "    {\n      \"scale\": 150,\n      \"changed\": false,\n      \"error\": null,\n      \"states\": [\n"
         "        {\n          \"name\": \"start\",\n          \"windows\": 1,\n          \"textsChecked\": 3,\n"
         "          \"problems\": [\n" + cut + "\n          ],\n"
         "          \"alsoAt100\": [\n            {\"rule\": \"window-too-big\", \"text\": \"\", \"message\": \"too big\", \"window\": \"\", \"class\": \"\", "
@@ -922,7 +922,7 @@ void wholeReports()
         "        {\n          \"name\": \"Go\",\n          \"windows\": 2,\n          \"textsChecked\": 0,\n"
         "          \"problems\": [\n" + cut + "\n          ],\n          \"alsoAt100\": [],\n          \"notes\": [],\n"
         "          \"notChecked\": [],\n          \"notScaled\": [],\n          \"notSeen\": [],\n          \"notInView\": []\n        }\n      ]\n    },\n"
-        "    {\n      \"scale\": 175,\n      \"error\": \"it ended\",\n      \"states\": []\n    }\n  ]\n}\n");
+        "    {\n      \"scale\": 175,\n      \"changed\": false,\n      \"error\": \"it ended\",\n      \"states\": []\n    }\n  ]\n}\n");
 
     Report none;
     none.mode = "fake";
@@ -1788,6 +1788,48 @@ void crowds()
     CHECK(read(texts) == "the snapshot has more windows or texts than rsScaled can look at");
 }
 
+// Texts that did not follow when the scale changed while the program ran
+void changing()
+{
+    const auto at = [](int scale, int heading, int note) {
+        Scene s;
+        s.s.scale = scale;
+        s.label(2, "Heading", {10, 10, 300, 40}, 80 * heading / 100, 16 * heading / 100);
+        s.label(3, "Note", {10, 50, 300, 80}, 60 * note / 100, 16 * note / 100);
+        return s.s;
+    };
+    const Snapshot small = at(100, 100, 100), large = at(150, 150, 150);
+    CHECK(keptSizes(small, large, large).empty());
+    auto found = keptSizes(small, large, at(150, 150, 100));
+    CHECK(found.size() == 1 && found[0].rule == Rule::keptSize && found[0].text == "Note" && found[0].control == "Static" && found[0].id == 3);
+    CHECK(found[0].message == "1 of 2 texts in this window still have the size for 100%");
+    found = keptSizes(small, large, at(150, 100, 100));
+    CHECK(found.size() == 1 && found[0].message == "2 of 2 texts in this window still have the size for 100%, also \"Note\"");
+    // Back again
+    found = keptSizes(large, small, at(100, 100, 150));
+    CHECK(found.size() == 1 && found[0].message == "1 of 2 texts in this window still have the size for 150%");
+    CHECK(keptSizes(large, small, small).empty());
+    // A text that is as small after a start at that scale is not a matter of the change.
+    CHECK(keptSizes(small, at(150, 150, 100), at(150, 150, 100)).empty());
+    // Windows enlarges a program that takes the scale only at its start.
+    Snapshot stretched = at(150, 100, 100);
+    stretched.windows[0].awareness = Awareness::unaware;
+    stretched.windows[0].stretched = true;
+    CHECK(keptSizes(small, large, stretched).empty());
+    CHECK((coverage(stretched).notChecked == std::vector<std::string>{"Main window: the program takes the scale only when it starts, Windows stretches it as a picture"}));
+
+    Options o;
+    CHECK(parseOptions({"--mode", "real", "--change", "a.exe"}, o).empty() && o.change);
+    CHECK(parseOptions({"--change", "a.exe"}, o) == "--change needs --mode real, because Windows itself has to tell the program");
+    Report r;
+    ScaleResult changed;
+    changed.scale = 150;
+    changed.changed = true;
+    r.scales.push_back(changed);
+    CHECK(textReport(r).find("150%, changed while the program runs\n") != std::string::npos);
+    CHECK(jsonReport(r).find("\"changed\": true") != std::string::npos);
+}
+
 } // namespace
 
 int main()
@@ -1829,6 +1871,7 @@ int main()
     barOnTheLeft();
     foreignTexts();
     crowds();
+    changing();
     std::puts(failures ? "failed" : "all good");
     return failures ? 1 : 0;
 }

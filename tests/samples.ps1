@@ -23,7 +23,10 @@ $expected = @{
 $expected['sample-old-clean'] = $expected['sample-clean']
 # That one leaves out a check box, because the old box does not grow at a fake scale.
 $expected['sample-old-planted'] = $expected['sample-planted'] | Where-Object { $_ -ne 'cut-text: Save paper' }
-$press = @{ sample = @('More settings', 'Export'); forms = @('Schedule') }
+# These have nothing wrong after a start. The planted one goes wrong when the scale changes while it runs.
+$expected['changing-clean'] = @()
+$expected['changing-planted'] = if ($Mode -eq 'real') { @('cut-text: Save changes', 'kept-size: Last copy: yesterday at 22:10', 'kept-size: Copies are removed after one year') } else { @() }
+$press = @{ changing = @('More'); sample = @('More settings', 'Export'); forms = @('Schedule') }
 $tool = "$Bin/rsscaled.exe"
 $runs = @()
 
@@ -34,6 +37,7 @@ foreach ($name in $expected.Keys | Sort-Object | ForEach-Object { $_, "${_}32" }
     $folder = "$Out/$Mode/$name"
     New-Item -ItemType Directory -Force $folder | Out-Null
     $arguments = @($tool, '--mode', $Mode, '--scales', $Scale, '--settle', 700, '--json', "$folder/report.json", '--pictures', $folder, '--keep', $folder)
+    if ($Mode -eq 'real' -and $name -like 'changing-*') { $arguments += '--change' }
     foreach ($p in $press[$name.Split('-')[0]]) { $arguments += '--press', $p }
     $runs += @{ label = $name; folder = $folder; want = $expected[$name -replace '32$']; command = $arguments + "$Bin/$name.exe" }
 }
@@ -57,12 +61,13 @@ if ($Mode -eq 'fake') {
         @('sample-clean', 'end', 2, 'the program ended by itself with code 7. Without rsScaled it opens a window'),
         @('sample-clean', 'quit', 2, 'the program ended by itself with code 3. Without rsScaled, the program ended by itself with code 3', 'Apply'))
 }
+if ($Mode -eq 'real') { $cases += , @('sample-old-clean', '', 2, 'the program takes the scale only when it starts', $null, '--change') }
 foreach ($case in $cases) {
-    $name, $argument, $code, $text, $button = $case
+    $name, $argument, $code, $text, $button, $option = $case
     if ($Few -and "$name $argument" -notin 'sample-clean cross', 'forms-unaware ') { continue }
     $pressed = @(if ($button) { '--press', $button })
     $runs += @{ label = "$name $($argument -replace '=.*')".Trim(); code = $code; text = $text
-        command = @($tool, '--mode', $Mode, '--scales', $Scale, '--settle', 700) + $pressed + "$Bin/$name.exe" + @($argument | Where-Object { $_ }) }
+        command = @($tool, '--mode', $Mode, '--scales', $Scale, '--settle', 700) + @($option | Where-Object { $_ }) + $pressed + "$Bin/$name.exe" + @($argument | Where-Object { $_ }) }
 }
 
 # A real scale is the same for all, so nothing runs beside it. In a fake run each has a desktop of its own, see aside.cpp.
