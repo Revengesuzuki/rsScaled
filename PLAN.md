@@ -1418,6 +1418,9 @@ often it is wrong there.
 
 ## Next
 
+0. Release 1.0.0. The code is in `main`, the release is a draft, and the owner publishes it. Until then the README names `@v0.9.13` and
+   says that `change` comes with 1.0.0, in four places: the introduction, the row `kept-size`, the example for a workflow and the text
+   below it. On the day of the release these go back, and `rsScaled-example` moves to `@v1.0.0`.
 1. Choose what 2.0.0 brings, see Versions.
 2. Run `--change` on programs of others, in a way that names none of them in a public log.
 3. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does
