@@ -128,7 +128,7 @@ private:
         }
     }
 
-    // A line has some room above its letters and a little below them. These places are not outlines of letters but rounded sums, so one pixel
+    // A line has some room above its letters and a little below them. These places are not outlines of letters but rounded sums, so a little
     // more is left out at the other scales. Otherwise what is one unit too large at 100% too would only be reported there.
     Rect ink(const Element& e) const
     {
@@ -136,8 +136,8 @@ private:
         const int more = dpi_ > 96 ? 1 : 0, above = pixels(3) + more, below = pixels(1) + more;
         if (r.height() > above + below + 4)
             r.top += above, r.bottom -= below;
-        if (r.width() > 6)
-            r.left += more, r.right -= more;
+        if (r.width() > 4 * pixels(1))
+            r.left += more * pixels(1), r.right -= more * pixels(1);
         return r;
     }
 

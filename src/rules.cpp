@@ -290,6 +290,12 @@ private:
             const int size = across ? d.ink.width() : d.ink.height();
             // The "..." stands for letters at the end or for further lines, never for the lower half of a line.
             const bool soft = d.flags & dtEllipsis && (across || !(d.flags & dtSingleLine));
+            coveredToo(d, where, w, key);
+            // A container may cut off more of it.
+            if (const Loss most = d.placed && !soft && !d.text.empty() ? lossIn(where, w, spare) : Loss{}; 1LL * most.lost * size > 1LL * std::min(lost, size) * most.size) {
+                outOfContainers(where, w, spare, key, d.text);
+                return;
+            }
             const bool wholeLine = !across && d.ink.bottom > d.room.bottom && d.flags & dtEditControl && !(d.flags & dtSingleLine);
             add(soft ? Rule::shortened : Rule::cutText, w, key, d.text, soft || !d.placed ? w.frame : where,
                 format("%d of %d px %s the %s%s", std::min(lost, size), size, wholeLine ? "do not fit at" : "are cut off at", side,
@@ -298,9 +304,20 @@ private:
         }
         if (!d.placed || d.text.empty())
             return;
-        if (outOfContainers(where, w, spare, key, d.text) || underOwn(d, where, w, key))
+        if (outOfContainers(where, w, spare, key, d.text)) {
+            coveredToo(d, where, w, key);
+            return;
+        }
+        if (underOwn(d, where, w, key))
             return;
         covered(letters(d, w), where, w, key, d.text);
+    }
+
+    // A text gets one report. But at 100% everything is needed to compare with, because the worst of it can be another thing there.
+    void coveredToo(const Drawn& d, const Rect& where, const Window& w, const std::string& key)
+    {
+        if (!base_ && d.placed && !d.text.empty())
+            covered(letters(d, w), where, w, key, d.text);
     }
 
     // Screen pixels. The whole text where the places of the letters are not known.
@@ -392,23 +409,38 @@ private:
         return true;
     }
 
-    bool outOfContainers(const Rect& where, const Window& w, int spare, const std::string& key, const std::string& text)
+    struct Loss {
+        int lost = 0, size = 1;
+    };
+
+    // What the containers leave out of a text, the worst of them. The first one may cut off so little that it is not reported at every scale.
+    Loss lossIn(const Rect& where, const Window& w, int spare) const
     {
+        int size = 1, lost = 0;
         for (const Window* p = s_.parentOf(w); p; p = s_.parentOf(*p)) {
             const bool down = onlyScrollsDown(*p);
             if (scrolls(*p) && (!down || where.bottom <= p->client.top || where.top >= p->client.bottom))
-                return false;
+                break;
             const int x = std::max(where.right - p->client.right, p->client.left - where.left);
             const int y = down ? 0 : std::max(where.bottom - p->client.bottom, p->client.top - where.top);
             if (x > spare || y > 0) {
-                const int size = x > y ? where.width() : where.height(), lost = std::min(std::max(x, y), size);
-                add(Rule::cutText, w, key, text, where, format("%d of %d px are past the edge of its container", lost, size), lost, size);
-                return true;
+                const int all = x > y ? where.width() : where.height(), out = std::min(std::max(x, y), all);
+                if (1LL * out * size > 1LL * lost * all)
+                    size = all, lost = out;
             }
             if (down)
-                return false;
+                break;
         }
-        return false;
+        return {lost, size};
+    }
+
+    bool outOfContainers(const Rect& where, const Window& w, int spare, const std::string& key, const std::string& text)
+    {
+        const auto [lost, size] = lossIn(where, w, spare);
+        if (!lost)
+            return false;
+        add(Rule::cutText, w, key, text, where, format("%d of %d px are past the edge of its container", lost, size), lost, size);
+        return true;
     }
 
     // Looks at everything that is painted over the control or over one of its containers. Windows paints the topmost
@@ -501,7 +533,7 @@ private:
         if (down && in.empty())
             return;
         const int x = w.frame.width() - in.width(), y = down ? 0 : w.frame.height() - in.height();
-        const int frame = (3 * s_.scale + 99) / 100;    // that much may be only the frame
+        const int frame = s_.scale > 100 ? (7 * s_.scale + 199) / 200 : 3;  // that much may be only the frame, with what rounding adds
         // Programs that draw their own scroll bar push the one of the list exactly out of sight.
         const bool onRight = w.frame.right - w.client.right > frame && std::abs(w.client.right - p.client.right) <= 1;
         const bool onLeft = w.client.left - w.frame.left > frame && std::abs(w.client.left - p.client.left) <= 1;
@@ -731,7 +763,10 @@ Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled, i
         old.emplace(f.key, &f);
     Verdict v;
     for (Finding& f : scaled) {
-        const auto same = old.find(f.key);
+        auto same = old.find(f.key);
+        // Where the text of a control is cut off, the control itself is not reported too.
+        if (same == old.end() && f.rule == Rule::outside)
+            same = std::find_if(old.begin(), old.end(), [&](const auto& o) { return o.second->rule == Rule::cutText && o.second->place == f.place; });
         // More than twice the share of the text, and more than rounding and a scale of 200% can explain
         const Finding* less = same != old.end() && f.rule == Rule::cutText && f.lost > 2 * same->second->lost + 2
                 && 1LL * f.lost * same->second->size > 2LL * same->second->lost * f.size ? same->second : nullptr;
