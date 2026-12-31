@@ -1262,7 +1262,7 @@ What I looked at and left as it is:
 
 - A program that is named without its path. Windows chooses which one that is, and may take one from the current folder. The user
   names the program, so the README says how Windows looks for it. The other program that rsScaled starts, `rsscaled-load32.exe`,
-  has its full path. The action starts `cmake` by name from PowerShell, which does not look in the current folder.
+  has its full path. The action starts `cmake` by name. I took it for safe here, and changed it in version 0.9.11, see below.
 - Pictures replace pictures of the same name.
 - The display changes only on a GitHub-hosted runner. rsScaled ends only programs that it started. It writes to no registry key, and
   deletes only its own two files in the folder for temporary files.
@@ -1311,6 +1311,35 @@ version 0.9.9 had changed. It had findings, so it does not count. They are in th
 What I suspected and could not show: with two copies of GDI+ in one program, the probe replaced a function in one and could ask the other
 about the font. In Wine both names lead to the same copy. It takes the same one for both now.
 
+## The action builds in another folder
+
+On 31 December 2026, version 0.9.11. The step that builds rsScaled ran in the folder of the repository that uses the action. It goes to
+the runner's folder for temporary files first now. The workflow `ci` puts files called `cmake`, `cmake.exe`, `cmake.cmd` and `cmake.ps1`
+into the folder before it tries the action. Each leaves a mark when it runs, and none may be there afterwards. The path of the
+program and the name of the report count from the folder of the repository as before, and the workflow looks for that too.
+
+## Fourth round of the last review
+
+On 31 December 2026: all of `src`, the action, both workflows and the README against the program, first by reading. It had findings, so it
+does not count. Then a program of my own that behaves badly, in Wine and in 12 ways: 30,000 texts in one go, windows that are made, moved
+into each other and destroyed all the time, titles with commands for the runner, wrong answers to questions about its text, a
+snapshot that it overwrites itself, 3,000 windows in each other, 60 large ones, one of 30000x30000 pixels, and a few more.
+
+- 60 windows took 4 GB in Wine, and the one large window ended the X server, because rsScaled kept each picture up to seven
+  times. `program_tests.cpp` measures the memory now. It failed before the correction with 1.3 and 2.2 GB, and 0.4 GB are left.
+- The comparison of two areas could get too large for an `int` in `main.cpp`. No window of Windows is that large, so this is
+  corrected without a test. It is in version 0.9.11.
+
+What gave no finding: 40,000 made-up pairs of snapshots with the address and undefined behaviour checks of GCC, of which about 10,000
+were readable, together with made-up windows, pictures and options, and a look at every line of the report for commands. 80
+more seeds of the random calls in Wine. The last error after 224 calls with and without a fake scale in Wine. A snapshot with 20,000 texts
+is judged in three seconds.
+
+What I looked at and left as it is:
+
+- The program with 3,000 windows in each other did not finish within 95 seconds in Wine. Windows does not allow that many.
+- `--pictures` saves one picture for each problem, however many there are.
+
 ## The package on another machine
 
 Since version 0.9.9 the workflow `ci` has a job that does not build rsScaled. It fetches the package from the other job, looks at its
@@ -1322,16 +1351,16 @@ in no package.
 
 On 31 December 2026: [rsScaled-example](https://github.com/Revengesuzuki/rsScaled-example) builds a small settings window twice, once with a
 label that does not grow. The action ran there with version 0.9.9 at the real scale, at 125% and 150%. It gave 0 for the good
-program and 1 for the other, with the label at both scales.
+program and 1 for the other, with the label at both scales. The same with version 0.9.11.
 
 ## What is missing for version 3.0.0
 
-Two rounds of the review in a row without a finding. The first three had findings, so the count is 0. Main has to be green after
+Two rounds of the review in a row without a finding. The first four had findings, so the count is 0. Main has to be green after
 that, with no open pull request and no draft of a release.
 
 ## Next
 
-1. The fourth round of the review, and a fifth one when it has no finding.
+1. The fifth round of the review, and a sixth one when it has no finding.
 2. Decision 34 gave no report in four samples. The one problem of its kind in them needed decision 42. Another list is not
    worth the runs for this. The list of the ninth sample has 72 repositories that were not asked for.
 3. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does

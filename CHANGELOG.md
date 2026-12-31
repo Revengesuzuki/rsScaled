@@ -1,5 +1,13 @@
 # Changes
 
+## 0.9.12, 31 December 2026
+
+A correction from the fourth review of the whole code:
+
+- rsScaled kept up to seven pictures of every window of the program at once. With 60 windows of 1200x900 pixels that took 1.3 GB of
+  memory in Wine, and more with larger ones. It keeps two of each now, and takes none of windows that have more than 50 million pixels
+  together.
+
 ## 0.9.11, 31 December 2026
 
 - The action builds rsScaled from the runner's folder for temporary files, and no longer from the folder of the repository that uses

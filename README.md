@@ -157,6 +157,8 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
   it can also miss one or two rows at the bottom.
 - The line under a letter that marks a shortcut key. It may be cut off while the letter is whole.
 - Windows that need more than pressing a named element to open.
+- Windows that have more than 50 million pixels together, about six screens of 3840x2160. The rules look at all of them, but the
+  windows at the back get no picture and are not compared with a start without rsScaled.
 - A control that breaks because of rsScaled without a message, if it is smaller than about 16 pixels, if it moves all the
   time, or if the window has another size on every start. Only the picture shows that.
 
