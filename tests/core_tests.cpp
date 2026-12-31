@@ -1,5 +1,6 @@
 // Tests for everything that does not need Windows. No framework: a failed check prints its line.
 #include "apart.h"
+#include "elements.h"
 #include "longer.h"
 #include "options.h"
 #include "report.h"
@@ -1869,8 +1870,12 @@ void longer()
     CHECK(made(L"One\nTwo words") == L"OneOn\nTwo words Two");
     CHECK(made(L"Save\tCtrl+S") == L"SaveSa\tCtrl+S");
     CHECK(made(L"Name", 300) == L"NameNameNameName");
+    CHECK(made(L"\x524D\x306E\x30DA\x30FC\x30B8") == L"\x524D\x306E\x30DA\x30FC\x30B8\x524D\x306E");
+    CHECK(made(L"2\x968E\x306E\x68DA\x3002") == L"2\x968E\x306E\x68DA\x968E\x306E\x3002");     // no spaces, and a digit
+    CHECK(made(L"\x201COpen\x201D it") == L"\x201COpen\x201D it Ope");
     for (const wchar_t* same : {L"", L"%s", L"%d/%d", L"14:32", L"&", L"config.ini", L"MyWindowClass", L"IDS_NAME", L"a,b,c", L"Text (*.txt)|*.txt||", L"https://example.com/a b",
-             L"C:\\Program Files", L"See <a>this page</a>", L"dddd, d MMMM yyyy", L"HH:mm", L"X", L"100%"})
+             L"C:\\Program Files", L"See <a>this page</a>", L"dddd, d MMMM yyyy", L"HH:mm", L"X", L"100%",
+             L"\x25B6\x25B6", L"\x2190 \x2192", L"file2", L"\x8A2D\x5B9A.ini"})
         CHECK(made(same) == same);
     LongerText place;
     place.before = L"%d files are waiting.";
@@ -1952,6 +1957,7 @@ void longer()
         "drawn\t1\t0\t60\t90\t80\t0\t60\t80\t75\t32\t1\tTwo words Two\n"
         "drawn\t1\t0\t90\t90\t99\t0\t90\t80\t99\t32\t1\tNot from there\n"
         "drawn\t1\t0\t90\t90\t99\t0\t90\t80\t99\t32\t1\t14:32\n"
+        "drawn\t1\t0\t90\t90\t99\t0\t90\t80\t99\t32\t1\tBackupBac: Save &changes Save (3)\n"
         "longer\tBackup\tBackupBac\t\t\nlonger\tSave &changes\tSave &changes Save\t\t\n"
         "longer\t%d files.\t%d files files.\t.\t files.\nlonger\tOne\\nTwo words\tOneOn\\nTwo words Two\t\t\nend\n");
     Snapshot s;
@@ -1959,6 +1965,7 @@ void longer()
     CHECK(readSnapshot(text, s, error) && s.windows[0].text == "Backup" && s.windows[0].longer);
     CHECK(s.drawn[0].text == "Save &changes" && s.drawn[0].longer && s.drawn[1].text == "14 files." && s.drawn[2].text == "Two words");
     CHECK(s.drawn[3].text == "Not from there" && !s.drawn[3].longer);
+    CHECK(s.drawn[5].text == "Backup: Save &changes (3)" && s.drawn[5].longer);      // put together by the program
     CHECK(longerName(s, "save CHANGES") == "Save changes Save" && longerName(s, "Other").empty());
     Coverage c;
     addSameTexts(s, c);
@@ -1985,6 +1992,69 @@ void longer()
 }
 
 } // namespace
+
+// What UI Automation told about a WPF window, see samples/wpf.cs
+void elements()
+{
+    const auto shot = [](const std::vector<Element>& list) {
+        std::istringstream in("rsscaled 1\nwork\t0\t0\t1920\t1040\nscreen\t0\t0\t1920\t1080\n"
+            "window\t7\t0\t0\t281018368\t0\t1\t40\t40\t560\t480\t48\t71\t552\t472\t1\t96\tHwndWrapper[a.exe;;1]\tWPF\n" + elementLines(7, list) + "end\n");
+        Snapshot s;
+        std::string error;
+        CHECK(readSnapshot(in, s, error) && error.empty());
+        return s;
+    };
+    const int text = 50020, button = 50000, box = 50002, edit = 50004, pane = 50033, bar = 50014;
+    const auto found = [&](const std::vector<Element>& before, const std::vector<Element>& after) {
+        const Snapshot a = shot(before), b = shot(after);
+        std::string all;
+        for (const Finding& f : compare(findProblems(a), findProblems(b, &a)).problems)
+            all += std::string(ruleName(f.rule)) + ' ' + f.text + ", " + f.control + ", " + f.message + '\n';
+        return all;
+    };
+    const Element wide{-1, button, false, {58, 341, 218, 361}, "Save", "A button that is too narrow"}, inWide{0, text, false, {66, 343, 210, 359}, "", "A button that is too narrow"};
+    Element narrow = wide, inNarrow = inWide;
+    narrow.where.right = 118;
+    inNarrow.where = {60, 343, 204, 359};
+    CHECK(found({wide, inWide}, {wide, inWide}).empty());
+    CHECK(found({wide, inWide}, {narrow, inNarrow}) == "cut-text A button that is too narrow, WPF.Button Save, 86 of 144 px are cut off at the right\n");
+    // The line of a text is higher than its box, but its letters are not.
+    CHECK(found({}, {{-1, box, false, {58, 381, 258, 396}, "", "Music"}, {0, text, false, {78, 380, 120, 396}, "", "Music"}}).empty());
+
+    // A label that runs into a field, or into the next text
+    const Element label{-1, text, false, {58, 81, 152, 97}, "", "Name:"}, field{-1, edit, false, {160, 79, 240, 97}, "Name", ""};
+    Element near = field, next = label;
+    near.where.left = 120;
+    CHECK(found({label, field}, {label, near}) == "covered-text Name:, WPF.Text, 32x12 of it is under WPF.Edit\n");
+    CHECK(found({field, label}, {near, label}).empty());        // the label lies on the field
+    next.text = "Place:";
+    next.where = {160, 81, 200, 97};
+    Element ran = next;
+    ran.where.left = 140;
+    CHECK(found({label, next}, {label, ran}) == "covered-text Name:, WPF.Text, 12x12 of it is under WPF.Text\n");
+
+    // Below the window, or in a part that has no height any more
+    Element low = label, gone = label;
+    low.where = {58, 463, 152, 479};
+    gone.offscreen = true;
+    CHECK(found({label}, {low}) == "cut-text Name:, WPF.Text, 6 of 12 px are past the edge of its container\n");
+    CHECK(found({label}, {gone}) == "cut-text Name:, WPF.Text, all of it is past the edge of the control\n");
+    CHECK(found({gone}, {gone}).empty());
+    // What scrolls away comes back.
+    const Element viewer{-1, pane, false, {58, 71, 300, 200}, "", ""}, itsBar{0, bar, true, {}, "", ""};
+    Element inside = label, away = gone;
+    inside.parent = away.parent = 0;
+    CHECK(found({viewer, itsBar, inside}, {viewer, itsBar, away}).empty());
+    away.offscreen = false;
+    away.where = {58, 195, 152, 211};
+    CHECK(found({viewer, itsBar, inside}, {viewer, itsBar, away}).empty());
+
+    const Snapshot s = shot({wide, inWide, label, field});
+    const Coverage c = coverage(s);
+    CHECK(c.texts == 2 && c.notChecked.empty() && c.unseen.empty());
+    CHECK(shot({{5, text, false, {58, 81, 152, 97}, "", "Name:"}}).drawn.empty());       // no such parent
+    CHECK(shot({}).windows.size() == 1);
+}
 
 int main()
 {
@@ -2027,6 +2097,7 @@ int main()
     crowds();
     changing();
     longer();
+    elements();
     std::puts(failures ? "failed" : "all good");
     return failures ? 1 : 0;
 }
