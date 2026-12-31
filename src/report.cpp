@@ -158,14 +158,14 @@ std::string textReport(const Report& r)
         out << "note: " << plain(remark) << '\n';
 
     for (const ScaleResult& s : r.scales) {
-        out << '\n' << s.scale << "%\n";
+        out << '\n' << s.scale << (s.changed ? "%, changed while the program runs\n" : "%\n");
         if (!s.error.empty())
             out << "  could not check: " << plain(s.error) << '\n';
         for (const State& state : s.states) {
             out << "  " << plainStart(state.name) << ": " << state.windows << (state.windows == 1 ? " window, " : " windows, ")
                 << state.coverage.texts << " texts checked, " << state.verdict.problems.size()
                 << (state.verdict.problems.size() == 1 ? " problem\n" : " problems\n");
-            writeFindings(out, "not there at 100%:", state.verdict.problems);
+            writeFindings(out, s.changed ? "only after the change:" : "not there at 100%:", state.verdict.problems);
             writeFindings(out, "also there at 100%:", state.verdict.before);
             writeFindings(out, "notes:", state.verdict.notes);
             for (const std::string& w : state.coverage.notChecked)
@@ -192,7 +192,7 @@ std::string jsonReport(const Report& r)
     out << ",\n  \"scales\": [";
     const char* separator = "\n";
     for (const ScaleResult& s : r.scales) {
-        out << separator << "    {\n      \"scale\": " << s.scale << ",\n      \"error\": " << (s.error.empty() ? "null" : quoted(s.error)) << ",\n      \"states\": [";
+        out << separator << "    {\n      \"scale\": " << s.scale << ",\n      \"changed\": " << (s.changed ? "true" : "false") << ",\n      \"error\": " << (s.error.empty() ? "null" : quoted(s.error)) << ",\n      \"states\": [";
         const char* comma = "\n";
         for (const State& state : s.states) {
             out << comma << "        {\n          \"name\": " << quoted(state.name) << ",\n          \"windows\": " << state.windows
