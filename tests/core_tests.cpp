@@ -210,7 +210,9 @@ void containers()
     CHECK(button.clean());
     button.s.windows.back().frame.bottom += 22;
     button.draw(3, "Go", {0, 0, 100, 30}, {40, 7, 60, 23});
-    CHECK(button.only(Rule::cutText));  // reported once, by its text
+    const Snapshot empty;
+    CHECK(findProblems(button.s, &empty).size() == 1 && findProblems(button.s, &empty)[0].rule == Rule::cutText);  // reported once, by its text
+    CHECK(findProblems(button.s).size() == 2);      // at 100% both are needed, to compare with
 
     Scene list;                                         // the panel hides the scroll bar of the list on purpose
     list.add(2, "Panel", "", {10, 10, 210, 160});
@@ -1216,6 +1218,17 @@ void leftovers()
     const auto reported = findProblems(once.s, &empty);
     CHECK(reported.size() == 1 && reported[0].rule == Rule::cutText);
     CHECK(findProblems(once.s).size() == 2);        // at 100% both are needed, to compare with
+    // A button whose text is cut off a little at 100%, and that sticks out of its panel later while the text is whole
+    const auto stuck = [](int width, Rect text) {
+        Scene s;
+        s.add(2, "Panel", "", {0, 0, width, 100});
+        s.add(3, "Button", "Go", {100, 10, 200, 30}, 2);
+        s.draw(3, "Go", {0, 0, 100, 20}, text);
+        return s.s;
+    };
+    const Snapshot small = stuck(300, {97, 2, 103, 14}), later = stuck(150, {10, 2, 30, 14});
+    const auto v = compare(findProblems(small), findProblems(later, &small));
+    CHECK(v.problems.size() == 1 && v.problems[0].rule == Rule::outside);
     // The inner panel cuts off 2 px and the outer one 40.
     Scene both;
     both.add(2, "Panel", "", {0, 0, 180, 100});
@@ -2102,7 +2115,8 @@ void elements()
         return x;
     };
     const auto told = [](const Snapshot& x) { const auto c = coverage(x).notChecked; return c.size() == 1 ? c[0] : std::to_string(c.size()); };
-    CHECK(findProblems(mixed("HwndWrapper[a.exe;;1]", false)).size() == 1 && told(mixed("HwndWrapper[a.exe;;1]", false)) == "0");
+    const Snapshot none;
+    CHECK(findProblems(mixed("HwndWrapper[a.exe;;1]", false), &none).size() == 1 && told(mixed("HwndWrapper[a.exe;;1]", false)) == "0");
     CHECK(told(mixed("HwndWrapper[a.exe;;1]", true)) == "Mixed: a part of it draws its texts itself, and they are only checked at a real scale");
     CHECK(told(mixed("Chrome_WidgetWin_0", true)) == "Mixed: a part of it draws its texts itself, so text that is cut off was not checked there");
     CHECK(told(mixed("Static", true)) == "0");
