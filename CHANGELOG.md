@@ -1,5 +1,10 @@
 # Changes
 
+## 3.0.0, not released yet
+
+- rsScaled looks into WPF windows at a real scale. It asks UI Automation for their texts, buttons and fields, and reports what is cut off by its button,
+  lies under something else or is past the edge of the window. Until now it knew only the size of such a window, and the result was always 2.
+
 ## 2.0.0, not released yet
 
 - rsScaled can try longer texts, as a translation makes them. `--longer 40`, or `longer: 40` in the action, starts the program once more at 100%
