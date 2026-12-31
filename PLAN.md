@@ -1417,7 +1417,9 @@ What it showed on 31 December 2026, on Windows Server 2025 with the package of v
 With the code for 3.0.0 (run 111 of `ci`) a WPF program is looked at too. For it the project, the `.git` folder and the home folder were as before, with no key or file of rsScaled
 and no network connection. One line of that run was wrong: `wsl.exe` seemed to be started by rsScaled. Its code starts two programs, the one under test and `rsscaled-load32.exe`, and
 Windows gives the number of a program that has ended to the next one. The test asked only for the number. It looks at the time now, and names what another program
-started with the same number. The next run has to show whether that was it.
+started with the same number. Run 114 is green and shows that this happens: another program got the number of `rsscaled.exe` 70 seconds after its end and started something. For
+`wsl.exe` in run 111 the time was not written down, so there it is the likely reason and not a proven one. The branches `sixth-review` and `longer-texts` still have the
+test without the time. Run 112 for the first and run 113 for the second are green in all jobs.
 
 Not tried: other versions of Windows, a cancelled workflow, a full disk, and the actions of GitHub that `action.yml` uses.
 
@@ -1546,7 +1548,8 @@ The candidates as they were written down first:
 0. Release 1.0.0. The code is in `main`, the release is a draft, and the owner publishes it. Until then the README names `@v0.9.13` and
    says that `change` comes with 1.0.0, in four places: the introduction, the row `kept-size`, the example for a workflow and the text
    below it. On the day of the release these go back, and `rsScaled-example` moves to `@v1.0.0`.
-1. For 3.0.0: another review of the code for WPF, and WPF programs of others. For 2.0.0: `--longer` on programs of others. Both in the same way as the next one.
+1. Before 1.0.1: `tests/harmless.ps1` of `self-drawn`, which looks at the time, goes to `sixth-review` and `longer-texts` too, without the lines for what they do not have.
+   For 3.0.0: another review of the code for WPF, and WPF programs of others. For 2.0.0: `--longer` on programs of others. Both in the same way as the next one.
 2. Run `--change` on programs of others, in a way that names none of them in a public log.
 3. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does
    not have. Nothing in the program can change that, see below. A table with the real sizes would have to be kept for every
