@@ -1,13 +1,11 @@
 # Changes
 
-## 2.0.0, not released yet
+## 2.0.0, January 2027
 
 - rsScaled can try longer texts, as a translation makes them. `--longer 40`, or `longer: 40` in the action, starts the program once more at 100%
   with 40% more letters in the texts that it takes from its resources, and reports what fits only with the texts it has now. It
   works at your desk too, and no file is changed. Texts that a program has in its code stay as they are, and the report lists them.
 - The JSON report says for each start how much `longer` the texts were, and which texts were `notLonger`.
-
-## 1.0.1, not released yet
 
 Corrections from another review of what 1.0.0 brought:
 
