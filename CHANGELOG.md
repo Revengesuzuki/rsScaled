@@ -22,6 +22,9 @@ Tested in Wine and on Linux. The test on Windows has not run for it.
   the pixels of the monitor are.
 - A list whose own scroll bar is on the left and pushed out of sight, because the program draws another one, was reported as sticking
   out of its container.
+- When a program ended after a step from `--press`, the report said that it opens a window without rsScaled, as if rsScaled had
+  ended it. The start without rsScaled takes the same steps now.
+- A program that ends with a small negative number like -1 was said to have crashed.
 - The report says when it could not write the pictures. A line break in the name of a control no longer breaks a line of the
   report, and a very long class name no longer makes the JSON file invalid.
 

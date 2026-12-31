@@ -187,6 +187,7 @@ Known gaps:
 | 20 January | Tests for the two parts of the probe, a shorter test on Windows | Done on 27 December |
 | 20 January | Sizes of all common controls at a fake scale, 32-bit programs, the default font of Windows Forms | Done on 27 December |
 | 20 January | Read all of the code once more, tests for what starts the program | Done on 31 December, only in Wine |
+| 20 January | 12 more programs, corrections to the report about programs that end | Done on 31 December, only in Wine |
 | 23 January | Fixes only after 21 January, then the final version | |
 
 ## What the field test showed
@@ -1197,9 +1198,41 @@ test on Windows cannot run. Wine draws and measures some things differently, so 
    marked "not verified on Windows" here.
 7. A rule may only be changed after all reports of the first run have been counted.
 
+### The result
+
+Eight of the 12 programs drew text that can be checked in their first window. One more showed only its start picture, with one
+text. Two opened no window, and one needs a DLL that Wine does not have. All three did the same without rsScaled. In three of the
+nine the first window was a message, because Wine has no sound device or because the program asked for something first.
+
+- 16 reports in two programs, 11 on the display at 100% and five on the one at 150%. None was there at 100%, and none is wrong.
+  Nobody got a warning that rsScaled disturbs the program.
+- Six of the 16 are about two empty fields that are too low for their font, so a picture cannot settle them. I put a text into both on the
+  display at 150%, and the lower ends of its letters were missing. The labels beside them are cut off in the same way.
+- Three are about one row of a link. I made the link higher on the display at 150%, and the row appeared. That was in Wine without the
+  font Tahoma. With it the link fits, and rsScaled reports nothing.
+- The fake 150% on the display at 100% and the run on the display at 150% gave the same reports.
+- "Options" opened a window in one program, and "About" in three. They had no reports.
+- I looked at the windows of six programs on the display at 150% for something that rsScaled had missed, and saw nothing.
+
+This is a small sample. Few of these programs have many texts in their first window, and only three have more than four.
+
+The runs showed two mistakes in what the report says about a program that ends. Both have a test that failed before:
+
+- After a step from `--press`, the start without rsScaled did not take the step. So the report said that the program opens a
+  window without rsScaled. `sample-clean.exe quit` in `tests/samples.ps1` is the test. In Wine I ran the same start by hand,
+  with a substitute for UI Automation. Not verified on Windows.
+- An exit code of -1 was called a crash, because it is above 0xC0000000 without its sign. The limit is 0xF0000000 now, and
+  `program_tests.cpp` has four codes. Not verified on Windows, but the code only looks at the number.
+
+Beyond the rule I gave the program with the start picture a `--settle` of 9000, and its next window was checked. The README says
+that now.
+
+`draw_tests.cpp` needs the font Tahoma. In Wine that is a package of its own, `fonts-wine` on Ubuntu.
+
 ## Next
 
-1. The test on Windows for version 0.9.8. Actions are turned off in this repository, so it has not run.
+1. The test on Windows for version 0.9.8. Actions are turned off in this repository, so it has not run. When it has passed, take
+   out of the README what it says about 0.9.7 under "At your desk".
 2. Try the action from another repository. Not tried yet. This repository is public since 31 December 2026, so no setting stands
    in the way any more.
 3. Decision 34 gave no report in four samples. The one problem of its kind in them needed decision 42. Another list is not

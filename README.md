@@ -45,7 +45,9 @@ often touch on purpose.
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/use-light.webp"><img align="right" width="110" src="docs/images/art/use-dark.webp" alt=""></picture>
 
 The [releases](../../releases) have a finished build for 64-bit Windows. Keep its files in one folder. It checks 64-bit
-and 32-bit programs.
+and 32-bit programs. The newest one is version 0.9.7. This page describes version 0.9.8, which is not released yet because it
+has not been tested on Windows. In 0.9.7 most texts in windows that run from right to left are counted as checked but are not, and at a
+fake scale a maximized window is higher than it would really be, by 24 px at 150%.
 
 ```
 rsscaled --scales 125,150 --pictures out settings.exe
@@ -130,6 +132,8 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
 - Programs that are not DPI aware. Windows enlarges them like a picture, so nothing inside moves. Again only the
   window size is checked.
 - Programs that ask for administrator rights.
+- The main window of a program that first shows a picture or a message for longer than 1.5 seconds. Then only that is checked. For
+  a picture that goes away by itself, give a larger `--settle`.
 - Programs that start themselves a second time and end. The report only says that they ended, with and without rsScaled.
 - Text in lists and trees, and the width of text in edit fields. They scroll, so text that is cut there is normal.
 - A picture that runs into the text of the same button.
