@@ -234,7 +234,12 @@ TopWindows Program::topWindows() const
 
 void Program::photographAll(TopWindows& list, bool fake) const
 {
-    std::vector<std::vector<Picture>> taken(list.size());
+    struct Taken {
+        Picture last;
+        Picture calm;       // what steady() makes of all so far
+    };
+    std::vector<Taken> taken(list.size());
+    std::size_t room = mostPixels;
     for (std::size_t i = 0; i < list.size(); ++i) {
         const HWND w = reinterpret_cast<HWND>(static_cast<ULONG_PTR>(list[i].handle));
         // Windows stretches a program that is not DPI aware, and rsScaled does not look into such a window.
@@ -246,36 +251,39 @@ void Program::photographAll(TopWindows& list, bool fake) const
         MapWindowPoints(w, nullptr, reinterpret_cast<POINT*>(&client), 2);
         list[i].frame = {frame.left, frame.top, frame.right, frame.bottom};
         list[i].inside = Rect{client.left, client.top, client.right, client.bottom}.moved(-frame.left, -frame.top);
-        if (Picture p = photograph(w); !p.empty())
-            taken[i].push_back(std::move(p));
+        taken[i].last = taken[i].calm = photograph(w, room);
+        room -= taken[i].last.pixels.size();
     }
-    if (std::all_of(taken.begin(), taken.end(), [](const auto& pictures) { return pictures.empty(); }))
+    if (std::all_of(taken.begin(), taken.end(), [](const Taken& t) { return t.calm.empty(); }))
         return;
     // Asking for a picture makes Windows erase the window, and what the program draws by a timer comes back a moment later.
     // The pauses are uneven, so that they do not always meet the same moment of it.
     constexpr DWORD pauses[] = {230, 370, 310, 430, 270, 530};
     constexpr std::size_t enough = 4;
+    std::size_t n = 1;
     for (const DWORD pause : pauses) {
-        bool more = false;
+        bool more = ++n < enough;
         Sleep(pause);
         for (std::size_t i = 0; i < list.size(); ++i) {
-            std::vector<Picture>& all = taken[i];
-            if (all.empty())
+            Taken& t = taken[i];
+            if (t.calm.empty())
                 continue;
-            all.push_back(photograph(reinterpret_cast<HWND>(static_cast<ULONG_PTR>(list[i].handle))));
-            if (all.back().empty()) {       // gone, or the program hangs
-                all.clear();
+            std::vector<Picture> both(2);
+            both[1] = photograph(reinterpret_cast<HWND>(static_cast<ULONG_PTR>(list[i].handle)));
+            if (both[1].empty()) {      // gone, or the program hangs
+                t = {};
                 continue;
             }
-            const std::size_t n = all.size();
-            more |= n < enough || all[n - 1].pixels != all[n - 2].pixels;
+            more |= both[1].pixels != t.last.pixels;
+            both[0] = std::move(t.calm);
+            t.calm = steady(both);
+            t.last = std::move(both[1]);
         }
         if (!more)
             break;
     }
     for (std::size_t i = 0; i < list.size(); ++i)
-        if (!taken[i].empty())
-            list[i].picture = steady(taken[i]);
+        list[i].picture = std::move(taken[i].calm);
 }
 
 // Has the windows drawn again, as the probe does before it writes down what it sees.
