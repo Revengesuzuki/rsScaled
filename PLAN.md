@@ -1414,6 +1414,9 @@ What it showed on 31 December 2026, on Windows Server 2025 with the package of v
 - Stopped with Ctrl+Break the scale, the size, the console and the folder for temporary files are as before. Ended by force, the program
   under test is gone too, but the scale stays, and so can a file in the folder for temporary files. Nothing can prevent that from inside.
 
+The test looks at the time of a start too, because Windows gives the number of a program that has ended to another one, which can then seem to have been started by
+rsScaled. Run 115 of `ci` is green in all jobs with that.
+
 Not tried: other versions of Windows, a cancelled workflow, a full disk, and the actions of GitHub that `action.yml` uses.
 
 ## Versions
