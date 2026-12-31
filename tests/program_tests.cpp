@@ -11,6 +11,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -73,6 +74,8 @@ int wmain(int argc, wchar_t** argv)
             out << toUtf8(argv[i]) << '\n';
         return 0;
     }
+    if (argc > 2 && !wcscmp(argv[1], L"end"))
+        ExitProcess(static_cast<UINT>(std::stoll(argv[2])));
     if (argc > 1 && !wcscmp(argv[1], L"wait")) {
         Sleep(60000);
         return 0;
@@ -104,6 +107,19 @@ int wmain(int argc, wchar_t** argv)
         CHECK(got == want);
     }
     DeleteFileW(fromUtf8(file).c_str());
+
+    // Many programs end with -1 when something is missing. That is not a crash.
+    for (const auto& [code, said] : {std::pair{"0", "code 0"}, {"-1", "code -1"}, {"-1073741819", "code -1073741819 (0xC0000005, a crash)"},
+             {"-532462766", "code -532462766 (0xE0434352, a crash)"}}) {
+        Program p;
+        CHECK(p.startAlone(own, {"end", code}).empty());
+        for (int i = 0; i < 100 && !p.over(); ++i)
+            Sleep(100);
+        const std::string e = p.waitForWindows(1000, 100);
+        if (e != std::string("the program ended by itself with ") + said)
+            std::printf("%s\n", e.c_str());
+        CHECK(e == std::string("the program ended by itself with ") + said);
+    }
 
     // A program that cannot be watched is ended, and the report has the reason why it cannot.
     g_refuse = true;
