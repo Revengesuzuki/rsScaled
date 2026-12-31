@@ -44,7 +44,7 @@ static class Program {
             return new Viewbox { Child = Fill(new StackPanel { Width = 700 }, Text("Large letters"), Press("A button"), new CheckBox { Content = "A check box" }, new TextBox { Text = "typed" }) };
         case "scroll": {
             var panel = new StackPanel();
-            for (int i = 1; i <= 60; ++i) panel.Children.Add(i % 3 == 0 ? (UIElement)Press("Button " + i) : i % 3 == 1 ? Text("Text " + i) : new CheckBox { Content = "Box " + i });
+            for (int i = 1; i <= 60; ++i) panel.Children.Add(i % 3 == 0 ? (UIElement)Press("Button " + i) : i % 3 == 1 ? (UIElement)Text("Text " + i) : new CheckBox { Content = "Box " + i });
             return new ScrollViewer { Content = panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
         }
         case "lists": {
