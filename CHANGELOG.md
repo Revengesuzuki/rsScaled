@@ -1,5 +1,22 @@
 # Changes
 
+## 0.9.9, 31 December 2026
+
+Corrections from the second review of the whole code:
+
+- A program that draws text with `DrawText` while Windows says that a line is 0 units high could crash while rsScaled looked at it.
+  This happens when the text is turned by a quarter, or when the program counts in units larger than a letter.
+- A program that gives a wrong length for a text to a function that refuses it could crash too, because rsScaled read the text
+  anyway. The same goes for a place that is no number in a call to GDI+.
+- When a program stopped answering while rsScaled took its picture, rsScaled waited until the program ended. It gives up after 10
+  seconds now.
+- `--json` left a file alone that is not from rsScaled, but only when it was there at the start. When the program under test wrote
+  a file of that name, it was replaced.
+- The name of a window class and the reason why a program ended went into the report as they were. A program could use them to
+  send commands to the console or to the runner.
+- After a call to `BeginPaint` that failed, texts drawn into a bitmap were lost, or counted for the wrong window.
+- When a Windows function could not be replaced, some of the others called an address of 0. Not seen in any program.
+
 ## 0.9.8, 31 December 2026
 
 - A window for which the program names no size was too high at a fake scale, by 18 px at 150%, because Windows made it for

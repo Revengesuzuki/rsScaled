@@ -80,10 +80,21 @@ int wmain(int argc, wchar_t** argv)
         Sleep(60000);
         return 0;
     }
+    // Shows a window and then answers nobody any more
+    if (argc > 1 && !wcscmp(argv[1], L"hang")) {
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
+        CreateWindowExW(0, L"Static", L"Hangs", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 50, 50, 300, 200, nullptr, nullptr, nullptr, nullptr);
+        MSG m;
+        for (const ULONGLONG end = GetTickCount64() + 1000; GetTickCount64() < end; Sleep(10))
+            while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE))
+                DispatchMessageW(&m);
+        Sleep(60000);
+        return 0;
+    }
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     CHECK(MH_Initialize() == MH_OK && hook(L"kernel32", "AssignProcessToJobObject", &refuseJob, realAssign)
         && hook(L"kernel32", "TerminateProcess", &terminate, realTerminate) && hook(L"ole32", "CoCreateInstance", &createSlowly, realCreate));
-    const std::string own = toUtf8(ownPath());
+    const std::string self = toUtf8(ownPath());
 
     // Every argument arrives as it was given.
     wchar_t folder[MAX_PATH + 1] = L"";
@@ -94,7 +105,7 @@ int wmain(int argc, wchar_t** argv)
     arguments.insert(arguments.end(), given.begin(), given.end());
     {
         Program p;
-        CHECK(p.startAlone(own, arguments).empty());
+        CHECK(p.startAlone(self, arguments).empty());
         for (int i = 0; i < 100 && !p.over(); ++i)
             Sleep(100);
         std::ifstream in(std::filesystem::path(fromUtf8(file)), std::ios::binary);
@@ -112,7 +123,7 @@ int wmain(int argc, wchar_t** argv)
     for (const auto& [code, said] : {std::pair{"0", "code 0"}, {"-1", "code -1"}, {"-1073741819", "code -1073741819 (0xC0000005, a crash)"},
              {"-532462766", "code -532462766 (0xE0434352, a crash)"}}) {
         Program p;
-        CHECK(p.startAlone(own, {"end", code}).empty());
+        CHECK(p.startAlone(self, {"end", code}).empty());
         for (int i = 0; i < 100 && !p.over(); ++i)
             Sleep(100);
         const std::string e = p.waitForWindows(1000, 100);
@@ -130,7 +141,7 @@ int wmain(int argc, wchar_t** argv)
     g_refuse = true;
     {
         Program p;
-        const std::string e = p.startAlone(own, {"wait"});
+        const std::string e = p.startAlone(self, {"wait"});
         const bool good = e.starts_with("the program could not be put into a job: ") && e.ends_with("not supported");
         if (!good)
             std::printf("%s\n", e.c_str());
@@ -139,6 +150,27 @@ int wmain(int argc, wchar_t** argv)
         CHECK(good && p.over());
     }
     g_refuse = false;
+
+    // A picture of a program that hangs is not worth waiting for ever.
+    {
+        Program p;
+        CHECK(p.startAlone(self, {"hang"}).empty() && p.waitForWindows(10000, 1500).empty());
+        TopWindows list = p.topWindows();
+        CHECK(list.size() == 1);
+        const HWND window = p.windows().empty() ? nullptr : p.windows().front();
+        const Handle thread = own(CreateThread(nullptr, 0, [](void* w) -> DWORD {
+            const HDC dc = CreateCompatibleDC(nullptr);
+            PrintWindow(static_cast<HWND>(w), dc, 0);
+            DeleteDC(dc);
+            return 0; }, window, 0, nullptr));
+        const ULONGLONG begin = GetTickCount64();
+        p.photographAll(list, false);
+        const ULONGLONG took = GetTickCount64() - begin;
+        if (took > 20000)
+            std::printf("the pictures took %llu ms\n", took);
+        CHECK(took <= 20000);
+        std::printf("PrintWindow has %s\n", WaitForSingleObject(thread.get(), 0) == WAIT_OBJECT_0 ? "returned" : "not returned");
+    }
 
     // Nobody knows yet whether there is such a button.
     g_slow = true;

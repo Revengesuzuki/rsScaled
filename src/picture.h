@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <string>
 
-// The window with its frame, also when something else is in front of it.
+// The window with its frame, also when something else is in front of it. Empty when the program hangs.
 Picture photograph(HWND window);
 
 Picture crop(const Picture& p, Rect r);

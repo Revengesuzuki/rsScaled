@@ -5,12 +5,19 @@
 
 namespace {
 
-// Long captions and line breaks would make the text report hard to read, and a console obeys some of the other characters.
-std::string brief(const std::string& s, std::size_t limit = 60)
+// Line breaks would make the text report hard to read, and a console or a runner obeys some of what a program may write there.
+std::string plain(const std::string& s)
 {
     std::string out;
     for (const char c : s)
         out += static_cast<unsigned char>(c) < ' ' || c == 0x7F ? ' ' : c;
+    return out;
+}
+
+// Long captions too
+std::string brief(const std::string& s, std::size_t limit = 60)
+{
+    std::string out = plain(s);
     if (out.size() > limit) {
         out = firstLetters(out, limit) + "...";
     }
@@ -56,7 +63,7 @@ void writeFindings(std::ostream& out, const char* title, const std::vector<Findi
             out << " \"" << brief(f.text) << '"';
         out << ": " << brief(f.message, 400) << '\n';
         if (!f.control.empty()) {
-            out << "        " << f.control;
+            out << "        " << plain(f.control);
             if (f.id)
                 out << " id " << f.id;
             out << " in \"" << brief(f.window) << "\"\n";
@@ -128,16 +135,16 @@ std::string textReport(const Report& r)
         out << ", screen " << r.screen.width() << 'x' << r.screen.height();
     out << '\n';
     if (!r.error.empty())
-        out << "could not check: " << r.error << '\n';
+        out << "could not check: " << plain(r.error) << '\n';
     for (const std::string& difference : r.disturbed)
         out << "warning: " << brief(difference, 200) << '\n';
     for (const std::string& remark : r.remarks)
-        out << "note: " << remark << '\n';
+        out << "note: " << plain(remark) << '\n';
 
     for (const ScaleResult& s : r.scales) {
         out << '\n' << s.scale << "%\n";
         if (!s.error.empty())
-            out << "  could not check: " << s.error << '\n';
+            out << "  could not check: " << plain(s.error) << '\n';
         for (const State& state : s.states) {
             out << "  " << state.name << ": " << state.windows << (state.windows == 1 ? " window, " : " windows, ")
                 << state.coverage.texts << " texts checked, " << state.verdict.problems.size()

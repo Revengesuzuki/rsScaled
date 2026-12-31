@@ -45,7 +45,8 @@ often touch on purpose.
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/use-light.webp"><img align="right" width="110" src="docs/images/art/use-dark.webp" alt=""></picture>
 
 The [releases](../../releases) have a finished build for 64-bit Windows. Keep its files in one folder. It checks 64-bit
-and 32-bit programs.
+and 32-bit programs. It calls functions that Windows has since Windows 10 version 1703. I ran it on the Windows Server 2025
+of GitHub's runners and in Wine, and not on other versions of Windows.
 
 ```
 rsscaled --scales 125,150 --pictures out settings.exe
@@ -140,6 +141,9 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
 - The main window of a program that first shows a picture or a message for longer than 1.5 seconds. Then only that is checked. For
   a picture that goes away by itself, give a larger `--settle`.
 - Programs that start themselves a second time and end. The report only says that they ended, with and without rsScaled.
+- Text for which Windows says that a line is 0 units high. That happens when a program turns its text by a quarter, or counts in
+  units larger than a letter.
+- Text drawn by a copy of GDI+ that the program loads from its own folder.
 - Text in lists and trees, and the width of text in edit fields. They scroll, so text that is cut there is normal.
 - A picture that runs into the text of the same button.
 - Text drawn with GDI+ in a window that runs from right to left. It is checked, but I have not tested whether its place is right.

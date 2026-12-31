@@ -189,6 +189,7 @@ Known gaps:
 | 20 January | Read all of the code once more, tests for what starts the program | Done on 31 December |
 | 20 January | 12 more programs, corrections to the report about programs that end | Done on 31 December, only in Wine |
 | 7 January | The test on Windows for version 0.9.8, the first round of the last review | Done on 31 December |
+| 7 January | The second round of the last review, the package on another machine | Done on 31 December, with findings |
 | 7 January | The rest of what is missing for version 3.0.0 | |
 
 ## What the field test showed
@@ -1268,15 +1269,47 @@ What I looked at and left as it is:
 - Both workflows can only read the repository, and use no secrets. A pull request runs only the test on Linux.
   `actions/checkout@v4` and `upload-artifact@v4` ask for Node.js 20, and GitHub runs them with 24 and a warning.
 
+## Second round of the last review
+
+On 31 December 2026: all of the source once more, this time with `draw_watch.cpp` and `fake_scale.cpp` from the first line to the
+last, then the action, both workflows and the commands in the README. The question was the same as in the first round. It had
+findings, so it does not count either. They are in the CHANGELOG for version 0.9.9. How each one was shown:
+
+- `DrawText` with lines that are 0 units high: `probe_tests.cpp` drew with random numbers, and the probe divided by zero in Wine.
+  Windows says 0 too when the text is turned by a quarter.
+- Wrong lengths: 25 calls, each in a process of its own, once without the probe and once with it. Windows survives 12 of them. In
+  Wine the old probe broke four that work without it. On Windows a first correction still broke two.
+- Pictures of a program that hangs: `PrintWindow` did not return on Windows within ten seconds. In Wine it returns.
+- The file for `--json` that the program under test writes itself: replaced on Windows before the correction.
+- Names of classes in the report, failed calls to `BeginPaint` and functions that cannot be replaced: a test each, which failed
+  before.
+- A call to GDI+ with a place that is no number took all of the memory in Wine. I did not see what the old probe does on Windows.
+
+What I suspected and could not show:
+
+- A window that answers after the probe has stopped waiting could write into memory that has another use by then. For the two messages
+  with a place for the answer, neither Windows nor Wine did that.
+- Windows writes the font for icon titles in full, whatever size it is told. So the fake answer may do the same.
+- A copy of GDI+ that a program loads by its full path is not found by name on Windows, so its texts are not seen. This stays as
+  it is and is in the README.
+
+The random calls are a test now, 20 times 150 of them. What Windows survives has to work with the probe.
+
+## The package on another machine
+
+Since version 0.9.9 the workflow `ci` has a job that does not build rsScaled. It fetches the package from the other job, looks at its
+list of files, and runs it on two programs of Windows. Beside `rsscaled.exe` lies a harmless `dwmapi.dll` that leaves an empty file when it is
+loaded. An ordinary program in the same folder loads it, `rsscaled.exe` does not. The source is in `tests/planted`, and it is
+in no package.
+
 ## What is missing for version 3.0.0
 
-1. A second round of the review without a finding, and a third one. The first one had findings, so it does not count.
+1. Two rounds of the review in a row without a finding. The first two had findings, so the count is 0.
 2. The action in a repository of its own that is public.
-3. The package on a computer or runner that did not build it.
 
 ## Next
 
-1. The three points above.
+1. The two points above.
 2. Decision 34 gave no report in four samples. The one problem of its kind in them needed decision 42. Another list is not
    worth the runs for this. The list of the ninth sample has 72 repositories that were not asked for.
 3. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does

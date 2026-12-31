@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <functional>
 #include <initializer_list>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -682,6 +683,17 @@ void plus()
     CHECK((drawing()[0].flags & (known | 0x40000000)) == (DT_SINGLELINE | 0x40000000));
     ONE("GDI+, part of the text", {L"Toner", whole, 5, 1, all - 6}, [&](HDC dc) { draw(dc, toner, 5, &plain, room); });
     ONE("GDI+, no format", {toner, whole, 5, 1, all}, [&](HDC dc) { draw(dc, toner, -1, nullptr, room); });
+
+    // Numbers that make no sense. The probe has to survive whatever GDI+ says about them.
+    constexpr float none = std::numeric_limits<float>::quiet_NaN(), endless = std::numeric_limits<float>::infinity();
+    for (const float a : {none, endless, -endless, 1e30f, -1e30f, 0.0f})
+        for (const float b : {none, endless, 1e30f, -5.0f, 100.0f}) {
+            repaint([&](HDC dc) { draw(dc, toner, -1, &plain, RectF(a, b, 100, 40)); });
+            repaint([&](HDC dc) { draw(dc, L"Two\nlines", -1, StringFormat::GenericTypographic(), RectF(20, 30, a, b)); });
+            prepare = [&](Graphics& g) { g.SetTransform(std::make_unique<Matrix>(a, 0.0f, 0.0f, b, 0.0f, 0.0f).get()); };
+            repaint([&](HDC dc) { draw(dc, toner, -1, nullptr, room); });
+            prepare = nullptr;
+        }
 
     // This format draws whole lines only, so the height is that of the line.
     ONE("GDI+, a tight format", {toner, whole, 5, 4, all}, [&](HDC dc) { draw(dc, toner, -1, StringFormat::GenericTypographic(), room); });

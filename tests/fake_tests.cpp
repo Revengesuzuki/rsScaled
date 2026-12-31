@@ -730,6 +730,26 @@ void otherQuestions(const Densities& before)
 
 } // namespace
 
+// So many bytes does Windows write for this font when it is told that there is room for so many.
+std::vector<int> fontBytes()
+{
+    std::vector<int> all;
+    for (const bool wide : {true, false})
+        for (const UINT room : {0u, 20u, 60u, 92u}) {
+            unsigned char place[256];
+            std::memset(place, 0xAB, sizeof place);
+            if (wide)
+                SystemParametersInfoW(SPI_GETICONTITLELOGFONT, room, place, 0);
+            else
+                SystemParametersInfoA(SPI_GETICONTITLELOGFONT, room, place, 0);
+            int n = sizeof place;
+            while (n && place[n - 1] == 0xAB)
+                --n;
+            all.push_back(n);
+        }
+    return all;
+}
+
 int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);       // so that a crash does not take the lines before it along
@@ -784,10 +804,16 @@ int main(int argc, char** argv)
     }
 
     CHECK(MH_Initialize() == MH_OK);
+    const auto bytes = fontBytes();
     fakeScale(g_real);      // the same scale changes nothing
     CHECK(GetDpiForSystem() == g_real);
     fakeScale(g_fake);
 
+    const auto bytesNow = fontBytes();
+    for (std::size_t i = 0; i < bytes.size(); ++i)
+        if (bytesNow[i] > bytes[i])
+            std::printf("font %zu: %d bytes, was %d\n", i, bytesNow[i], bytes[i]);
+    CHECK(bytesNow == bytes);
     const Answers after(window);
     CHECK(AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), own));
     CHECK(after.system == g_fake && after.window == g_fake && after.x == g_fake && after.y == g_fake);
