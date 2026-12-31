@@ -1369,6 +1369,22 @@ program and then with the new one:
 - `--pictures` over notes with the name of a picture, line breaks in options: by hand in Wine, and in `tests/harmless.ps1` now.
 - The probe asked for the class of a window for every pair of windows, with a regular expression each time. 9,900 buttons took minutes.
 
+## Sixth round, the code of version 1.0.0
+
+On 31 December 2026: `measure`, `judgeChange`, `keptSizes`, the reports and the action, all that `--change` brought. Two findings, both in the
+CHANGELOG for 1.0.1. They wait in the branch `sixth-review` until 1.0.0 is out, because its package is built from the code before them.
+The test for the first one is `changing()` in `core_tests.cpp`: a text that lost 5 of 100 px after a start and 50 after the change was
+left out, on the way there and on the way back.
+
+How often `--change` is wrong: `tests/following.ps1` runs `samples/following.cpp`, which follows the scale in 14 ways that programs use, and has
+nothing wrong. New places counted from 100%, from the places of before, or measured from the texts; owner-drawn buttons; the first kind
+of per-monitor awareness; wrapped and mirrored texts; a scrolled panel; tabs, lists and a toolbar; texts painted with GDI and GDI+; a program that
+follows a second later; one that throws its controls away; a dialog that Windows lays out. On Windows Server 2025 at 125%, 150% and 175%,
+there and back: 84 looks, 468 texts, no false alarm. It did find an edit field that was a few pixels under a scroll bar after a start, which was
+a mistake in the sample.
+
+These are 14 small programs that I wrote myself, so this says little about large ones. Programs of others are still not tried.
+
 ## What rsScaled does to a computer
 
 `tests/harmless.ps1` runs in the job `harmless` of the workflow `ci`, on a machine that did not build the package. It compares the files,

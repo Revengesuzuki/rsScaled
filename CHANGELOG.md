@@ -1,5 +1,13 @@
 # Changes
 
+## 1.0.1, not released yet
+
+Corrections from another review of what 1.0.0 brought:
+
+- `change` left out a text that was cut off a little at a start and much more after the change. It counts now when it has lost more than
+  twice as large a part of itself as after a start, as with the other scales.
+- The samples build for 32 bits with MinGW again.
+
 ## 1.0.0, 31 December 2026
 
 - rsScaled can change the scale while the program runs, as when a window moves from a laptop to a monitor. `--change`, or `change: true`
