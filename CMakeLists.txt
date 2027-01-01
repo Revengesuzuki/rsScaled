@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(rsScaled VERSION 2.0.0 LANGUAGES C CXX)
+project(rsScaled VERSION 3.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,7 +20,7 @@ else()
 endif()
 
 # Rules and reports know nothing about Windows, so they are built and tested everywhere.
-add_library(core STATIC src/apart.cpp src/longer.cpp src/options.cpp src/report.cpp src/rules.cpp src/snapshot.cpp)
+add_library(core STATIC src/apart.cpp src/elements.cpp src/longer.cpp src/options.cpp src/report.cpp src/rules.cpp src/snapshot.cpp)
 target_include_directories(core PUBLIC src)
 target_link_libraries(core PRIVATE warnings)
 
@@ -63,7 +63,7 @@ if(RSSCALED_32)
 endif()
 
 if(WIN32)
-    add_executable(rsscaled src/main.cpp src/display.cpp src/picture.cpp src/press.cpp src/program.cpp)
+    add_executable(rsscaled src/main.cpp src/display.cpp src/inside.cpp src/picture.cpp src/press.cpp src/program.cpp)
     target_compile_definitions(rsscaled PRIVATE RSSCALED_VERSION="${PROJECT_VERSION}")
     target_link_libraries(rsscaled PRIVATE core warnings windows_version gdi32 user32 ole32 oleaut32 uuid dwmapi windowscodecs)
     add_dependencies(rsscaled rsscaled-probe)

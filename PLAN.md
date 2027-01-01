@@ -1414,8 +1414,12 @@ What it showed on 31 December 2026, on Windows Server 2025 with the package of v
 - Stopped with Ctrl+Break the scale, the size, the console and the folder for temporary files are as before. Ended by force, the program
   under test is gone too, but the scale stays, and so can a file in the folder for temporary files. Nothing can prevent that from inside.
 
-The test looks at the time of a start too, because Windows gives the number of a program that has ended to another one, which can then seem to have been started by
-rsScaled. Run 116 of `ci` is green in all jobs with that.
+With the code for 3.0.0 (run 111 of `ci`) a WPF program is looked at too. For it the project, the `.git` folder and the home folder were as before, with no key or file of rsScaled
+and no network connection. One line of that run was wrong: `wsl.exe` seemed to be started by rsScaled. Its code starts two programs, the one under test and `rsscaled-load32.exe`, and
+Windows gives the number of a program that has ended to the next one. The test asked only for the number. It looks at the time now, and names what another program
+started with the same number. Run 114 is green and shows that this happens: another program got the number of `rsscaled.exe` 70 seconds after its end and started something. For
+`wsl.exe` in run 111 the time was not written down, so there it is the likely reason and not a proven one. The branches `sixth-review` and `longer-texts` have the
+same test now. Run 115 for the first and run 116 for the second are green in all jobs.
 
 Not tried: other versions of Windows, a cancelled workflow, a full disk, and the actions of GitHub that `action.yml` uses.
 
@@ -1476,7 +1480,7 @@ Thai. For 64 and for 32 bits, with 40%: 290 texts, no false alarm (run 103). It 
 - A text that a program puts together from two was listed as not longer.
 
 MFC, 64 and 32 bits, static: `samples/mfc.cpp` has a dialog and a property sheet, with texts from `CString::LoadString`, `CString::Format` and
-`AfxFormatString1`. All got longer, the one with room had nothing, and the one without room was found. MFC as a library of its own gives the same (run 119 of `ci`).
+`AfxFormatString1`. All got longer, the one with room had nothing, and the one without room was found. MFC as a library of its own gives the same (run 117 of `ci`).
 Run 106 of `ci` was green in all jobs, `harmless` too. Another look at the code of `--longer` from start to end found nothing.
 
 **Programs of others.** On 31 December 2026, in Wine 9 on a machine that nobody else sees, so no log names them. Nine programs for 64 bits that take their
@@ -1507,6 +1511,49 @@ WPF makes everything larger by the same factor, 1.5 for each number in the trial
 when the screen is too small. When this finds nothing that somebody would want to know, the pages of windows with tabs are the
 next choice: smaller, and safe.
 
+How it works since 31 December 2026: `src/inside.cpp` asks UI Automation for all elements of a window at once, for 20 seconds at most, and leaves out
+what somebody typed. `src/elements.cpp` makes windows and texts of a snapshot from them and knows nothing about Windows. Only for WPF and only at a real scale, because a
+fake one does not reach these programs. `--keep` writes the elements into the file, so `replay` can judge them again.
+
+First run of `samples/backup.cs` on Windows Server 2025 (run 102, 125%, 150% and 175%): a window that is as large as the screen allows, which has less room for
+the same things at 150%. The planted one has a column with a rest of the width, and buttons that lie on a column that is too tall. rsScaled found the button that is
+cut off, the labels under a field and under a text, the check box under the buttons, and the texts below the window. In the clean one it found a text without room at 150%,
+and that was a mistake in the sample. So WPF windows do go wrong at another scale, mostly when their size comes from the screen.
+How often it is wrong: `tests/wpf.ps1` runs `samples/roomy.cs`, which has nothing wrong. At 125%, 150% and 175% on Windows Server 2025 (run 111 of `ci`):
+WPF of .NET Framework laid out in 18 ways, six windows with the newest .NET of the machine, and seven that follow the scale of the display, with `--change`. 159 looks and no
+false alarm. The texts are 22,725, but 21,000 of them come from two windows that are only there to be large. The planted bugs are found with both kinds of .NET.
+
+Corrected on the way, all before a release:
+
+- The texts on the page of a tab were called cut off at 100%, because UI Automation puts the page into the tab, which is only as large as its caption.
+- A window with more than 5,000 elements lost its scroll bars, which come last, so everything that scrolls was called cut off. And nothing said that a part was left out.
+  Now the scroll viewer itself is asked whether it scrolls, the report says that not all was checked, and the result is 2. That also covers a viewer that hides its bars.
+- What is in lists, trees and tables is not read any more, because nothing in it is judged.
+
+A window with 8,000 texts takes 77 seconds for four starts and the looks without rsScaled. For Qt and the others that draw themselves the report says now that text that is cut off was not checked,
+and the result stays 2.
+
+Corrected after another review on the same day, whose first finding was that WPF inside a window of Windows Forms or Win32 was left out without a word, with 0 as the result:
+
+- Such a part is looked at now, and where that cannot be done, at a fake scale or for a browser, the report says so and the result is 2. `samples/hosted.cs` has WPF
+  in Windows Forms with its own control and as a plain window, and Windows Forms in WPF. The planted one keeps its width at every scale and is found.
+- The places that UI Automation gives are rounded sums, and the rules took them for outlines of letters. `tests/rounding.cpp` makes windows by chance, makes everything larger by the same
+  factor and rounds. Before the corrections 12,000 looks gave 3,377 false alarms, after them 44. These windows have far more controls that lie on each other
+  or stick out than real ones. The test runs with the others and fails above 120.
+- A control that says it scrolls but is no scroll viewer, and a page that touches its tab.
+
+Run 120 of `ci` has all of this and is green in every job, `harmless` and the action too: 204 looks, 23,022 texts, no false alarm, also with the newest .NET that follows a change of the scale.
+
+In lists, trees and tables nothing is checked, because they scroll. A text that is too wide for its own place in a grid is only seen when it reaches the next one. A text
+that a program draws without an element is not seen at all. A program that takes the scale only when it starts, as most with WPF do, gives 2 with `--change`.
+
+Review of `src/elements.cpp`, `src/inside.cpp` and what the rules make of them: the round on 31 December 2026 found the points above. One round over the corrected code
+found nothing, and the next one found the points above, so the count started again. After the last correction two rounds found nothing. The first gave 6,000 windows with elements by chance,
+damaged ones too, to the code with the sanitizers of GCC: no error, and the file of `--keep` gives the same as the look itself. In 13,800 windows a button kept its width while its
+text grew, and all were reported. The second read each rule once more with the elements in mind. Both were on the same day and by the same reader as the corrections.
+
+These are samples of my own. Not tried: programs of others. That needs Windows, and the logs of the machines that cost nothing are public.
+
 The candidates as they were written down first:
 
 - Longer texts, as after a translation. The rules would be the same, and the texts would grow instead of the scale.
@@ -1520,7 +1567,8 @@ The candidates as they were written down first:
    machine and `harmless` passed. Only harm to files or computers, a hole in security or a wrong result of the main thing holds one back. There is no 1.0.1, its corrections are in 2.0.0.
    1.0.0 is a draft with its notes and its package, and the owner publishes it. After each release `rsScaled-example` moves to its tag.
    Everything below is for 3.1 and later.
-1. For 2.0.0: `--longer` on programs of others on Windows itself. In Wine it is done, see Versions.
+1. For 3.0.0: WPF programs of others. For 2.0.0: `--longer` on programs of others on Windows
+   itself. In Wine it is done, see Versions.
 2. Run `--change` on programs of others, in a way that names none of them in a public log. Wine cannot do it.
 3. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does
    not have. Nothing in the program can change that, see below. A table with the real sizes would have to be kept for every
@@ -1529,7 +1577,7 @@ The candidates as they were written down first:
 
 ## Limits to state in the README
 
-Programs that draw their own interface without UI Automation, programs that need administrator rights, scales above what the runner's screen allows, macOS and Linux.
+Programs that draw their own interface, except WPF at the real scale, programs that need administrator rights, scales above what the runner's screen allows, macOS and Linux.
 
 ## The repository is public
 

@@ -129,7 +129,7 @@ do not come from their own resources.
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/action-light.webp"><img align="right" width="110" src="docs/images/art/action-dark.webp" alt=""></picture>
 
 ```yaml
-- uses: Revengesuzuki/rsScaled@v2.0.0
+- uses: Revengesuzuki/rsScaled@v3.0.0
   with:
     program: build/Release/settings.exe
     scales: 125,150
@@ -185,8 +185,9 @@ and symbolic links stay as they are. It saves at most 500 pictures for each scal
 rsScaled sits inside the program while the program draws, and asks Windows how much room each text needs. That works
 for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs built on them. It does not work for:
 
-- Text drawn with DirectWrite: WPF, WinUI, Avalonia, Qt, browsers. Only the size of their windows is checked, and only at the
-  real scale. The result is 2 unless that finds something.
+- Text drawn with DirectWrite: WinUI, Avalonia, Qt, browsers. Only the size of their windows is checked, and only at the
+  real scale. The report says that text that is cut off was not checked, and the result is 2 unless the size is a problem. The same
+  goes for a browser or another thing of this kind that is only a part of a window. WPF is different, see below.
 - Programs that are not DPI aware. Windows enlarges them like a picture, so nothing inside moves. Again only the
   window size is checked.
 - Programs that ask for administrator rights.
@@ -217,6 +218,26 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
   not checked.
 - A control that breaks because of rsScaled without a message, if it is smaller than about 16 pixels, if it moves all the
   time, or if the window has another size on every start. Only the picture shows that.
+
+### WPF
+
+WPF draws its texts itself too, but it tells screen readers how large they are, and rsScaled asks for the same. It finds texts that are cut off by their
+button or by the edge of the window, and texts that lie under something else. This works only at the real scale, so on a runner. At your desk the
+result stays 2. It does not see:
+
+- What is in lists, trees, tables and boxes with a choice.
+- A text that is wider than its cell in a grid, as long as it does not reach the next one.
+- A text that has too little height of its own.
+- Text that a program draws without a control for it, as in a chart.
+- What comes after the first 5,000 elements of a window. The report says so then, and the result is 2.
+
+With `--change` only programs that follow the scale of each display are checked, as elsewhere. Most WPF programs take it only when they start. WPF that is
+a part of a window of Windows Forms or Win32 is looked at too.
+
+How often this is wrong I know only from my own samples: 18 ways to lay out a window, some of them with a newer .NET and with `--change` too, and no false alarm. I have
+not tried it on programs of others.
+
+### Not reported
 
 A control that lies on the blank end of a line, or beside the lower part of a "p", hides nothing and is not reported.
 Where rsScaled cannot tell the places of the letters it still is: in bitmap fonts, in scripts that join their letters, and in a
