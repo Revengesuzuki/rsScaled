@@ -1,5 +1,29 @@
 # Changes
 
+## 3.1.0, January 2027
+
+Corrections only, from another review of the whole code:
+
+- When one of the repeated starts for the comparison without rsScaled failed, everything that the other starts had shown was
+  dropped, and the result could be 0 for a program that behaves differently with rsScaled. Such a start is left out now, and
+  the report says so.
+- On a display with a scale that somebody typed in, like 110%, the comparison of how the windows look was left out without a word.
+- A window on a second monitor was measured against the first one, so a large window on a large second monitor was reported
+  as too big. Tried with made-up snapshots, not at a desk with two monitors.
+- `--press` gave up when a label or a group box had the name of the button beside it. It presses the button now.
+- When nothing could be written into the folder for temporary files, rsScaled waited for a minute and said that the
+  program did not answer. It says the reason now, at once.
+- `--json`, `--pictures` and `--keep` with an empty value were ignored, so a workflow with a variable that is not set got no
+  report and no message. An empty value is an error now.
+- After a very long time without a restart Windows gives windows numbers that 64-bit and 32-bit programs see differently. Then the
+  pictures of a 32-bit program were missing.
+- The action: two versions of it in one job both ran the program of the first. A workflow that sets `CMAKE_GENERATOR` or flags of the
+  compiler for its own build changed the build of the action too. `strict` and `change` took every word but `true` for `false`.
+  It uses `actions/upload-artifact@v6`, because GitHub warned about the older one.
+- Small things in the texts: "1 text checked" instead of "1 texts checked", the time in "no window within 1500 ms" was cut to whole
+  seconds, and `kept-size` says the name of the element in WPF.
+- The workflow `field`, which ran programs of others, is gone. Its log would name them, and the logs of this repository are public.
+
 ## 3.0.0, January 2027
 
 - rsScaled looks into WPF windows at a real scale. It asks UI Automation for their texts, buttons and fields, and reports what is cut off by its button,
