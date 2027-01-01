@@ -197,6 +197,8 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
 - Text for which Windows says that a line is 0 units high. That happens when a program turns its text by a quarter, or counts in
   units larger than a letter.
 - Text drawn by a copy of GDI+ that the program loads from its own folder.
+- That a text is gone from a picture that the program keeps in memory and copies to its window. Until the program writes
+  something else into that picture, the report may still count the old text.
 - Text in lists and trees, and the width of text in edit fields. They scroll, so text that is cut there is normal.
 - A picture that runs into the text of the same button.
 - Text drawn with GDI+ in a window that runs from right to left. It is checked, but I have not tested whether its place is right.
