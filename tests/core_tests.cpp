@@ -1,5 +1,6 @@
 // Tests for everything that does not need Windows. No framework: a failed check prints its line.
 #include "apart.h"
+#include "elements.h"
 #include "longer.h"
 #include "options.h"
 #include "report.h"
@@ -209,7 +210,9 @@ void containers()
     CHECK(button.clean());
     button.s.windows.back().frame.bottom += 22;
     button.draw(3, "Go", {0, 0, 100, 30}, {40, 7, 60, 23});
-    CHECK(button.only(Rule::cutText));  // reported once, by its text
+    const Snapshot empty;
+    CHECK(findProblems(button.s, &empty).size() == 1 && findProblems(button.s, &empty)[0].rule == Rule::cutText);  // reported once, by its text
+    CHECK(findProblems(button.s).size() == 2);      // at 100% both are needed, to compare with
 
     Scene list;                                         // the panel hides the scroll bar of the list on purpose
     list.add(2, "Panel", "", {10, 10, 210, 160});
@@ -1094,7 +1097,7 @@ void coverageLimits()
     s.s.drawn.clear();
     s.s.windows[0].text.clear();
     c = coverage(s.s);
-    CHECK(c.notChecked.size() == 1 && c.notChecked[0] == "Qt5Window: no text that could be checked was seen" && c.unseen.empty());
+    CHECK(c.notChecked.size() == 1 && c.notChecked[0] == "Qt5Window: it draws its texts itself, so text that is cut off was not checked, only the size of the window" && c.unseen.empty());
 }
 
 void damagedFiles()
@@ -1211,7 +1214,27 @@ void leftovers()
     once.add(2, "Panel", "", {0, 0, 200, 100});
     once.label(3, "Name", {170, 10, 220, 26}, 50, 16, 2);
     once.add(4, "Edit", "", {160, 10, 200, 30}, 2);
-    CHECK(once.only(Rule::cutText));
+    const Snapshot empty;
+    const auto reported = findProblems(once.s, &empty);
+    CHECK(reported.size() == 1 && reported[0].rule == Rule::cutText);
+    CHECK(findProblems(once.s).size() == 2);        // at 100% both are needed, to compare with
+    // A button whose text is cut off a little at 100%, and that sticks out of its panel later while the text is whole
+    const auto stuck = [](int width, Rect text) {
+        Scene s;
+        s.add(2, "Panel", "", {0, 0, width, 100});
+        s.add(3, "Button", "Go", {100, 10, 200, 30}, 2);
+        s.draw(3, "Go", {0, 0, 100, 20}, text);
+        return s.s;
+    };
+    const Snapshot small = stuck(300, {97, 2, 103, 14}), later = stuck(150, {10, 2, 30, 14});
+    const auto v = compare(findProblems(small), findProblems(later, &small));
+    CHECK(v.problems.size() == 1 && v.problems[0].rule == Rule::outside);
+    // The inner panel cuts off 2 px and the outer one 40.
+    Scene both;
+    both.add(2, "Panel", "", {0, 0, 180, 100});
+    both.add(3, "Panel", "", {0, 0, 218, 100}, 2);
+    both.label(4, "Name", {170, 10, 220, 26}, 50, 16, 3);
+    CHECK(both.only(Rule::cutText) && both.problems()[0].lost == 40);
 
     // Any of the three flags for "..." makes it a note, and an icon or a bitmap has a caption that nobody sees.
     for (const std::uint32_t flag : {0x4000u, 0x8000u, 0x40000u}) {
@@ -1655,7 +1678,7 @@ void limits()
     };
     CHECK(!sticks({100, 10, 203, 30}) && sticks({100, 10, 204, 30}));
     CHECK(!sticks({10, 80, 50, 103}) && sticks({10, 80, 50, 104}));
-    CHECK(!sticks({100, 10, 204, 30}, 150) && sticks({100, 10, 205, 30}, 150));
+    CHECK(!sticks({100, 10, 206, 30}, 150) && sticks({100, 10, 207, 30}, 150));
 
     // Text at the edge of a container: one column may be gone, but no row.
     const auto lost = [](Rect r, std::uint32_t style = 0) {
@@ -1992,6 +2015,130 @@ void longer()
 
 } // namespace
 
+// What UI Automation told about a WPF window, see samples/wpf.cs
+void elements()
+{
+    const auto shot = [](const std::vector<Element>& list) {
+        std::istringstream in("rsscaled 1\nwork\t0\t0\t1920\t1040\nscreen\t0\t0\t1920\t1080\n"
+            "window\t7\t0\t0\t281018368\t0\t1\t40\t40\t560\t480\t48\t71\t552\t472\t1\t96\tHwndWrapper[a.exe;;1]\tWPF\n" + elementLines(7, list) + "end\n");
+        Snapshot s;
+        std::string error;
+        CHECK(readSnapshot(in, s, error) && error.empty());
+        return s;
+    };
+    const int text = 50020, button = 50000, box = 50002, edit = 50004, pane = 50033, bar = 50014;
+    const auto found = [&](const std::vector<Element>& before, const std::vector<Element>& after) {
+        const Snapshot a = shot(before), b = shot(after);
+        std::string all;
+        for (const Finding& f : compare(findProblems(a), findProblems(b, &a)).problems)
+            all += std::string(ruleName(f.rule)) + ' ' + f.text + ", " + f.control + ", " + f.message + '\n';
+        return all;
+    };
+    const Element wide{-1, button, false, {58, 341, 218, 361}, "Save", "A button that is too narrow"}, inWide{0, text, false, {66, 343, 210, 359}, "", "A button that is too narrow"};
+    Element narrow = wide, inNarrow = inWide;
+    narrow.where.right = 118;
+    inNarrow.where = {60, 343, 204, 359};
+    CHECK(found({wide, inWide}, {wide, inWide}).empty());
+    CHECK(found({wide, inWide}, {narrow, inNarrow}) == "cut-text A button that is too narrow, WPF.Button Save, 86 of 144 px are cut off at the right\n");
+    // The line of a text is higher than its box, but its letters are not.
+    CHECK(found({}, {{-1, box, false, {58, 381, 258, 396}, "", "Music"}, {0, text, false, {78, 380, 120, 396}, "", "Music"}}).empty());
+
+    // A label that runs into a field, or into the next text
+    const Element label{-1, text, false, {58, 81, 152, 97}, "", "Name:"}, field{-1, edit, false, {160, 79, 240, 97}, "Name", ""};
+    Element near = field, next = label;
+    near.where.left = 120;
+    CHECK(found({label, field}, {label, near}) == "covered-text Name:, WPF.Text, 32x12 of it is under WPF.Edit\n");
+    CHECK(found({field, label}, {near, label}).empty());        // the label lies on the field
+    next.text = "Place:";
+    next.where = {160, 81, 200, 97};
+    Element ran = next;
+    ran.where.left = 140;
+    CHECK(found({label, next}, {label, ran}) == "covered-text Name:, WPF.Text, 12x12 of it is under WPF.Text\n");
+
+    // Below the window, or in a part that has no height any more
+    Element low = label, gone = label;
+    low.where = {58, 463, 152, 479};
+    gone.offscreen = true;
+    CHECK(found({label}, {low}) == "cut-text Name:, WPF.Text, 6 of 12 px are past the edge of its container\n");
+    CHECK(found({label}, {gone}) == "cut-text Name:, WPF.Text, all of it is past the edge of the control\n");
+    CHECK(found({gone}, {gone}).empty());
+    // What scrolls away comes back.
+    const Element viewer{-1, pane, false, {58, 71, 300, 200}, "", ""}, itsBar{0, bar, true, {}, "", ""};
+    Element inside = label, away = gone;
+    inside.parent = away.parent = 0;
+    CHECK(found({viewer, itsBar, inside}, {viewer, itsBar, away}).empty());
+    away.offscreen = false;
+    away.where = {58, 195, 152, 211};
+    CHECK(found({viewer, itsBar, inside}, {viewer, itsBar, away}).empty());
+
+    // The page of a tab is in the tab, which is only as large as its caption.
+    const Element tabs{-1, 50018, false, {58, 71, 300, 200}, "", ""}, tab{0, 50019, false, {60, 73, 120, 93}, "", "Paper"}, caption{1, text, false, {66, 75, 110, 91}, "", "Paper"};
+    Element onPage = label;
+    onPage.parent = 1;
+    onPage.where = {66, 100, 160, 116};
+    CHECK(findProblems(shot({tabs, tab, caption, onPage})).empty() && shot({tabs, tab, caption, onPage}).drawn.size() == 2);
+    onPage.where = {66, 190, 160, 206};
+    CHECK(findProblems(shot({tabs, tab, caption, onPage})).size() == 1);
+
+    onPage.where = {66, 91, 160, 107};      // it touches its tab
+    CHECK(findProblems(shot({tabs, tab, caption, onPage})).empty());
+    // Something else than a scroll viewer that says it scrolls
+    Element own = viewer, stands = itsBar, low2 = away;
+    own.type = 50025;
+    CHECK(found({own, stands, inside}, {own, stands, low2}).empty());
+    stands.where = {290, 71, 300, 200};     // only a bar in it
+    CHECK(!found({own, stands, inside}, {own, stands, low2}).empty());
+
+    // One unit past the edge at 100% is no more than that at 150%, whatever the sums are rounded to.
+    const auto edge = [&](int dpi, Rect place, Rect cell) {
+        std::istringstream in("rsscaled 1\nwork\t0\t0\t1920\t1040\nscreen\t0\t0\t1920\t1080\n"
+            "window\t7\t0\t0\t281018368\t0\t1\t0\t0\t900\t900\t0\t0\t900\t900\t1\t" + std::to_string(dpi) + "\tHwndWrapper[a.exe;;1]\tWPF\n"
+            + elementLines(7, {{-1, pane, false, cell, "", ""}, {0, text, false, place, "", "Name:"}}) + "end\n");
+        Snapshot x;
+        std::string error;
+        CHECK(readSnapshot(in, x, error));
+        return findProblems(x).size();
+    };
+    CHECK(edge(96, {10, 10, 61, 27}, {10, 10, 60, 26}) == 0 && edge(144, {15, 15, 92, 41}, {15, 15, 90, 39}) == 0 && edge(168, {17, 17, 107, 48}, {17, 17, 105, 46}) == 0);
+    CHECK(edge(144, {15, 15, 92, 45}, {15, 15, 90, 39}) == 1);
+
+    // WPF and a browser as parts of a window with texts of its own
+    const auto mixed = [&](const char* part, bool fake) {
+        std::istringstream in(std::string("rsscaled 1\nwork\t0\t0\t1920\t1040\nscreen\t0\t0\t1920\t1080\n"
+            "window\t7\t0\t0\t281018368\t0\t1\t40\t40\t560\t480\t48\t71\t552\t472\t1\t96\tForm\tMixed\n"
+            "window\t9\t7\t0\t1342177280\t0\t1\t48\t90\t200\t200\t48\t90\t200\t200\t1\t96\t") + part + "\t\n"
+            "drawn\t7\t0\t0\t100\t16\t0\t2\t90\t14\t0\t1\tOwn text\n" + (fake ? "" : elementLines(9, {{-1, button, false, {58, 100, 218, 120}, "", ""}, {0, text, false, {60, 102, 204, 118}, "", "Too wide"}})) + "end\n");
+        Snapshot x;
+        std::string error;
+        CHECK(readSnapshot(in, x, error));
+        x.fake = fake;
+        return x;
+    };
+    const auto told = [](const Snapshot& x) { const auto c = coverage(x).notChecked; return c.size() == 1 ? c[0] : std::to_string(c.size()); };
+    const Snapshot none;
+    CHECK(findProblems(mixed("HwndWrapper[a.exe;;1]", false), &none).size() == 1 && told(mixed("HwndWrapper[a.exe;;1]", false)) == "0");
+    CHECK(told(mixed("HwndWrapper[a.exe;;1]", true)) == "Mixed: a part of it draws its texts itself, and they are only checked at a real scale");
+    CHECK(told(mixed("Chrome_WidgetWin_0", true)) == "Mixed: a part of it draws its texts itself, so text that is cut off was not checked there");
+    CHECK(told(mixed("Static", true)) == "0");
+
+    const Snapshot s = shot({wide, inWide, label, field});
+    const Coverage c = coverage(s);
+    CHECK(c.texts == 2 && c.notChecked.empty() && c.unseen.empty());
+    CHECK(shot({{5, text, false, {58, 81, 152, 97}, "", "Name:"}}).drawn.empty());       // no such parent
+    CHECK(shot({}).windows.size() == 1);
+
+    // Too many of them, or too deep in each other
+    std::vector<Element> many(mostElements, label), deep;
+    CHECK(shot(many).windows[0].partly && coverage(shot(many)).notChecked.size() == 1);
+    many.pop_back();
+    CHECK(!shot(many).windows[0].partly && coverage(shot(many)).notChecked.empty());
+    for (int i = 0; i <= deepestElement; ++i)
+        deep.push_back({i - 1, pane, false, {58, 81, 300, 197}, "", ""});
+    CHECK(!shot(deep).windows[0].partly);
+    deep.push_back({deepestElement, pane, false, {58, 81, 300, 197}, "", ""});
+    CHECK(shot(deep).windows[0].partly);
+}
+
 int main()
 {
     cutText();
@@ -2033,6 +2180,7 @@ int main()
     crowds();
     changing();
     longer();
+    elements();
     std::puts(failures ? "failed" : "all good");
     return failures ? 1 : 0;
 }
