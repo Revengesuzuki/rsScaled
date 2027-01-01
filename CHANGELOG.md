@@ -10,7 +10,8 @@ Corrections only, from another review of the whole code:
 - On a display with a scale that somebody typed in, like 110%, the comparison of how the windows look was left out without a word.
 - A window on a second monitor was measured against the first one, so a large window on a large second monitor was reported
   as too big. Tried with made-up snapshots, not at a desk with two monitors.
-- `--press` gave up when a label or a group box had the name of the button beside it. It presses the button now.
+- `--press` gave up when a label or a group box had the name of the button beside it. It presses the button now. And it
+  looks for a name for 20 seconds instead of 10, because the first search in a .NET program took longer on a busy machine.
 - When nothing could be written into the folder for temporary files, rsScaled waited for a minute and said that the
   program did not answer. It says the reason now, at once.
 - `--json`, `--pictures` and `--keep` with an empty value were ignored, so a workflow with a variable that is not set got no
