@@ -1,27 +1,13 @@
 #include "press.h"
 
+#include "automation.h"
 #include "handle.h"
 #include "utf8.h"
-
-#include <ole2.h>
-#include <uiautomation.h>
 
 #include <atomic>
 #include <memory>
 
 namespace {
-
-template <class T> struct ReleaseLater {
-    void operator()(T* p) const { p->Release(); }
-};
-template <class T> using Com = std::unique_ptr<T, ReleaseLater<T>>;
-
-template <class T, class F> Com<T> get(F f)
-{
-    T* p = nullptr;
-    f(&p);
-    return Com<T>(p);
-}
 
 template <class T> Com<T> pattern(IUIAutomationElement& e, PATTERNID id)
 {

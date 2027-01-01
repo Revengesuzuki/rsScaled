@@ -1,5 +1,16 @@
 # Changes
 
+## 3.0.0, January 2027
+
+- rsScaled looks into WPF windows at a real scale. It asks UI Automation for their texts, buttons and fields, and reports what is cut off by its button,
+  lies under something else or is past the edge of the window. Until now it knew only the size of such a window, and the result was always 2.
+  With more than 5,000 elements in a window the report says that not all of them were checked, and the result is 2.
+- That also works for WPF that is a part of a window of Windows Forms or Win32.
+- For Qt and other programs that draw their texts themselves the report says that text that is cut off was not checked. A browser or something else
+  of this kind that is only a part of a window is named too, and the result is 2. Until now nothing was said about it.
+- Fewer false alarms from rounding. A control may stick out of its container by one pixel more than before at the scales above 100%, and of several containers the
+  one that cuts off the most of a text counts.
+
 ## 2.0.0, January 2027
 
 - rsScaled can try longer texts, as a translation makes them. `--longer 40`, or `longer: 40` in the action, starts the program once more at 100%

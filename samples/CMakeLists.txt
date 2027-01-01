@@ -126,4 +126,40 @@ if(CSC)
         list(APPEND forms "${out}")
     endforeach()
     add_custom_target(forms-samples ALL DEPENDS ${forms})
+
+    set(framework "$ENV{WINDIR}/Microsoft.NET/Framework64/v4.0.30319")
+    foreach(kind planted clean roomy monitor)
+        set(source backup.cs)
+        set(manifest)
+        if(kind STREQUAL "roomy" OR kind STREQUAL "monitor")
+            set(source roomy.cs)
+        endif()
+        if(kind STREQUAL "monitor")     # follows a change of the scale
+            file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/monitor.manifest" native_manifest)
+            set(manifest "/win32manifest:${native_manifest}")
+        endif()
+        set(out "${RSSCALED_BIN}/wpf-${kind}${RSSCALED_32}.exe")
+        file(TO_NATIVE_PATH "${out}" native_out)
+        file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/${source}" native_source)
+        string(TOUPPER "${kind}" define)
+        add_custom_command(OUTPUT "${out}"
+            COMMAND "${CSC}" /nologo /target:winexe /platform:${platform} /define:${define} ${manifest} "/out:${native_out}" "/r:${framework}/WPF/PresentationFramework.dll"
+                "/r:${framework}/WPF/PresentationCore.dll" "/r:${framework}/WPF/WindowsBase.dll" "/r:${framework}/System.Xaml.dll" "${native_source}"
+            DEPENDS ${source} monitor.manifest VERBATIM)
+        list(APPEND wpf "${out}")
+    endforeach()
+    # WPF in a window of Windows Forms, and the other way round
+    foreach(kind planted clean)
+        set(out "${RSSCALED_BIN}/hosted-${kind}${RSSCALED_32}.exe")
+        file(TO_NATIVE_PATH "${out}" native_out)
+        file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/hosted.cs" native_source)
+        file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/forms.manifest" native_manifest)
+        string(TOUPPER "${kind}" define)
+        add_custom_command(OUTPUT "${out}"
+            COMMAND "${CSC}" /nologo /target:winexe /platform:${platform} /define:${define} "/win32manifest:${native_manifest}" "/out:${native_out}" "/r:${framework}/WPF/PresentationFramework.dll"
+                "/r:${framework}/WPF/PresentationCore.dll" "/r:${framework}/WPF/WindowsBase.dll" "/r:${framework}/System.Xaml.dll" "/r:${framework}/WPF/WindowsFormsIntegration.dll" "${native_source}"
+            DEPENDS hosted.cs forms.manifest VERBATIM)
+        list(APPEND wpf "${out}")
+    endforeach()
+    add_custom_target(wpf-samples ALL DEPENDS ${wpf})
 endif()
