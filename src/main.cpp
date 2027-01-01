@@ -254,6 +254,7 @@ void compareAlone(const Options& o, const std::vector<Shot>& shots, Report& repo
         real.scales = {own};
     }
     std::vector<Shot> first;    // of the starts whose pictures are compared
+    int good = 0, failed = 0;
     for (int pair = 1; pair <= most; ++pair) {
         std::vector<Shot> again, atOwn;
         std::vector<TopWindows> alone;
@@ -270,6 +271,8 @@ void compareAlone(const Options& o, const std::vector<Shot>& shots, Report& repo
         if (pair > 1 && (again.size() < with.size() || (elsewhere && atOwn.size() < drawn.size()) || alone.size() < without.size())) {
             remarks.insert("a repeated start for the comparison without rsScaled failed: "
                 + (again.size() < with.size() ? problem : alone.size() < without.size() ? e : problemAtOwn));
+            if (++failed == 2)      // each can take as long as the program is waited for
+                break;
             continue;
         }
         if (pair == 1 && elsewhere && atOwn.size() < shots.size())
@@ -283,6 +286,7 @@ void compareAlone(const Options& o, const std::vector<Shot>& shots, Report& repo
                 first = std::move(atOwn);
         }
         add(alone, without, itself);
+        ++good;
         bool same = true, unsure = false;
         for (std::size_t i = 0; i < with.size() && i < without.size(); ++i)
             same &= apart(with[i], without[i]).empty();
@@ -292,7 +296,7 @@ void compareAlone(const Options& o, const std::vector<Shot>& shots, Report& repo
                 same &= look.starts && look.where.empty();
                 unsure |= !look.where.empty() && look.starts < enough;
             }
-        if (same || (pair >= enough && !unsure))
+        if (same || (good >= enough && !unsure))
             break;
     }
     std::set<std::string> found;
