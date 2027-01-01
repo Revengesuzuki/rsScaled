@@ -139,8 +139,10 @@ std::string press(unsigned long process, const std::string& name)
         return "\"" + name + "\" could not be pressed";
     }
     WaitForSingleObject(thread.get(), 10000);
+    if (!job->stage)        // the first search in a program can be slow, because Windows loads much for it then
+        WaitForSingleObject(thread.get(), 10000);
     switch (job->stage) {
-    case 0: return "looking for \"" + name + "\" took more than 10 seconds";
+    case 0: return "looking for \"" + name + "\" took more than 20 seconds";
     case 1:
     case 2: return {};
     case 4: return "\"" + name + "\" cannot be pressed";
