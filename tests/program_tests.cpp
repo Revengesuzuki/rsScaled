@@ -129,6 +129,28 @@ int wmain(int argc, wchar_t** argv)
             DispatchMessageW(&m);
         return 0;
     }
+    // A label with the name of the button beside it, and a button that is the only one of its name. Ends when one is pressed.
+    if (argc > 1 && !wcscmp(argv[1], L"names")) {
+        WNDCLASSW c{};
+        c.lpszClassName = L"Names";
+        c.lpfnWndProc = [](HWND w, UINT message, WPARAM a, LPARAM b) -> LRESULT {
+            if (message == WM_COMMAND)
+                ExitProcess(LOWORD(a));
+            return DefWindowProcW(w, message, a, b);
+        };
+        RegisterClassW(&c);
+        const HWND w = CreateWindowExW(0, L"Names", L"Two names", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 50, 50, 300, 200, nullptr, nullptr, nullptr, nullptr);
+        const auto add = [w](const wchar_t* cls, const wchar_t* text, int y, int id) {
+            CreateWindowExW(0, cls, text, WS_CHILD | WS_VISIBLE, 10, y, 120, 25, w, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), nullptr, nullptr);
+        };
+        add(L"Static", L"Options", 10, 5);
+        add(L"Button", L"Options", 40, 6);
+        add(L"Button", L"Save", 70, 7);
+        add(L"Static", L"Only a label", 100, 8);
+        for (MSG m; GetMessageW(&m, nullptr, 0, 0) > 0;)
+            DispatchMessageW(&m);
+        return 0;
+    }
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     CHECK(MH_Initialize() == MH_OK && hook(L"kernel32", "AssignProcessToJobObject", &refuseJob, realAssign)
         && hook(L"kernel32", "TerminateProcess", &terminate, realTerminate) && hook(L"ole32", "CoCreateInstance", &createSlowly, realCreate)
@@ -278,6 +300,29 @@ int wmain(int argc, wchar_t** argv)
     CHECK(e == "looking for \"Save\" took more than 10 seconds");
     g_slow = false;
     CHECK(press(GetCurrentProcessId(), "Save") == "there is no element named \"Save\"");
+
+    CHECK(numberOf(reinterpret_cast<HWND>(static_cast<LONG_PTR>(-2))) == 0xFFFFFFFE);
+    // Wine does not find elements by their names.
+    if (!GetProcAddress(GetModuleHandleW(L"ntdll"), "wine_get_version")) {
+        for (const auto& [name, code] : {std::pair{"Options", "code 6"}, {"save", "code 7"}}) {
+            Program p;
+            CHECK(p.startAlone(self, {"names"}).empty() && p.waitForWindows(20000, 1000).empty());
+            const std::string problem = press(p.id(), name);
+            for (int i = 0; i < 50 && !p.over(); ++i)
+                Sleep(100);
+            const std::string end = p.over() ? p.waitForWindows(1000, 100) : "the program still runs";
+            if (!problem.empty() || !end.ends_with(code))
+                std::printf("%s: %s, %s\n", name, problem.c_str(), end.c_str());
+            CHECK(problem.empty() && end.ends_with(code));
+        }
+        {
+            Program p;
+            CHECK(p.startAlone(self, {"names"}).empty() && p.waitForWindows(20000, 1000).empty());
+            const std::string problem = press(p.id(), "Only a label");
+            if (problem != "\"Only a label\" cannot be pressed")
+                std::printf("a label: %s\n", problem.c_str());
+        }
+    }
 
     std::printf("%d wrong\n", g_failed);
     return g_failed != 0;
