@@ -1,5 +1,7 @@
 #include "rules.h"
 
+#include "elements.h"
+
 #include <algorithm>
 #include <array>
 #include <cstdarg>
@@ -215,6 +217,8 @@ private:
         f.place = keys_.at(w.handle);
         f.window = top.text;
         f.control = w.parent ? w.className : std::string();
+        if (!w.name.empty() && w.name != text)
+            f.control += ' ' + w.name;
         f.id = w.id > 0 && w.id < 0x10000 && !plainClass(w.className).starts_with("windowsforms") ? w.id : 0;
         f.text = text;
         f.message = std::move(message);
@@ -286,6 +290,12 @@ private:
             const int size = across ? d.ink.width() : d.ink.height();
             // The "..." stands for letters at the end or for further lines, never for the lower half of a line.
             const bool soft = d.flags & dtEllipsis && (across || !(d.flags & dtSingleLine));
+            coveredToo(d, where, w, key);
+            // A container may cut off more of it.
+            if (const Loss most = d.placed && !soft && !d.text.empty() ? lossIn(where, w, spare) : Loss{}; 1LL * most.lost * size > 1LL * std::min(lost, size) * most.size) {
+                outOfContainers(where, w, spare, key, d.text);
+                return;
+            }
             const bool wholeLine = !across && d.ink.bottom > d.room.bottom && d.flags & dtEditControl && !(d.flags & dtSingleLine);
             add(soft ? Rule::shortened : Rule::cutText, w, key, d.text, soft || !d.placed ? w.frame : where,
                 format("%d of %d px %s the %s%s", std::min(lost, size), size, wholeLine ? "do not fit at" : "are cut off at", side,
@@ -294,9 +304,20 @@ private:
         }
         if (!d.placed || d.text.empty())
             return;
-        if (outOfContainers(where, w, spare, key, d.text) || underOwn(d, where, w, key))
+        if (outOfContainers(where, w, spare, key, d.text)) {
+            coveredToo(d, where, w, key);
+            return;
+        }
+        if (underOwn(d, where, w, key))
             return;
         covered(letters(d, w), where, w, key, d.text);
+    }
+
+    // A text gets one report. But at 100% everything is needed to compare with, because the worst of it can be another thing there.
+    void coveredToo(const Drawn& d, const Rect& where, const Window& w, const std::string& key)
+    {
+        if (!base_ && d.placed && !d.text.empty())
+            covered(letters(d, w), where, w, key, d.text);
     }
 
     // Screen pixels. The whole text where the places of the letters are not known.
@@ -388,23 +409,38 @@ private:
         return true;
     }
 
-    bool outOfContainers(const Rect& where, const Window& w, int spare, const std::string& key, const std::string& text)
+    struct Loss {
+        int lost = 0, size = 1;
+    };
+
+    // What the containers leave out of a text, the worst of them. The first one may cut off so little that it is not reported at every scale.
+    Loss lossIn(const Rect& where, const Window& w, int spare) const
     {
+        int size = 1, lost = 0;
         for (const Window* p = s_.parentOf(w); p; p = s_.parentOf(*p)) {
             const bool down = onlyScrollsDown(*p);
             if (scrolls(*p) && (!down || where.bottom <= p->client.top || where.top >= p->client.bottom))
-                return false;
+                break;
             const int x = std::max(where.right - p->client.right, p->client.left - where.left);
             const int y = down ? 0 : std::max(where.bottom - p->client.bottom, p->client.top - where.top);
             if (x > spare || y > 0) {
-                const int size = x > y ? where.width() : where.height(), lost = std::min(std::max(x, y), size);
-                add(Rule::cutText, w, key, text, where, format("%d of %d px are past the edge of its container", lost, size), lost, size);
-                return true;
+                const int all = x > y ? where.width() : where.height(), out = std::min(std::max(x, y), all);
+                if (1LL * out * size > 1LL * lost * all)
+                    size = all, lost = out;
             }
             if (down)
-                return false;
+                break;
         }
-        return false;
+        return {lost, size};
+    }
+
+    bool outOfContainers(const Rect& where, const Window& w, int spare, const std::string& key, const std::string& text)
+    {
+        const auto [lost, size] = lossIn(where, w, spare);
+        if (!lost)
+            return false;
+        add(Rule::cutText, w, key, text, where, format("%d of %d px are past the edge of its container", lost, size), lost, size);
+        return true;
     }
 
     // Looks at everything that is painted over the control or over one of its containers. Windows paints the topmost
@@ -484,9 +520,9 @@ private:
 
     void outside(const Window& w)
     {
-        // Its text has already been reported.
+        // Its text has already been reported. At 100% that does not matter, see coveredToo.
         for (const Finding& f : found_)
-            if (f.rule == Rule::cutText && f.place == keys_.at(w.handle))
+            if (base_ && f.rule == Rule::cutText && f.place == keys_.at(w.handle))
                 return;
         const Window& p = *s_.parentOf(w);
         const std::string c = plainClass(p.className);
@@ -497,7 +533,7 @@ private:
         if (down && in.empty())
             return;
         const int x = w.frame.width() - in.width(), y = down ? 0 : w.frame.height() - in.height();
-        const int frame = 3 * s_.scale / 100;   // that much may be only the frame
+        const int frame = s_.scale > 100 ? (7 * s_.scale + 199) / 200 : 3;  // that much may be only the frame, with what rounding adds
         // Programs that draw their own scroll bar push the one of the list exactly out of sight.
         const bool onRight = w.frame.right - w.client.right > frame && std::abs(w.client.right - p.client.right) <= 1;
         const bool onLeft = w.client.left - w.frame.left > frame && std::abs(w.client.left - p.client.left) <= 1;
@@ -769,7 +805,7 @@ Coverage coverage(const Snapshot& s, const std::vector<Finding>& found)
     for (const Finding& f : found)
         known.insert(f.place);
     const auto keys = stableKeys(s);
-    std::set<std::uint64_t> drew, topsThatDrew;
+    std::set<std::uint64_t> drew, topsThatDrew, mixed;
     for (const Drawn& d : s.drawn) {
         const Window* w = s.find(d.handle);
         if (!w || !s.shown(*w))
@@ -792,10 +828,19 @@ Coverage coverage(const Snapshot& s, const std::vector<Finding>& found)
                 c.notChecked.push_back(name + ": the program takes the scale only when it starts, Windows stretches it as a picture");
             else if (w.awareness == Awareness::unaware)
                 c.notChecked.push_back(name + ": the program is not DPI aware, Windows stretches it as a picture");
+            else if (w.partly)
+                c.notChecked.push_back(name + ": it has more elements than rsScaled can look at, not all of them were checked");
+            else if (!topsThatDrew.contains(w.handle) && onlyReal(w) && !tellsSizeOfTexts(w))
+                c.notChecked.push_back(name + ": it draws its texts itself, so text that is cut off was not checked, only the size of the window");
             else if (!topsThatDrew.contains(w.handle))
                 c.notChecked.push_back(name + ": no text that could be checked was seen");
             continue;
         }
+        // A browser or WPF as a part of a window that has texts of its own
+        const bool toldAlready = top.awareness == Awareness::unaware || (onlyReal(top) && (s.fake || !tellsSizeOfTexts(top)));
+        if (onlyReal(w) && !toldAlready && (s.fake || !tellsSizeOfTexts(w)) && !visiblePart(s, w).empty() && mixed.insert(top.handle).second)
+            c.notChecked.push_back((top.text.empty() ? top.className : top.text) + ": a part of it draws its texts itself, "
+                + (tellsSizeOfTexts(w) ? "and they are only checked at a real scale" : "so text that is cut off was not checked there"));
         if (!hasCaption(w) || known.contains(keys.at(w.handle)) || drew.contains(w.handle) || !topsThatDrew.contains(top.handle) || top.awareness == Awareness::unaware)
             continue;
         // Windows does not paint what is scrolled out of its container.
