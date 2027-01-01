@@ -18,8 +18,9 @@ public:
     // The same from another thread, when rsScaled itself is about to be stopped. After this no program can be started.
     static void stopNow();
 
-    // These return an empty string, or what went wrong. A dpi of 0 leaves the scale alone.
-    std::string start(const std::string& program, const std::vector<std::string>& arguments, int dpi);
+    // These return an empty string, or what went wrong. A dpi of 0 leaves the scale alone,
+    // and "longer" is how many percent the texts grow.
+    std::string start(const std::string& program, const std::vector<std::string>& arguments, int dpi, int longer = 0);
     std::string startAlone(const std::string& program, const std::vector<std::string>& arguments);     // without the probe
     std::string waitForWindows(int timeout, int settle);
     std::string capture(Snapshot& out);

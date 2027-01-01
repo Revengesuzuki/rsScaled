@@ -720,7 +720,7 @@ std::vector<Finding> keptSizes(const Snapshot& before, const Snapshot& after, co
     return found;
 }
 
-Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled)
+Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled, int scale)
 {
     std::map<std::string, const Finding*> old;
     for (const Finding& f : base)
@@ -732,12 +732,26 @@ Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled)
         const Finding* less = same != old.end() && f.rule == Rule::cutText && f.lost > 2 * same->second->lost + 2
                 && 1LL * f.lost * same->second->size > 2LL * same->second->lost * f.size ? same->second : nullptr;
         if (less)
-            f.message += format(", at 100%% only %d of %d px", less->lost, less->size);
+            f.message += format(", at %d%% only %d of %d px", scale, less->lost, less->size);
         if ((same == old.end() && !f.known) || less)
             (isNote(f.rule) ? v.notes : v.problems).push_back(std::move(f));
         else if (f.rule == Rule::cutText || f.rule == Rule::tooBig)
             v.before.push_back(std::move(f));   // the other rules see intended layouts at 100% too
     }
+    return v;
+}
+
+Verdict compareChange(const std::vector<Finding>& base, const std::vector<Finding>& start, const std::vector<Finding>& now, int scale)
+{
+    const Verdict atFirst = compare(base, now);
+    std::set<std::string> fresh;
+    for (const auto* list : {&atFirst.problems, &atFirst.notes})
+        for (const Finding& f : *list)
+            fresh.insert(f.key);
+    Verdict v = compare(start, now, scale);
+    for (auto* list : {&v.problems, &v.notes})
+        std::erase_if(*list, [&](const Finding& f) { return !fresh.contains(f.key); });
+    v.before.clear();
     return v;
 }
 
@@ -788,4 +802,33 @@ Coverage coverage(const Snapshot& s, const std::vector<Finding>& found)
         (visiblePart(s, w).empty() ? c.hidden : c.unseen).push_back(w.text);
     }
     return c;
+}
+
+void addSameTexts(const Snapshot& s, Coverage& c)
+{
+    // Only what a translator would touch
+    const auto hasWord = [](const std::string& text) {
+        return std::count_if(text.begin(), text.end(), [](char x) { return static_cast<unsigned char>(x) >= 0x80 || (x >= 'a' && x <= 'z') || (x >= 'A' && x <= 'Z'); }) > 1;
+    };
+    std::map<std::uint64_t, int> longer;    // for each top-level window
+    std::map<std::uint64_t, std::set<std::string>> same;
+    for (const Drawn& d : s.drawn) {
+        const Window* w = s.find(d.handle);
+        if (!w || !s.shown(*w) || !hasWord(d.text) || isPassing(s.topOf(*w)) || s.topOf(*w).awareness == Awareness::unaware)
+            continue;
+        const std::uint64_t top = s.topOf(*w).handle;
+        longer[top] += d.longer;
+        if (!d.longer)
+            same[top].insert(d.text);
+    }
+    std::set<std::string> texts;
+    for (const auto& [top, list] : same) {
+        if (longer[top]) {
+            texts.insert(list.begin(), list.end());
+        } else {
+            const Window& w = *s.find(top);
+            c.notChecked.push_back((w.text.empty() ? w.className : w.text) + ": no text got longer, the program does not take them from its resources");
+        }
+    }
+    c.sameText.assign(texts.begin(), texts.end());
 }

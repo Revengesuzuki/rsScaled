@@ -133,6 +133,76 @@ private:
 
 } // namespace
 
+namespace {
+
+// Puts the text of before in the place of a longer one, so that both starts have the same names for everything.
+class Restorer {
+public:
+    void add(const std::string& before, const std::string& after, const std::string& tail, const std::string& added)
+    {
+        texts_[after] = before;
+        // Programs also show the lines of a text one by one.
+        for (std::size_t a = 0, b = 0; a != std::string::npos && b != std::string::npos;) {
+            const std::size_t endA = before.find_first_of("\r\n\t", a), endB = after.find_first_of("\r\n\t", b);
+            if (const std::string line = after.substr(b, endB - b); line != before.substr(a, endA - a))
+                texts_.emplace(line, before.substr(a, endA - a));
+            a = endA == std::string::npos ? endA : endA + 1;
+            b = endB == std::string::npos ? endB : endB + 1;
+        }
+        if (added.size() > tail.size())
+            ends_[added] = tail;
+    }
+
+    bool restore(std::string& text) const
+    {
+        if (const auto it = texts_.find(text); it != texts_.end()) {
+            text = it->second;
+            return true;
+        }
+        for (const auto& [added, tail] : ends_)     // "14 pages pag", where the program has put in the number
+            if (text.size() > added.size() && text.ends_with(added)) {
+                text.replace(text.size() - added.size(), added.size(), tail);
+                return true;
+            }
+        return inside(text);
+    }
+
+private:
+    // "Folder: Copies", which the program puts together from two texts
+    bool inside(std::string& text) const
+    {
+        if (const auto it = parts_.find(text); it != parts_.end()) {
+            text = it->second.first;
+            return it->second.second;
+        }
+        std::string out = text;
+        bool any = false;
+        for (const auto& [after, before] : texts_) {
+            if (after.size() < 6 || after.size() >= text.size())
+                continue;
+            if ((work_ += text.size()) > 50'000'000)    // seconds, for a program with very many texts
+                break;
+            if (const std::size_t at = out.find(after); at != std::string::npos) {
+                out.replace(at, after.size(), before);
+                any = true;
+            }
+        }
+        parts_.emplace(text, std::pair(out, any));
+        text = std::move(out);
+        return any;
+    }
+
+    mutable std::unordered_map<std::string, std::pair<std::string, bool>> parts_;
+    mutable std::size_t work_ = 0;
+    struct LongestFirst {
+        bool operator()(const std::string& a, const std::string& b) const { return a.size() != b.size() ? a.size() > b.size() : a < b; }
+    };
+    std::map<std::string, std::string, LongestFirst> texts_;
+    std::map<std::string, std::string> ends_;
+};
+
+} // namespace
+
 bool readSnapshot(std::istream& in, Snapshot& out, std::string& error)
 {
     out = {};
@@ -146,6 +216,7 @@ bool readSnapshot(std::istream& in, Snapshot& out, std::string& error)
     constexpr int deepest = 200;
     std::unordered_map<std::uint64_t, int> known;   // how deep in others each window is
     bool ended = false;
+    Restorer restorer;
     for (int number = 2; std::getline(in, line); ++number) {
         Fields f(line);
         const std::string kind = f.text();
@@ -191,11 +262,16 @@ bool readSnapshot(std::istream& in, Snapshot& out, std::string& error)
             while (f.more())
                 d.boxes.push_back(f.rect());
             out.drawn.push_back(std::move(d));
+        } else if (kind == "longer") {
+            const std::string before = unescapeField(f.text()), after = unescapeField(f.text());
+            const std::string tail = unescapeField(f.text()), added = unescapeField(f.text());
+            restorer.add(before, after, tail, added);
+            out.longerTexts.emplace_back(before, after);
         } else if (kind == "end") {
             ended = true;
             break;
         }
-        if (out.windows.size() > most || out.drawn.size() > most) {
+        if (out.windows.size() > most || out.drawn.size() > most || out.longerTexts.size() > most) {
             error = "the snapshot has more windows or texts than rsScaled can look at";
             return false;
         }
@@ -208,6 +284,10 @@ bool readSnapshot(std::istream& in, Snapshot& out, std::string& error)
         error = "the snapshot is not complete";
         return false;
     }
+    for (Window& w : out.windows)
+        w.longer = restorer.restore(w.text);
+    for (Drawn& d : out.drawn)
+        d.longer = restorer.restore(d.text);
     out.index();
     return true;
 }
@@ -268,4 +348,23 @@ std::unordered_map<std::uint64_t, std::string> stableKeys(const Snapshot& s)
         keys[w.handle] = std::move(key);
     }
     return keys;
+}
+
+std::string longerName(const Snapshot& s, const std::string& name)
+{
+    const auto spoken = [](const std::string& text) {   // "&&" stands for one "&", a single one marks a key
+        std::string out;
+        for (std::size_t i = 0; i < text.size(); ++i)
+            if (text[i] != '&' || ++i < text.size())
+                out += text[i];
+        return out;
+    };
+    const auto same = [](char a, char b) {
+        const auto small = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
+        return small(a) == small(b);
+    };
+    for (const auto& [before, after] : s.longerTexts)
+        if (const std::string old = spoken(before); std::equal(old.begin(), old.end(), name.begin(), name.end(), same))
+            return spoken(after);
+    return {};
 }

@@ -1,5 +1,21 @@
 # Changes
 
+## 2.0.0, January 2027
+
+- rsScaled can try longer texts, as a translation makes them. `--longer 40`, or `longer: 40` in the action, starts the program once more at 100%
+  with 40% more letters in the texts that it takes from its resources, and reports what fits only with the texts it has now. It
+  works at your desk too, and no file is changed. Texts that a program has in its code stay as they are, and the report lists them.
+- The JSON report says for each start how much `longer` the texts were, and which texts were `notLonger`.
+
+Corrections from another review of what 1.0.0 brought:
+
+- `change` left out a text that was cut off a little at a start and much more after the change. It counts now when it has lost more than
+  twice as large a part of itself as after a start, as with the other scales.
+- A text on a button in a window that runs from right to left was reported as cut off, at 100% too, when the window has a wider button or
+  check box. Windows draws all of them into one bitmap that is as wide as the widest, and rsScaled counted from the wrong edge.
+- At a fake scale the pages of a property sheet were too small for their texts with the newer controls.
+- The samples build for 32 bits with MinGW again.
+
 ## 1.0.0, 31 December 2026
 
 - rsScaled can change the scale while the program runs, as when a window moves from a laptop to a monitor. `--change`, or `change: true`

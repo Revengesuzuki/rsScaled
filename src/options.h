@@ -18,6 +18,7 @@ struct Options {
     std::string keep;                   // folder for the raw snapshots
     bool strict = false;
     bool change = false;                // also change the scale while the program runs
+    int longer = 0;                     // also start with texts that are so many percent longer
     bool help = false, version = false;
     std::string program;
     std::vector<std::string> arguments; // everything after the program

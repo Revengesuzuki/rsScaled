@@ -96,6 +96,8 @@ void openMore(HWND owner)
     ShowWindow(window, SW_SHOW);
 }
 
+INT_PTR CALLBACK nothing(HWND, UINT message, WPARAM, LPARAM) { return message == WM_INITDIALOG; }
+
 LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM w, LPARAM l)
 {
     switch (message) {
@@ -113,8 +115,7 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM w, LPARAM l)
         if (LOWORD(w) == more)
             openMore(window);
         if (LOWORD(w) == options) {     // Windows lays this one out itself, also after a change
-            const auto none = [](HWND, UINT message, WPARAM, LPARAM) -> INT_PTR { return message == WM_INITDIALOG; };
-            ShowWindow(CreateDialogParamW(g_instance, MAKEINTRESOURCEW(100), window, none, 0), SW_SHOW);
+            ShowWindow(CreateDialogParamW(g_instance, MAKEINTRESOURCEW(100), window, nothing, 0), SW_SHOW);
         }
         break;
     case WM_CTLCOLORSTATIC:

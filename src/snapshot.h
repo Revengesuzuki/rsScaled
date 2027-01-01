@@ -5,6 +5,7 @@
 #include <iosfwd>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 struct Rect {
@@ -35,6 +36,7 @@ struct Window {
     bool followed = true;       // false when it kept its 100% size in a fake run
     std::string className;
     std::string text;
+    bool longer = false;        // the program got a longer text, and "text" is the one before
 };
 
 // One DrawText call. Rectangles are in the client coordinates of the window that was painting.
@@ -47,6 +49,7 @@ struct Drawn {
     std::uint32_t flags = 0;
     bool placed = true;         // false when the call went to a bitmap whose position is unknown
     std::string text;           // empty for an edit field, where only the height is known
+    bool longer = false;        // as for a window
     std::vector<Rect> boxes = {};   // around each letter, or each line where the letters are not known; empty when only ink is
 };
 
@@ -58,6 +61,7 @@ struct Snapshot {
     int display = 100;          // for a fake run: the scale that the display really has
     std::vector<Window> windows;    // parents before children, topmost sibling first
     std::vector<Drawn> drawn;
+    std::vector<std::pair<std::string, std::string>> longerTexts;   // before and after
 
     const Window* find(std::uint64_t handle) const;
     const Window* parentOf(const Window& w) const;
@@ -76,6 +80,9 @@ std::string escapeField(const std::string& s);
 
 // A name for each window that stays the same between two runs of the same program.
 std::unordered_map<std::uint64_t, std::string> stableKeys(const Snapshot& s);
+
+// How a screen reader names the control that had this name before the texts got longer. Empty when that is not known.
+std::string longerName(const Snapshot& s, const std::string& name);
 
 // Class name in lower case, without the part that Windows Forms, MFC and others make up at run time.
 std::string plainClass(const std::string& className);

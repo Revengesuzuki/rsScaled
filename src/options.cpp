@@ -13,6 +13,8 @@ const char* const usage =
     "  --scales LIST       scales to try, for example 125,150 (default 150)\n"
     "  --change            also change the scale while the program runs, as when its window\n"
     "                      moves to another screen, and change it back. Only with --mode real\n"
+    "  --longer PERCENT    also start the program with longer texts, as after a translation,\n"
+    "                      for example 40. Reaches the texts in its resources\n"
     "  --press NAME        press the element with this name before looking again,\n"
     "                      can be given more than once\n"
     "  --screen WxH        screen size on a GitHub-hosted runner (default 1920x1080)\n"
@@ -74,7 +76,7 @@ std::string parseOptions(const std::vector<std::string>& args, Options& out)
             return {};
         }
         static const std::vector<std::string> withValue = {
-            "--mode", "--scales", "--press", "--screen", "--settle", "--timeout", "--json", "--pictures", "--keep"};
+            "--mode", "--scales", "--longer", "--press", "--screen", "--settle", "--timeout", "--json", "--pictures", "--keep"};
         if (std::find(withValue.begin(), withValue.end(), name) == withValue.end())
             return "unknown option " + name;
         if (i + 1 == args.size())
@@ -86,6 +88,8 @@ std::string parseOptions(const std::vector<std::string>& args, Options& out)
             out.mode = value == "real" ? Mode::real : Mode::fake;
         } else if (name == "--scales") {
             good = toScales(value, out.scales);
+        } else if (name == "--longer") {
+            good = toNumber(value, 10, 300, out.longer);
         } else if (name == "--press") {
             good = !value.empty();
             out.press.push_back(value);

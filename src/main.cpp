@@ -117,14 +117,14 @@ std::string look(const Options& o, Program& program, int scale, bool changed, co
 // Starts the program once and looks at it after the start and after every pressed element. With a display it starts at 100%,
 // and the display changes to the scale before the first look. One more look follows when the display is back at 100%.
 // "gone" tells that the program ended or opened no window.
-std::string measure(const Options& o, int scale, std::vector<Shot>& shots, std::set<std::string>& remarks, bool& gone, Display* display = nullptr)
+std::string measure(const Options& o, int scale, std::vector<Shot>& shots, std::set<std::string>& remarks, bool& gone, Display* display = nullptr, int longer = 0)
 {
     Program program;
-    if (std::string e = program.start(o.program, o.arguments, o.mode == Mode::fake ? 96 * scale / 100 : 0); !e.empty()) {
+    if (std::string e = program.start(o.program, o.arguments, o.mode == Mode::fake ? 96 * scale / 100 : 0, longer); !e.empty()) {
         gone = program.over();      // some end before the probe has said that it is there
         return e;
     }
-    const std::string kept = std::to_string(scale) + (display ? "-changed-" : "-");
+    const std::string kept = std::to_string(scale) + (display ? "-changed-" : longer ? "-longer-" : "-");
     if (display) {
         gone = true;
         if (std::string e = program.waitForWindows(o.timeout, o.settle); !e.empty())
@@ -141,13 +141,15 @@ std::string measure(const Options& o, int scale, std::vector<Shot>& shots, std::
         Shot shot{name, {}, {}, {}};
         if (std::string e = look(o, program, scale, display, kept + std::to_string(step), shot, remarks, gone); !e.empty())
             return e;
-        if (!display && scale == scaleToCompare(o))
+        if (!display && !longer && scale == scaleToCompare(o))
             program.photographAll(shot.windows, shot.snapshot.fake);
         shots.push_back(std::move(shot));
         if (step == o.press.size())
             break;
-        if (std::string problem = press(program.id(), o.press[step]); !problem.empty())
-            return problem;
+        const std::string other = longer ? longerName(shots.back().snapshot, o.press[step]) : std::string();
+        if (other.empty() || !press(program.id(), other).empty())
+            if (std::string problem = press(program.id(), o.press[step]); !problem.empty())
+                return problem;
         name = step ? name + " > " + o.press[step] : o.press[step];
         Sleep(300);
     }
@@ -364,16 +366,18 @@ void savePictures(const Options& o, const Shot& base, const Shot& scaled, const 
     }
 }
 
-ScaleResult judge(const Options& o, const std::vector<Shot>& base, std::vector<Shot>& scaled, int scale, std::set<std::string>& remarks)
+ScaleResult judge(const Options& o, const std::vector<Shot>& base, std::vector<Shot>& scaled, int scale, std::set<std::string>& remarks, int longer = 0)
 {
     ScaleResult result;
     result.scale = scale;
+    result.longer = longer;
     int number = 0;
     Known known;
-    const Captions captions{std::to_string(scale) + "-", L"100%", std::to_wstring(scale) + L"%"};
+    const Captions captions = longer ? Captions{"longer-", L"100%", L"texts " + std::to_wstring(longer) + L"% longer"}
+                                     : Captions{std::to_string(scale) + "-", L"100%", std::to_wstring(scale) + L"%"};
     for (std::size_t i = 0; i < scaled.size() && i < base.size(); ++i) {
         Snapshot& s = scaled[i].snapshot;
-        const auto unscaled = s.fake ? dropUnscaled(base[i].snapshot, s) : std::vector<std::string>();
+        const auto unscaled = s.fake && !longer ? dropUnscaled(base[i].snapshot, s) : std::vector<std::string>();
         State state;
         state.name = scaled[i].name;
         for (const Window& w : s.windows)
@@ -382,6 +386,10 @@ ScaleResult judge(const Options& o, const std::vector<Shot>& base, std::vector<S
         state.verdict = compare(findProblems(base[i].snapshot), found);
         state.coverage = coverage(s, found);
         state.coverage.unscaled = unscaled;
+        if (longer) {
+            addSameTexts(s, state.coverage);
+            state.verdict.before.clear();       // the other scales tell it
+        }
         known.drop(state.verdict);
         if (!o.pictures.empty())
             for (auto* list : {&state.verdict.problems, o.strict ? &state.verdict.before : nullptr})
@@ -419,13 +427,8 @@ ScaleResult judgeChange(const Options& o, const std::vector<Shot>& base, const s
         for (Finding& f : keptSizes(before, after, now.snapshot))
             found.push_back(std::move(f));
         state.coverage = coverage(now.snapshot, found);
-        state.verdict = compare(findProblems(base[step].snapshot), found);
-        state.verdict.before.clear();
-        std::set<std::string> there;
-        for (const Finding& f : findProblems(after, &base[step].snapshot))
-            there.insert(f.key);
-        for (auto* list : {&state.verdict.problems, &state.verdict.notes})
-            std::erase_if(*list, [&](const Finding& f) { return there.contains(f.key); });
+        const auto atFirst = findProblems(base[step].snapshot);
+        state.verdict = compareChange(atFirst, back ? atFirst : findProblems(after, &base[step].snapshot), found, now.snapshot.scale);
         known.drop(state.verdict);
         if (!o.pictures.empty())
             savePictures(o, back ? base[step] : fresh[step], now, back ? Captions{file, L"100%", L"back at 100%"} : Captions{file, L"started at " + percent, L"changed to " + percent},
@@ -461,6 +464,13 @@ Report check(const Options& o)
             report.error = "at 100%, " + report.error + (gone ? sameAlone(o, base.size()) : "");
     if (!base.empty()) {
         report.screen = base.front().snapshot.screen;
+        if (o.longer && !gone && report.error.empty()) {
+            std::vector<Shot> shots;
+            bool goneHere = false;
+            const std::string error = measure(o, 100, shots, remarks, goneHere, nullptr, o.longer);
+            report.scales.push_back(judge(o, base, shots, 100, remarks, o.longer));
+            report.scales.back().error = error;
+        }
         for (const int scale : o.scales) {
             std::vector<Shot> shots;
             std::string error = o.mode == Mode::real ? display.setScale(scale) : std::string();

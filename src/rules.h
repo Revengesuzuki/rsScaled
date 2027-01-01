@@ -57,7 +57,12 @@ struct Verdict {
     std::vector<Finding> before;    // also there at 100%
 };
 
-Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled);
+// "scale" is the one of the base, for the message about a text that has lost much more than there.
+Verdict compare(const std::vector<Finding>& base, std::vector<Finding> scaled, int scale = 100);
+
+// For a program that was running when the scale changed: what is new or much worse both against 100% and against a start
+// at the scale that it has now.
+Verdict compareChange(const std::vector<Finding>& base, const std::vector<Finding>& start, const std::vector<Finding>& now, int scale);
 
 // A window that stays open is looked at again after every step, and its findings are not repeated then. What is there at
 // 100% too in one step and only at the higher scale in a later one is a problem from then on.
@@ -73,6 +78,7 @@ private:
 struct Coverage {
     int texts = 0;                          // texts that were checked
     std::vector<std::string> unscaled;      // texts that a fake scale did not reach
+    std::vector<std::string> sameText;      // texts that did not get longer, when that was asked for
     std::vector<std::string> unseen;        // controls with a caption that nobody saw being drawn
     std::vector<std::string> hidden;        // controls with a caption that lie outside the visible part of their container
     std::vector<std::string> notChecked;    // whole windows, each with the reason
@@ -80,3 +86,5 @@ struct Coverage {
 
 // Leaves out the controls that a finding is about.
 Coverage coverage(const Snapshot& s, const std::vector<Finding>& found = {});
+// For a start with longer texts: what stayed as it was. Adds windows in which nothing got longer to "notChecked".
+void addSameTexts(const Snapshot& s, Coverage& c);

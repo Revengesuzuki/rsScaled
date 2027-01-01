@@ -327,6 +327,22 @@ void otherDirections()
     InvalidateRect(g_window, &right, TRUE);
     UpdateWindow(g_window);
     CHECK(drawing().size() == 1 && drawing()[0].text == L"Ink");
+    // The bitmap that Windows keeps for its buttons is as large as the largest of them. It counts from its own right edge.
+    for (const int more : {0, 55})
+        ONE("a larger bitmap in a mirrored window", {L"Paper", room, 1, 0, 5}, [&](HDC dc) {
+            const HDC memory = CreateCompatibleDC(dc);
+            const HBITMAP bitmap = CreateCompatibleBitmap(dc, width + more, height);
+            const HGDIOBJ before = SelectObject(memory, bitmap), old = SelectObject(memory, g_font);
+            SetLayout(memory, LAYOUT_RTL);
+            PatBlt(memory, 0, 0, width, height, WHITENESS);
+            RECT r{width - room.right, room.top, width - room.left, room.bottom};
+            DrawTextW(memory, L"Paper", -1, &r, DT_SINGLELINE);
+            BitBlt(dc, 0, 0, width, height, memory, 0, 0, SRCCOPY);
+            SelectObject(memory, old);
+            SelectObject(memory, before);
+            DeleteObject(bitmap);
+            DeleteDC(memory);
+        });
     // A picture that is copied to it
     for (const bool both : {true, false}) {
         repaint(nullptr);

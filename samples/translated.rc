@@ -1,0 +1,46 @@
+#include <windows.h>
+
+1 24 "sample.manifest"
+
+// The planted one has room for the English texts and no more. Each is marked "bug".
+#ifdef PLANTED
+#define SAVE_WIDTH 46    // bug
+#define NOTE_HEIGHT 9    // bug: one line
+#define NAME_WIDTH 58    // bug: the field begins right after it
+#else
+#define SAVE_WIDTH 80
+#define NOTE_HEIGHT 18
+#define NAME_WIDTH 100
+#endif
+
+100 DIALOGEX 60, 40, 240, 120
+STYLE DS_SHELLFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Backup"
+FONT 9, "Segoe UI", 400, 0, 0
+BEGIN
+    LTEXT           "&Name of the copy:", 101, 8, 10, NAME_WIDTH, 9
+    EDITTEXT        102, 8 + NAME_WIDTH, 8, 80, 13, ES_AUTOHSCROLL
+    LTEXT           "Files are copied when the computer is idle", 103, 8, 28, 160, NOTE_HEIGHT
+    AUTOCHECKBOX    "Keep files that were deleted", 104, 8, 50, 220, 10
+    LTEXT           "", 105, 8, 66, 220, 9
+    PUSHBUTTON      "Save &changes", 106, 8, 96, SAVE_WIDTH, 14
+    PUSHBUTTON      "More", 107, 150, 96, 60, 14
+    ICON            32512, 108, 200, 8, 20, 20
+END
+
+101 DIALOG 90, 80, 160, 60
+STYLE DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Old copies"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "Copies are removed after", 201, 8, 8, 140, 9
+    LTEXT           "", 202, 8, 24, 140, 9
+    PUSHBUTTON      "Close", 2, 90, 40, 60, 14
+END
+
+STRINGTABLE
+BEGIN
+    1   "%d files are waiting"
+    2   "One year"
+    3   "config.ini"
+END

@@ -104,7 +104,7 @@ void Program::end()
     }
 }
 
-std::string Program::start(const std::string& program, const std::vector<std::string>& arguments, int dpi)
+std::string Program::start(const std::string& program, const std::vector<std::string>& arguments, int dpi, int longer)
 {
     std::wstring folder(MAX_PATH + 1, L'\0');
     folder.resize(GetTempPathW(static_cast<DWORD>(folder.size()), folder.data()));
@@ -117,8 +117,10 @@ std::string Program::start(const std::string& program, const std::vector<std::st
     // The probe reads these and removes them again.
     SetEnvironmentVariableW(outVariable, file_.c_str());
     SetEnvironmentVariableW(dpiVariable, dpi ? std::to_wstring(dpi).c_str() : nullptr);
+    SetEnvironmentVariableW(longerVariable, longer ? std::to_wstring(longer).c_str() : nullptr);
     unsigned long threadId = 0;
     std::string problem = create(program, arguments, threadId);
+    SetEnvironmentVariableW(longerVariable, nullptr);
     SetEnvironmentVariableW(outVariable, nullptr);
     SetEnvironmentVariableW(dpiVariable, nullptr);
     if (!problem.empty())

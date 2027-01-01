@@ -6,8 +6,8 @@ On the left is a window as its author sees it, on a screen set to 100%. On the r
 set to 150% gets.
 
 rsScaled is a command line tool and a GitHub Action. It starts a Windows program at 100% and again at the scales you
-name, and lists what no longer fits, with a picture of the same control at both scales. From version 1.0.0 it can also change the scale while
-the program runs, in a workflow. For the window above, which is
+name, and lists what no longer fits, with a picture of the same control at both scales. In a workflow it can also change the scale while
+the program runs. For the window above, which is
 one of the sample programs in this repository, it says:
 
 ```
@@ -30,7 +30,7 @@ covered-text "Printing region": 30x17 of it is under Edit
 | `overlap` | Two buttons, fields or lists lie on each other by more than 2 px (at 100%) |
 | `outside-container` | A button, field or list sticks out of its container by more than 3 px (at 100%) |
 | `window-too-big` | The window is larger than the screen without the taskbar |
-| `kept-size` | From 1.0.0, only with `change`, see below: texts still have the size of before the scale changed |
+| `kept-size` | Only with `change`, see below: texts still have the size of before the scale changed |
 
 Text that the program shortens with "..." itself is a note, not a problem. So is a window that would fit but opened
 partly outside the screen.
@@ -95,12 +95,41 @@ warning: the control "Toner is new" in the window "Printer settings" looks diffe
 The look is always compared without a fake scale, because the program without the DLL cannot be told one. If your display is
 not set to 100%, the program starts once more for this. A control that only looks wrong at a fake scale is not noticed.
 
+## Longer texts
+
+A translation needs more room than the English text. With `--longer 40` rsScaled starts the program once more at 100% with
+40% more letters in its texts, and says what no longer fits. The letters come from the text itself. This is what it says about a sample that has
+room for the English texts and no more:
+
+```
+100%, texts 40% longer
+  start: 1 window, 6 texts checked, 3 problems
+    only with longer texts:
+      cut-text "Files are copied when the computer is idle": 11 of 25 px are cut off at the bottom
+        Static id 103 in "Backup"
+        longer-2-cut-text.png
+```
+
+The program gets longer texts when it asks Windows for a dialog or a string from its resources, the place where a translator
+changes them. That works for plain Win32 and for MFC. No file is changed. How much to add is your decision. Microsoft [recommends 40%](https://learn.microsoft.com/globalization/methodology/pseudolocalization)
+for English and says that one or two words often grow more.
+
+It does not reach texts in the code of a program, texts from files of its own or from a table of messages, and the texts of Windows Forms and other .NET programs, which
+keep them elsewhere. The report lists them, and when no text of a window got longer the result is 2. Menus stay as they are, because
+Windows makes room for them. Names of files, addresses, lists with `|` and forms of a date are left alone as well. If the program uses
+another string for something else than showing it, it may behave differently with longer texts.
+
+How often is this wrong? My own samples have room for longer texts in 22 ways, among them texts measured by the program, a library for each language,
+and seven languages other than English, and there was no false alarm in 290 texts. I also tried it on nine programs of others, in Wine and not on Windows. It
+reported 21 of 166 texts, and the pictures show that all 21 are cut off. Eleven more programs gave 2, because their texts
+do not come from their own resources.
+
 ## In a workflow
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/action-light.webp"><img align="right" width="110" src="docs/images/art/action-dark.webp" alt=""></picture>
 
 ```yaml
-- uses: Revengesuzuki/rsScaled@v0.9.13
+- uses: Revengesuzuki/rsScaled@v2.0.0
   with:
     program: build/Release/settings.exe
     scales: 125,150
@@ -112,8 +141,7 @@ not set to 100%, the program starts once more for this. A control that only look
 The job has to run on `windows-latest`. The action builds rsScaled, sets the screen to 1920x1080, changes the real
 display scale, and puts everything back at the end, also when it is stopped with Ctrl+C. At that size the runner offers 100% to 175%. I have not tried more.
 
-Version 1.0.0 is not released yet and will bring `change: true`. The version above does not have it.
-It looks at something that no start can show: what happens when the scale changes while the program runs. That is what a
+`change: true` looks at something that no start can show: what happens when the scale changes while the program runs. That is what a
 program goes through when its window moves from a laptop to a monitor, or the laptop is docked. rsScaled starts it at 100%, changes the
 scale of the display, looks, presses the names, changes the scale back and looks once more. What a start at the same scale shows too
 is left out, so the report has only what the program forgot:
@@ -133,7 +161,7 @@ with the reason. This part is not compared with a start without rsScaled. On the
 
 `press` names buttons, tabs or menu items to press one after the other, and the windows are checked again after each
 one. The step fails when something is found or could not be
-checked. The report and the pictures are kept as an artifact. More inputs are
+checked. The report and the pictures are kept as an artifact. `longer: 40` tries longer texts too. More inputs are
 described in [action.yml](action.yml). It also runs in a repository of its own,
 [rsScaled-example](https://github.com/Revengesuzuki/rsScaled-example), on a program that is good and on one with a planted bug.
 

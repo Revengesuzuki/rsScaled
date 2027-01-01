@@ -1369,6 +1369,32 @@ program and then with the new one:
 - `--pictures` over notes with the name of a picture, line breaks in options: by hand in Wine, and in `tests/harmless.ps1` now.
 - The probe asked for the class of a window for every pair of windows, with a regular expression each time. 9,900 buttons took minutes.
 
+## Sixth round, the code of version 1.0.0
+
+On 31 December 2026: `measure`, `judgeChange`, `keptSizes`, the reports and the action, all that `--change` brought. Two findings, both in the
+CHANGELOG for 1.0.1. They wait in the branch `sixth-review` until 1.0.0 is out, because its package is built from the code before them.
+The test for the first one is `changing()` in `core_tests.cpp`: a text that lost 5 of 100 px after a start and 50 after the change was
+left out, on the way there and on the way back.
+
+How often `--change` is wrong: `tests/following.ps1` runs `samples/following.cpp`, which follows the scale in 14 ways that programs use, and has
+nothing wrong. New places counted from 100%, from the places of before, or measured from the texts; owner-drawn buttons; the first kind
+of per-monitor awareness; wrapped and mirrored texts; a scrolled panel; tabs, lists and a toolbar; texts painted with GDI and GDI+; a program that
+follows a second later; one that throws its controls away; a dialog that Windows lays out. On Windows Server 2025 at 125%, 150% and 175%,
+there and back: 84 looks, 468 texts, no false alarm. It did find an edit field that was a few pixels under a scroll bar after a start, which was
+a mistake in the sample.
+
+These are 14 small programs that I wrote myself, so this says little about large ones. Programs of others are still not tried.
+
+Two more corrections on the same day, both for false alarms that the samples for 2.0.0 brought up:
+
+- **A button in a mirrored window.** The places of its text were 55 px too far to the right. Windows draws all buttons of a thread into one bitmap, which is
+  as wide as the widest of them, and a mirrored one counts from its own right edge. The probe took that edge for the one of the button. A test in
+  `draw_tests.cpp` has a bitmap that is 55 px wider than its window and gave the same 55 px before the correction.
+- **A property sheet at a fake scale.** The newer controls make the font of the pages for the scale of the window, which they learn inside Windows, so the
+  pages stayed as large as at 100% and their texts did not. A list of the calls on Windows Server 2025 showed that. The older controls ask `GetDeviceCaps` and were right.
+  The probe replaces `PropertySheet` now to know when this font is made, also when a program loads the controls later, as MFC does.
+  `fake_tests.cpp` has two sheets for both versions of the controls at 120, 144 and 168 DPI.
+
 ## What rsScaled does to a computer
 
 `tests/harmless.ps1` runs in the job `harmless` of the workflow `ci`, on a machine that did not build the package. It compares the files,
@@ -1387,6 +1413,9 @@ What it showed on 31 December 2026, on Windows Server 2025 with the package of v
 - All 14 programs that behave badly came to an end, in 59 seconds at most, with less than 1 GB and with no program left.
 - Stopped with Ctrl+Break the scale, the size, the console and the folder for temporary files are as before. Ended by force, the program
   under test is gone too, but the scale stays, and so can a file in the folder for temporary files. Nothing can prevent that from inside.
+
+The test looks at the time of a start too, because Windows gives the number of a program that has ended to another one, which can then seem to have been started by
+rsScaled. Run 116 of `ci` is green in all jobs with that.
 
 Not tried: other versions of Windows, a cancelled workflow, a full disk, and the actions of GitHub that `action.yml` uses.
 
@@ -1409,7 +1438,76 @@ that opens later. A start at 150% finds none of the three, `--change` finds all 
 not listen to the message at all, and 30 of 30 texts kept their size. I have not run it on programs of others, so I do not know how
 often it is wrong there.
 
-2.0.0 and 3.0.0 are open. Candidates, none of them tried:
+**2.0.0: longer texts, as after a translation.** Chosen on 31 December 2026 from the three candidates below. Reasons:
+
+- It finds what nothing in rsScaled finds now, with the rules that have been measured. The texts grow instead of the scale.
+- It works at a desk with real sizes, because the display stays at 100%. `--change` and the real scale need a runner.
+- Microsoft describes the test under [pseudolocalization](https://learn.microsoft.com/globalization/methodology/pseudolocalization) and names 40% for English. Its
+  tools change the resources before the build. Here the finished program is enough.
+
+How it works: the probe gives out another copy when the program loads a dialog or a block of strings. `src/longer.cpp` makes that copy and knows nothing
+about Windows, so its reader is tested with damaged data on Linux. The probe writes down each text before and after. The snapshot is
+read with the texts of before, so every control has the same name in both starts. `samples/translated.cpp` has three planted places without
+room. Only what comes from the resources grows. To lengthen a text when a control gets it would reach more programs, and be wrong for all that measure
+their text first and then make the control as large as that.
+
+It is in the branch `longer-texts` and stays there until 1.0.0 is out.
+
+What the runs on Windows Server 2025 showed on 31 December 2026:
+
+- Run 100 of `ci` with `windows` and `action`: all three planted places are found and the clean sample has nothing, built for 64 bits at a real and a fake
+  scale and for 32 bits at a fake one. Pressing by name works with longer names too. In the job `harmless` the project, the `.git` folder and the
+  home folder were as before, with no file and no key of rsScaled, no network connection, and no program that should not start. One line was wrong because of the
+  test: it ran `sample-clean32` with `--change`, a sample that does not follow a change on purpose, and expected nothing to be found. The line uses
+  `changing-clean32` now.
+- **The strings were never longer on Windows.** That run did not show it, because no test asked which texts stayed as they were. Only dialogs got longer.
+  `LoadString` finds its text there without the functions that the probe had replaced, and in Wine it uses them. The probe replaces `LoadString`
+  itself now, and `samples.ps1` fails when a text of `translated` stays as it is.
+
+How often it is wrong: `tests/growing.ps1` runs `samples/growing.cpp`, whose texts have room to grow in 22 ways, and which has nothing wrong. Dialogs of both forms,
+one that the program copies itself, a property sheet, controls as large as their texts, texts that wrap, are painted, scroll, are put
+together from two or filled in, lists, tabs and toolbars, `LoadStringA`, a library for a language, and Russian, Greek, Japanese, Arabic, Hindi and
+Thai. For 64 and for 32 bits, with 40%: 290 texts, no false alarm (run 103). It brought up:
+
+- A program that loads one library for each language after the other got the texts of the first one for all. The probe knew a text by its place in memory,
+  and the next library often gets the same place. It goes by the contents now.
+- Texts of Windows got longer when a program opened a library of Windows only as a file.
+- Japanese texts with a digit were taken for names that nobody translates.
+- A text that a program puts together from two was listed as not longer.
+
+MFC, 64 and 32 bits, static: `samples/mfc.cpp` has a dialog and a property sheet, with texts from `CString::LoadString`, `CString::Format` and
+`AfxFormatString1`. All got longer, the one with room had nothing, and the one without room was found. MFC as a library of its own gives the same (run 119 of `ci`).
+Run 106 of `ci` was green in all jobs, `harmless` too. Another look at the code of `--longer` from start to end found nothing.
+
+**Programs of others.** On 31 December 2026, in Wine 9 on a machine that nobody else sees, so no log names them. Nine programs for 64 bits that take their
+texts from their resources, six of them small ones that come with Wine: 166 texts, 21 reported. I looked at the picture of each, and all 21 are cut off. Eleven more
+gave 2 with the reason, that no text got longer. Not tried: programs of others on Windows itself, those for 32 bits, and what they show only after a click, because
+`--press` does not work in Wine.
+
+The samples are small programs that I wrote myself. Two things that the count found were older than `--longer`
+and are corrected in 1.0.1, see the sixth round.
+
+**3.0.0: programs that draw their texts themselves, first WPF.** Chosen on 31 December 2026 after a trial, which is in the branch `self-drawn` as
+`tests/elements.cpp`, `samples/wpf.cs` and `tests/qt_trial.py`. For these programs rsScaled knows nothing but the size of the window, so the result is always 2.
+A hook for DirectWrite would reach few of them, because most draw with a library of their own. UI Automation reaches all, from outside, and
+`--press` uses it already. What it told at 100% and at 150%:
+
+| | WPF | Qt |
+| --- | --- | --- |
+| Place of a text | yes | yes |
+| Text wider than its button, check box or label | yes, it gives the size of the whole text: 144 px in a button of 60 | no, only the size of the control |
+| Text cut off by its cell in a grid | only the size of the whole text, not that it is cut | - |
+| Text without enough height of its own | no | only the height of the control |
+| Text under another control, or past the edge of the window | yes | yes, by the size of the control |
+
+What is to be done: turn the elements into the windows and texts of a snapshot, so that the same rules judge them, and compare with 100% as before.
+Where the size of the text is not known, as in Qt, the report has to say that cut text is not checked, and the result stays 2. For
+a text cut off by a cell of a grid the picture may tell: the letters end before the place that UI Automation gives. Not tried.
+WPF makes everything larger by the same factor, 1.5 for each number in the trial. So its windows go wrong less often than those of Win32, mostly
+when the screen is too small. When this finds nothing that somebody would want to know, the pages of windows with tabs are the
+next choice: smaller, and safe.
+
+The candidates as they were written down first:
 
 - Longer texts, as after a translation. The rules would be the same, and the texts would grow instead of the scale.
 - Looking at every page of a window with tabs without naming them. Pressing other things by itself is out of the question, because
@@ -1418,11 +1516,12 @@ often it is wrong there.
 
 ## Next
 
-0. Release 1.0.0. The code is in `main`, the release is a draft, and the owner publishes it. Until then the README names `@v0.9.13` and
-   says that `change` comes with 1.0.0, in four places: the introduction, the row `kept-size`, the example for a workflow and the text
-   below it. On the day of the release these go back, and `rsScaled-example` moves to `@v1.0.0`.
-1. Choose what 2.0.0 brings, see Versions.
-2. Run `--change` on programs of others, in a way that names none of them in a public log.
+0. Changed by the owner on 1 January 2027: 1.0.0, 2.0.0 and 3.0.0 come out one after the other as soon as each has its large new thing, the tests are green, the package ran on a clean
+   machine and `harmless` passed. Only harm to files or computers, a hole in security or a wrong result of the main thing holds one back. There is no 1.0.1, its corrections are in 2.0.0.
+   1.0.0 is a draft with its notes and its package, and the owner publishes it. After each release `rsScaled-example` moves to its tag.
+   Everything below is for 3.1 and later.
+1. For 2.0.0: `--longer` on programs of others on Windows itself. In Wine it is done, see Versions.
+2. Run `--change` on programs of others, in a way that names none of them in a public log. Wine cannot do it.
 3. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does
    not have. Nothing in the program can change that, see below. A table with the real sizes would have to be kept for every
    version of Windows.

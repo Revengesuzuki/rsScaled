@@ -16,6 +16,9 @@ inputs:
   change:
     description: Also change the scale while the program runs, and change it back. Needs the mode real
     default: 'false'
+  longer:
+    description: Also start the program with texts that are so many percent longer, as after a translation. For example 40
+    default: ''
   mode:
     description: real changes the display scale of the runner, fake only tells the program about it
     default: real
@@ -56,6 +59,7 @@ runs:
         SCREEN: ${{ inputs.screen }}
         STRICT: ${{ inputs.strict }}
         CHANGE: ${{ inputs.change }}
+        LONGER: ${{ inputs.longer }}
         REPORT: ${{ inputs.report }}
       run: |
         # Line breaks in this name would come back in error messages, where a runner looks for commands.
@@ -66,6 +70,7 @@ runs:
         foreach ($name in & $lines $env:PRESS) { $options += '--press', $name }
         if ($env:STRICT -eq 'true') { $options += '--strict' }
         if ($env:CHANGE -eq 'true') { $options += '--change' }
+        if ($env:LONGER) { $options += '--longer', $env:LONGER }
         $arguments = @(& $lines $env:ARGUMENTS)
         $OutputEncoding = [Console]::OutputEncoding = [Text.Encoding]::UTF8
         & "$env:RUNNER_TEMP/rsscaled/bin/rsscaled.exe" @options -- $env:PROGRAM @arguments | Tee-Object -Variable text
