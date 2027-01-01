@@ -497,7 +497,8 @@ LRESULT CALLBACK windowProc(HWND w, UINT message, WPARAM wParam, LPARAM lParam)
 
 // Arguments, one at a time. While rsScaled looks, "error" shows a message, "end" ends, "cross" draws one control wrong,
 // and "late" takes longer to start. "less" opens a second window only when nobody looks, and "once=FILE" opens one only as
-// long as FILE is not there, like a greeting on the first start. With "quit" the button "Apply" ends the program for everybody.
+// long as FILE is not there, like a greeting on the first start. "fails=FILE" is "error", and the third
+// start with rsScaled ends at once. FILE counts them. With "quit" the button "Apply" ends the program for everybody.
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR line, int)
 {
     const std::wstring_view argument = line;
@@ -569,6 +570,16 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR line, int)
     }
     if (argument == L"less" && !watched())
         openWide(window);
+    if (argument.starts_with(L"fails=") && watched()) {
+        const HANDLE file = CreateFileW(line + 6, FILE_APPEND_DATA | FILE_READ_ATTRIBUTES, 0, nullptr, OPEN_ALWAYS, 0, nullptr);
+        DWORD written = 0;
+        WriteFile(file, "x", 1, &written, nullptr);     // one for each start
+        const DWORD starts = GetFileSize(file, nullptr);
+        CloseHandle(file);
+        if (starts == 3)
+            return 9;
+        SetTimer(window, 1, 300, nullptr);
+    }
     if (argument.starts_with(L"once=")) {
         const HANDLE file = CreateFileW(line + 5, GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);
         if (file != INVALID_HANDLE_VALUE) {
