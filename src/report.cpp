@@ -166,7 +166,7 @@ std::string textReport(const Report& r)
             out << "  could not check: " << plain(s.error) << '\n';
         for (const State& state : s.states) {
             out << "  " << plainStart(state.name) << ": " << state.windows << (state.windows == 1 ? " window, " : " windows, ")
-                << state.coverage.texts << " texts checked, " << state.verdict.problems.size()
+                << state.coverage.texts << (state.coverage.texts == 1 ? " text checked, " : " texts checked, ") << state.verdict.problems.size()
                 << (state.verdict.problems.size() == 1 ? " problem\n" : " problems\n");
             writeFindings(out, s.longer ? "only with longer texts:" : s.changed ? "only after the change:" : "not there at 100%:", state.verdict.problems);
             writeFindings(out, "also there at 100%:", state.verdict.before);

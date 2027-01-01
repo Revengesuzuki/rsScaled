@@ -1,6 +1,7 @@
 // Loaded into the program under test. Waits for a signal, then writes down every window and every text.
 #include "draw_watch.h"
 #include "fake_scale.h"
+#include "handle.h"
 #include "hook.h"
 #include "long_text.h"
 #include "names.h"
@@ -42,8 +43,6 @@ std::wstring textOf(HWND window, const std::wstring& className)
 
 void writeRect(FILE* f, const RECT& r) { std::fprintf(f, "\t%ld\t%ld\t%ld\t%ld", r.left, r.top, r.right, r.bottom); }
 
-unsigned long long number(HWND window) { return reinterpret_cast<ULONG_PTR>(window); }
-
 void writeWindow(FILE* f, HWND window, HWND parent)
 {
     wchar_t className[256] = L"";
@@ -52,7 +51,7 @@ void writeWindow(FILE* f, HWND window, HWND parent)
     GetWindowRect(window, &frame);
     GetClientRect(window, &client);
     MapWindowPoints(window, nullptr, reinterpret_cast<POINT*>(&client), 2);
-    std::fprintf(f, "window\t%llu\t%llu\t%d\t%lu\t%lu\t%d", number(window), number(parent), parent ? GetDlgCtrlID(window) : 0,
+    std::fprintf(f, "window\t%llu\t%llu\t%d\t%lu\t%lu\t%d", static_cast<unsigned long long>(numberOf(window)), static_cast<unsigned long long>(numberOf(parent)), parent ? GetDlgCtrlID(window) : 0,
         static_cast<unsigned long>(GetWindowLongW(window, GWL_STYLE)), static_cast<unsigned long>(GetWindowLongW(window, GWL_EXSTYLE)),
         GetWindowLongW(window, GWL_STYLE) & WS_VISIBLE ? 1 : 0);
     writeRect(f, frame);
@@ -94,13 +93,27 @@ void redraw()
     }
 }
 
-bool writeSnapshot()
+// The work area of each monitor but the first
+BOOL CALLBACK writeOther(HMONITOR monitor, HDC, LPRECT, LPARAM p)
+{
+    auto* const f = reinterpret_cast<FILE*>(p);
+    MONITORINFO info{};
+    info.cbSize = sizeof info;
+    if (GetMonitorInfoW(monitor, &info) && !(info.dwFlags & MONITORINFOF_PRIMARY)) {
+        std::fprintf(f, "other");
+        writeRect(f, info.rcWork);
+        std::fprintf(f, "\n");
+    }
+    return TRUE;
+}
+
+void writeSnapshot()
 {
     watchGdiPlus();
     redraw();
     FILE* f = _wfopen(g_out.c_str(), L"wb");
     if (!f)
-        return false;
+        return;
     MONITORINFO monitor{};
     monitor.cbSize = sizeof monitor;
     GetMonitorInfoW(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), &monitor);
@@ -109,9 +122,10 @@ bool writeSnapshot()
     std::fprintf(f, "\nscreen");
     writeRect(f, monitor.rcMonitor);
     std::fprintf(f, "\n");
+    EnumDisplayMonitors(nullptr, nullptr, writeOther, reinterpret_cast<LPARAM>(f));
     eachTopWindow([f](HWND w) { writeWindow(f, w, nullptr); });
     for (const DrawnText& d : drawing()) {
-        std::fprintf(f, "drawn\t%llu", number(d.window));
+        std::fprintf(f, "drawn\t%llu", static_cast<unsigned long long>(numberOf(d.window)));
         writeRect(f, d.room);
         writeRect(f, d.ink);
         std::fprintf(f, "\t%u\t%d\t%s", d.flags, d.placed ? 1 : 0, escapeField(toUtf8(d.text)).c_str());
@@ -124,7 +138,7 @@ bool writeSnapshot()
         std::fprintf(f, "\t%s\t%s\n", escapeField(toUtf8(t.tail)).c_str(), escapeField(toUtf8(t.added)).c_str());
     }
     std::fprintf(f, "end\n");
-    return std::fclose(f) == 0;
+    std::fclose(f);     // without its last line the file is refused
 }
 
 // Remembers where the last access violation was. The program may handle it, but if it ends, this tells where.
@@ -155,9 +169,10 @@ DWORD WINAPI worker(void*)
         SetEvent(ready);
         CloseHandle(ready);
     }
-    while (go && done && WaitForSingleObject(go, INFINITE) == WAIT_OBJECT_0)
-        if (writeSnapshot())
-            SetEvent(done);
+    while (go && done && WaitForSingleObject(go, INFINITE) == WAIT_OBJECT_0) {
+        writeSnapshot();
+        SetEvent(done);     // also when nothing could be written, so that nobody waits for it
+    }
     return 0;
 }
 

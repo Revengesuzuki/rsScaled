@@ -1,4 +1,5 @@
 #include "display.h"
+#include "handle.h"
 #include "inside.h"
 #include "options.h"
 #include "picture.h"
@@ -63,16 +64,6 @@ void print(FILE* to, const std::string& text)
 // Of the main display, as programs see it that start now
 int displayScale() { return static_cast<int>(GetDpiForSystem()) * 100 / 96; }
 
-// Every program that follows the display has to have seen the scale, otherwise the measurement means nothing.
-std::string checkScale(const Snapshot& s)
-{
-    const int expected = 96 * s.scale / 100;
-    for (const Window& w : s.windows)
-        if (!w.parent && w.awareness != Awareness::unaware && w.dpi != expected)
-            return "the program saw " + std::to_string(w.dpi) + " DPI instead of " + std::to_string(expected);
-    return {};
-}
-
 // A program that takes the scale only when it starts is enlarged by Windows after a change. What the probe tells about the
 // inside of such a window is in other pixels.
 void markStretched(Snapshot& s)
@@ -122,12 +113,12 @@ std::string look(const Options& o, Program& program, int scale, bool changed, co
     }
     if (changed)
         markStretched(shot.snapshot);
-    if (std::string e = checkScale(shot.snapshot); !e.empty())
+    if (std::string e = wrongScale(shot.snapshot); !e.empty())
         return e;
     if (!o.pictures.empty()) {
         Camera camera;
         for (const HWND w : program.windows())
-            shot.pictures[reinterpret_cast<ULONG_PTR>(w)] = camera.take(w);
+            shot.pictures[numberOf(w)] = camera.take(w);
     }
     shot.windows = program.topWindows();
     return {};
@@ -263,25 +254,39 @@ void compareAlone(const Options& o, const std::vector<Shot>& shots, Report& repo
         real.scales = {own};
     }
     std::vector<Shot> first;    // of the starts whose pictures are compared
+    int good = 0, failed = 0;
     for (int pair = 1; pair <= most; ++pair) {
         std::vector<Shot> again, atOwn;
         std::vector<TopWindows> alone;
         std::set<std::string> ignored;
         bool gone = false;
         quiet.settle = real.settle = o.settle * std::min(pair, enough);   // more time for programs that are still starting
+        std::string problem, problemAtOwn;
         if (pair > 1)
-            measure(quiet, scaleToCompare(o), again, ignored, gone);
+            problem = measure(quiet, scaleToCompare(o), again, ignored, gone);
+        if (elsewhere)
+            problemAtOwn = measure(real, own, atOwn, ignored, gone);
+        const std::string e = lookAlone(real, alone);
+        // A later start that fails must not take away what the others have shown.
+        if (pair > 1 && (again.size() < with.size() || (elsewhere && atOwn.size() < drawn.size()) || alone.size() < without.size())) {
+            remarks.insert("a repeated start for the comparison without rsScaled failed: "
+                + (again.size() < with.size() ? problem : alone.size() < without.size() ? e : problemAtOwn));
+            if (++failed == 2)      // each can take as long as the program is waited for
+                break;
+            continue;
+        }
+        if (pair == 1 && elsewhere && atOwn.size() < shots.size())
+            remarks.insert("whether the windows look the same without rsScaled was not compared, because at the scale of the display " + problemAtOwn);
+        if (pair == 1 && alone.size() < shots.size())
+            remarks.insert("without rsScaled, " + e);
         add(pair > 1 ? again : shots, with, ofShot);
         if (elsewhere) {
-            measure(real, own, atOwn, ignored, gone);
             add(atOwn, drawn, ofShot);
             if (pair == 1)
                 first = std::move(atOwn);
         }
-        const std::string e = lookAlone(real, alone);
-        if (pair == 1 && alone.size() < shots.size())
-            remarks.insert("without rsScaled, " + e);
         add(alone, without, itself);
+        ++good;
         bool same = true, unsure = false;
         for (std::size_t i = 0; i < with.size() && i < without.size(); ++i)
             same &= apart(with[i], without[i]).empty();
@@ -291,7 +296,7 @@ void compareAlone(const Options& o, const std::vector<Shot>& shots, Report& repo
                 same &= look.starts && look.where.empty();
                 unsure |= !look.where.empty() && look.starts < enough;
             }
-        if (same || (pair >= enough && !unsure))
+        if (same || (good >= enough && !unsure))
             break;
     }
     std::set<std::string> found;

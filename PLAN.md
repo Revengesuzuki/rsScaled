@@ -1561,19 +1561,32 @@ The candidates as they were written down first:
   nobody knows what a button does.
 - DirectWrite, the largest gap in the list of limits.
 
-## Next
+## The last round
 
-0. Changed by the owner on 1 January 2027: 1.0.0, 2.0.0 and 3.0.0 come out one after the other as soon as each has its large new thing, the tests are green, the package ran on a clean
-   machine and `harmless` passed. Only harm to files or computers, a hole in security or a wrong result of the main thing holds one back. There is no 1.0.1, its corrections are in 2.0.0.
-   1.0.0 is a draft with its notes and its package, and the owner publishes it. After each release `rsScaled-example` moves to its tag.
-   Everything below is for 3.1 and later.
-1. For 3.0.0: WPF programs of others. For 2.0.0: `--longer` on programs of others on Windows
-   itself. In Wine it is done, see Versions.
-2. Run `--change` on programs of others, in a way that names none of them in a public log. Wine cannot do it.
-3. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does
-   not have. Nothing in the program can change that, see below. A table with the real sizes would have to be kept for every
-   version of Windows.
-4. A maximized window at a fake 125% is 12 px too high. Windows does not take the smaller size there.
+On 1 January 2027 the owner decided: all known faults are corrected together in 3.1.0, nothing new is added, and what another look
+at the code finds may become 3.2.0. Then the project is finished.
+
+The 3.1 list had no fault of the code in it that can be corrected, only trials and two limits, see below. Nobody had opened an issue.
+Reading the code from start to end once more gave the points in the CHANGELOG. The tests for them are in `core_tests.cpp` (`otherMonitors`,
+`scaleSeen`, `optionLimits`), `program_tests.cpp` (names), `samples.ps1` (`fails=`) and in the workflow `ci` (the folder for temporary files,
+a second copy of the action, a word that is neither true nor false).
+
+Version 3.0.0 says "nothing found" about the sample `fails=`, which opens a window with an error only while rsScaled looks. 3.1.0 gives the warning and 2.
+
+The workflow `field` is deleted. It printed the names of the programs it ran, their reports and their pictures, and everything that a workflow
+writes in a public repository can be read by anybody. The sections above that tell of field runs are about runs from before the repository was public.
+
+## What stays as it is
+
+These are limits and not faults, or they need something that is not there:
+
+1. WPF, `--change` and `--longer` on programs of others on Windows itself. That needs a Windows machine whose log nobody else can read. In Wine
+   `--longer` is tried, see Versions.
+2. The boxes of check boxes and the other parts of the theme can have the wrong size at a fake scale that the display does
+   not have. Nothing in the program can change that. A table with the real sizes would have to be kept for every version of Windows.
+3. A maximized window at a fake 125% is 12 px too high. Windows does not take the smaller size there.
+4. DirectWrite, Qt, browsers, menus, and pages that nobody names with `--press`. Each would be something new.
+5. Not tried: a desk with two monitors, other versions of Windows, ARM, a cancelled workflow, a full disk.
 
 ## Limits to state in the README
 
@@ -1581,5 +1594,4 @@ Programs that draw their own interface, except WPF at the real scale, programs t
 
 ## The repository is public
 
-Since 31 December 2026. Runners of GitHub for public repositories cost nothing, and only those are used. The workflow `field` does not
-run any more, because its log names other programs.
+Since 31 December 2026. Runners of GitHub for public repositories cost nothing, and only those are used.

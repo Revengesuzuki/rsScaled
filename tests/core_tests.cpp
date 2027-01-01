@@ -389,6 +389,44 @@ void wholeWindows()
     CHECK(other.clean() && coverage(other.s).notChecked.size() == 1);
 }
 
+// The first monitor is small, and the window is on the large one beside it.
+void otherMonitors()
+{
+    std::istringstream in("rsscaled 1\nwork\t0\t0\t1366\t728\nscreen\t0\t0\t1366\t768\nother\t1366\t0\t5206\t2080\n"
+        "window\t1\t0\t0\t0\t0\t1\t1500\t100\t3500\t1500\t1500\t130\t3500\t1500\t2\t96\tMain\tMain\nend\n");
+    Snapshot s;
+    std::string error;
+    CHECK(readSnapshot(in, s, error) && s.otherWork.size() == 1);
+    CHECK(findProblems(s).empty());
+    s.windows[0].frame = {4800, 100, 5400, 500};
+    auto found = findProblems(s);
+    CHECK(found.size() == 1 && found[0].rule == Rule::offScreen);
+    s.windows[0].frame = {1500, 100, 5600, 1500};
+    found = findProblems(s);
+    CHECK(found.size() == 1 && found[0].rule == Rule::tooBig && found[0].message.ends_with("work area of 3840x2080"));
+    s.windows[0].frame = {100, 100, 1500, 1500};        // most of it is on the first
+    found = findProblems(s);
+    CHECK(found.size() == 1 && found[0].rule == Rule::tooBig && found[0].message.ends_with("work area of 1366x728"));
+    s.windows[0].frame = {-900, 100, -300, 500};        // on none
+    found = findProblems(s);
+    CHECK(found.size() == 1 && found[0].rule == Rule::offScreen);
+}
+
+// People can type any percentage into the settings of Windows.
+void scaleSeen()
+{
+    Scene s;
+    s.s.scale = 110;
+    s.s.windows[0].dpi = 106;
+    CHECK(wrongScale(s.s).empty());
+    s.s.windows[0].dpi = 105;
+    CHECK(wrongScale(s.s).empty());
+    s.s.windows[0].dpi = 96;
+    CHECK(wrongScale(s.s) == "the program saw 96 DPI instead of 105");
+    s.s.windows[0].awareness = Awareness::unaware;
+    CHECK(wrongScale(s.s).empty());
+}
+
 void comparing()
 {
     Scene base, scaled;
@@ -871,6 +909,9 @@ void wholeReports()
 {
     const auto times = [](int n, char c) { return std::string(static_cast<std::size_t>(n), c); };
     Report r = fullReport();
+    Report one = r;
+    one.scales[0].states[0].coverage.texts = 1;
+    CHECK(textReport(one).find("  start: 1 window, 1 text checked, 1 problem\n") != std::string::npos);
     CHECK(textReport(r) == "rsScaled 1.2, a.exe\n"
         "real scale, screen 1920x1080\n"
         "warning: " + times(400, 'e') + "...\n"
@@ -965,6 +1006,8 @@ void optionLimits()
         CHECK(parseOptions({name, value, "a.exe"}, o) == '"' + value + "\" is not a value for " + name);
     CHECK(parseOptions({"--what", "a.exe"}, o) == "unknown option --what");
     CHECK(parseOptions({"--keep"}, o) == "--keep needs a value");
+    for (const char* name : {"--json", "--pictures", "--keep", "--press"})       // a variable that nobody set
+        CHECK(parseOptions({name, "", "a.exe"}, o) == std::string("\"\" is not a value for ") + name);
     CHECK(parseOptions({"--strict"}, o) == "no program given");
     CHECK(parseOptions({"--version", "--what"}, o).empty() && o.version && !o.help);
 }
@@ -2147,6 +2190,8 @@ int main()
     fields();
     neighbours();
     wholeWindows();
+    otherMonitors();
+    scaleSeen();
     comparing();
     worse();
     unscaled();

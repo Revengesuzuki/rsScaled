@@ -254,7 +254,7 @@ TopWindows Program::topWindows() const
         GetWindowTextW(w, title, 256);      // does not wait for a program that hangs
         // A tooltip comes and goes with the mouse.
         if (GetWindowRect(w, &r) && !IsRectEmpty(&r) && wcscmp(className, L"tooltips_class32"))
-            list.push_back({toUtf8(className), toUtf8(title), reinterpret_cast<ULONG_PTR>(w), w == GetForegroundWindow()});
+            list.push_back({toUtf8(className), toUtf8(title), numberOf(w), w == GetForegroundWindow()});
     }
     return list;
 }
@@ -370,7 +370,7 @@ std::string Program::waitForWindows(int timeout, int settle)
         }
         if (last.empty()) {
             if (time - begin > static_cast<ULONGLONG>(timeout))
-                return "no window within " + std::to_string(timeout / 1000) + " seconds";
+                return "no window within " + std::to_string(timeout) + " ms";
             continue;
         }
         if (!first)
@@ -383,6 +383,7 @@ std::string Program::waitForWindows(int timeout, int settle)
 
 std::string Program::capture(Snapshot& out)
 {
+    DeleteFileW(file_.c_str());     // what it saw before must not be taken for what it sees now
     ResetEvent(done_.get());
     SetEvent(go_.get());
     const HANDLE either[] = {done_.get(), process_.get()};
@@ -393,7 +394,10 @@ std::string Program::capture(Snapshot& out)
         return "the program did not answer within 60 seconds";
     // Another part of the program could have written something else there.
     std::error_code none;
-    if (const auto size = std::filesystem::file_size(file_, none); !none && size > 100'000'000)
+    const auto size = std::filesystem::file_size(file_, none);
+    if (none || !size)
+        return "the program could not write into the folder for temporary files";
+    if (size > 100'000'000)
         return "the snapshot is too large";
     std::ifstream in(std::filesystem::path(file_), std::ios::binary);
     text_.assign(std::istreambuf_iterator<char>(in), {});

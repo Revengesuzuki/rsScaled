@@ -6,9 +6,8 @@ On the left is a window as its author sees it, on a screen set to 100%. On the r
 set to 150% gets.
 
 rsScaled is a command line tool and a GitHub Action. It starts a Windows program at 100% and again at the scales you
-name, and lists what no longer fits, with a picture of the same control at both scales. In a workflow it can also change the scale while
-the program runs. For the window above, which is
-one of the sample programs in this repository, it says:
+name, and lists what no longer fits, with a picture of the same control at both scales. In a workflow it can also change
+the scale while the program runs. For the window above, which is one of the sample programs in this repository, it says:
 
 ```
 cut-text "Last check: today at 14:32": 8 of 18 px are cut off at the bottom
@@ -29,7 +28,7 @@ covered-text "Printing region": 30x17 of it is under Edit
 | `covered-text` | Another control lies on top of the text |
 | `overlap` | Two buttons, fields or lists lie on each other by more than 2 px (at 100%) |
 | `outside-container` | A button, field or list sticks out of its container by more than 3 px (at 100%) |
-| `window-too-big` | The window is larger than the screen without the taskbar |
+| `window-too-big` | The window is larger than the screen it is on, without the taskbar |
 | `kept-size` | Only with `change`, see below: texts still have the size of before the scale changed |
 
 Text that the program shortens with "..." itself is a note, not a problem. So is a window that would fit but opened
@@ -46,10 +45,10 @@ often touch on purpose.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/use-light.webp"><img align="right" width="110" src="docs/images/art/use-dark.webp" alt=""></picture>
 
-The [releases](../../releases) have a finished build for 64-bit Windows, with the SHA-256 of each file in `SHA256SUMS.txt`. Keep its files
-in one folder. It checks 64-bit
-and 32-bit programs. It calls functions that Windows has since Windows 10 version 1703. I ran it on the Windows Server 2025
-of GitHub's runners and in Wine, and not on other versions of Windows.
+The [releases](../../releases) have a finished build for 64-bit Windows, with the SHA-256 of each file in `SHA256SUMS.txt`. Keep
+its files in one folder. It checks 64-bit and 32-bit programs. It calls functions that Windows has since Windows 10 version
+1703. I ran it on the Windows Server 2025 of GitHub's runners and in Wine. Other versions of Windows, computers with an ARM
+processor and desks with more than one monitor are not tried.
 
 ```
 rsscaled --scales 125,150 --pictures out settings.exe
@@ -79,8 +78,8 @@ I compared fake and real scales in 18 programs at 150%. All but one of the texts
 One finding came up only at the fake scale. In nine 32-bit programs all of the texts that grew had the same size, and one
 finding came up only at the real scale. When the two disagree, believe the real one, which you get in a workflow.
 
-The program and everything it started are closed at the end, also when you stop rsScaled with Ctrl+C, so do not run rsScaled on something with unsaved work. It runs
-as it does when you start it yourself, with your files and your settings.
+The program and everything it started are closed at the end, also when you stop rsScaled with Ctrl+C, so do not run rsScaled
+on something with unsaved work. It runs as it does when you start it yourself, with your files and your settings.
 It loads a DLL into the program and changes how a few Windows functions behave there. Virus scanners may dislike that.
 
 A program can also break because of the DLL. So rsScaled starts it once more without it, presses the same names, and
@@ -129,7 +128,7 @@ do not come from their own resources.
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/action-light.webp"><img align="right" width="110" src="docs/images/art/action-dark.webp" alt=""></picture>
 
 ```yaml
-- uses: Revengesuzuki/rsScaled@v3.0.0
+- uses: Revengesuzuki/rsScaled@v3.1.0
   with:
     program: build/Release/settings.exe
     scales: 125,150
@@ -138,7 +137,7 @@ do not come from their own resources.
       Advanced
 ```
 
-The job has to run on `windows-latest`. The action builds rsScaled, sets the screen to 1920x1080, changes the real
+The job has to run on `windows-latest`, and this step comes after the one that builds your program. The action builds rsScaled, sets the screen to 1920x1080, changes the real
 display scale, and puts everything back at the end, also when it is stopped with Ctrl+C. At that size the runner offers 100% to 175%. I have not tried more.
 
 `change: true` looks at something that no start can show: what happens when the scale changes while the program runs. That is what a
@@ -160,8 +159,9 @@ A program that takes the scale only when it starts is enlarged by Windows then. 
 with the reason. This part is not compared with a start without rsScaled. On the command line this is `--change`, and it needs `--mode real`.
 
 `press` names buttons, tabs or menu items to press one after the other, and the windows are checked again after each
-one. The step fails when something is found or could not be
-checked. The report and the pictures are kept as an artifact. `longer: 40` tries longer texts too. More inputs are
+one. When a label and a button have the same name, the button is pressed. The step fails when something is found or could not be
+checked. The report and the pictures are kept as an artifact. When a workflow uses the action more than once, each use needs
+another name for it, which is the input `report`. `longer: 40` tries longer texts too. More inputs are
 described in [action.yml](action.yml). It also runs in a repository of its own,
 [rsScaled-example](https://github.com/Revengesuzuki/rsScaled-example), on a program that is good and on one with a planted bug.
 
@@ -197,6 +197,8 @@ for GDI and GDI+, which means plain Win32, MFC, Windows Forms and most programs 
 - Text for which Windows says that a line is 0 units high. That happens when a program turns its text by a quarter, or counts in
   units larger than a letter.
 - Text drawn by a copy of GDI+ that the program loads from its own folder.
+- That a text is gone from a picture that the program keeps in memory and copies to its window. Until the program writes
+  something else into that picture, the report may still count the old text.
 - Text in lists and trees, and the width of text in edit fields. They scroll, so text that is cut there is normal.
 - A picture that runs into the text of the same button.
 - Text drawn with GDI+ in a window that runs from right to left. It is checked, but I have not tested whether its place is right.
