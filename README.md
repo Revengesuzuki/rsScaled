@@ -162,8 +162,8 @@ with the reason. This part is not compared with a start without rsScaled. On the
 one. When a label and a button have the same name, the button is pressed. The step fails when something is found or could not be
 checked. The report and the pictures are kept as an artifact. When a workflow uses the action more than once, each use needs
 another name for it, which is the input `report`. `longer: 40` tries longer texts too. More inputs are
-described in [action.yml](action.yml). It also runs in a repository of its own,
-[rsScaled-example](https://github.com/Revengesuzuki/rsScaled-example), on a program that is good and on one with a planted bug.
+described in [action.yml](action.yml). It was also run from a separate repository,
+on a program that is good and on one with a planted bug.
 
 ## Exit codes
 
