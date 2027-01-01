@@ -56,7 +56,7 @@ BOOL WINAPI terminate(HANDLE process, UINT code)
 HRESULT WINAPI createSlowly(REFCLSID cls, IUnknown* outer, DWORD context, REFIID id, void** out)
 {
     if (g_slow)
-        Sleep(12000);
+        Sleep(22000);
     return realCreate(cls, outer, context, id, out);
 }
 
@@ -295,9 +295,9 @@ int wmain(int argc, wchar_t** argv)
     // Nobody knows yet whether there is such a button.
     g_slow = true;
     const std::string e = press(GetCurrentProcessId(), "Save");
-    if (e != "looking for \"Save\" took more than 10 seconds")
+    if (e != "looking for \"Save\" took more than 20 seconds")
         std::printf("%s\n", e.c_str());
-    CHECK(e == "looking for \"Save\" took more than 10 seconds");
+    CHECK(e == "looking for \"Save\" took more than 20 seconds");
     g_slow = false;
     CHECK(press(GetCurrentProcessId(), "Save") == "there is no element named \"Save\"");
 
