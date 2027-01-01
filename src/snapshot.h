@@ -58,6 +58,7 @@ struct Drawn {
 struct Snapshot {
     Rect work;                  // work area of the primary monitor
     Rect screen;
+    std::vector<Rect> otherWork;    // work areas of the other monitors
     int scale = 100;            // what was asked for
     bool fake = false;          // true when only this program was told about the scale
     int display = 100;          // for a fake run: the scale that the display really has
@@ -77,6 +78,8 @@ private:
 
 // The text format the probe writes: one record per line, fields separated by tabs, UTF-8.
 bool readSnapshot(std::istream& in, Snapshot& out, std::string& error);
+// Says when a window that follows the display has not seen the scale that was asked for. Otherwise the measurement means nothing.
+std::string wrongScale(const Snapshot& s);
 inline constexpr char snapshotStart[] = "rsscaled 1\n";
 std::string escapeField(const std::string& s);
 

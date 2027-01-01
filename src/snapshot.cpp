@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cstdlib>
 #include <istream>
 #include <map>
 #include <regex>
@@ -228,6 +229,9 @@ bool readSnapshot(std::istream& in, Snapshot& out, std::string& error)
             out.work = f.rect();
         } else if (kind == "screen") {
             out.screen = f.rect();
+        } else if (kind == "other") {
+            if (const Rect work = f.rect(); out.otherWork.size() < 64)
+                out.otherWork.push_back(work);
         } else if (kind == "window") {
             Window w;
             w.handle = f.number<std::uint64_t>();
@@ -310,6 +314,16 @@ bool readSnapshot(std::istream& in, Snapshot& out, std::string& error)
     for (const auto& [top, list] : elements)
         addElements(out, top, list);
     return true;
+}
+
+std::string wrongScale(const Snapshot& s)
+{
+    // Windows and the percentage are both rounded: 110% are 106 DPI, and these are 110% again.
+    const int expected = 96 * s.scale / 100;
+    for (const Window& w : s.windows)
+        if (!w.parent && w.awareness != Awareness::unaware && std::abs(w.dpi - expected) > 1)
+            return "the program saw " + std::to_string(w.dpi) + " DPI instead of " + std::to_string(expected);
+    return {};
 }
 
 namespace {

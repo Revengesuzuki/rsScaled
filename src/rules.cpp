@@ -578,11 +578,26 @@ private:
         }
     }
 
+    // Of the monitor that has the most of the window. One that is on none of them belongs to the first.
+    Rect workFor(const Rect& frame) const
+    {
+        const auto shared = [&](const Rect& work) {
+            const Rect both = intersect(frame, work);
+            return 1LL * both.width() * both.height();
+        };
+        Rect best = s_.work;
+        for (const Rect& other : s_.otherWork)
+            if (shared(other) > shared(best))
+                best = other;
+        return best;
+    }
+
     void wholeWindow(const Window& w)
     {
         if (w.style & (wsMaximize | wsChild))
             return;
         Rect f = w.frame;
+        const Rect work = workFor(f);
         // Windows stretches a program that knows nothing about scaling. A fake run has to do the rest of that sum itself.
         if (s_.fake && w.awareness == Awareness::unaware) {
             f.right = f.left + f.width() * s_.scale / s_.display;
@@ -590,12 +605,12 @@ private:
         }
         // The frame has an invisible border of about 7 px at 100% on three sides.
         const int border = 8 * s_.scale / 100;
-        const int x = f.width() - 2 * border - s_.work.width(), y = f.height() - border - s_.work.height();
+        const int x = f.width() - 2 * border - work.width(), y = f.height() - border - work.height();
         const std::string key = keys_.at(w.handle);
         if (x > 0 || y > 0) {
             add(Rule::tooBig, w, key, w.text, w.frame,
-                format("%dx%d does not fit the work area of %dx%d", f.width(), f.height(), s_.work.width(), s_.work.height()));
-        } else if (f.right - border > s_.work.right || f.bottom - border > s_.work.bottom || f.left + border < s_.work.left || f.top < s_.work.top) {
+                format("%dx%d does not fit the work area of %dx%d", f.width(), f.height(), work.width(), work.height()));
+        } else if (f.right - border > work.right || f.bottom - border > work.bottom || f.left + border < work.left || f.top < work.top) {
             add(Rule::offScreen, w, key, w.text, w.frame, "would fit, but opened partly outside the work area");
         }
     }
@@ -743,7 +758,9 @@ std::vector<Finding> keptSizes(const Snapshot& before, const Snapshot& after, co
         f.key = std::string(ruleName(f.rule)) + ' ' + keys.at(handle) + ' ' + std::to_string(now.scale);
         f.window = now.find(handle)->text;
         f.control = c.first->parent ? c.first->className : std::string();
-        f.id = c.first->id > 0 && c.first->id < 0x10000 && !plainClass(f.control).starts_with("windowsforms") ? c.first->id : 0;
+        if (!c.first->name.empty() && c.first->name != c.texts.front())
+            f.control += ' ' + c.first->name;
+        f.id = c.first->id > 0 && c.first->id < 0x10000 && !plainClass(c.first->className).starts_with("windowsforms") ? c.first->id : 0;
         f.text = c.texts.front();
         f.message = format("%d of %d texts in this window still have the size for %d%%", c.kept, c.all, before.scale);
         constexpr std::size_t shown = 5;

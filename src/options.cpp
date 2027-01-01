@@ -103,10 +103,13 @@ std::string parseOptions(const std::vector<std::string>& args, Options& out)
         } else if (name == "--timeout") {
             good = toNumber(value, 1000, 600000, out.timeout);
         } else if (name == "--json") {
+            good = !value.empty();
             out.json = value;
         } else if (name == "--pictures") {
+            good = !value.empty();
             out.pictures = value;
         } else {
+            good = !value.empty();
             out.keep = value;
         }
         if (!good)
